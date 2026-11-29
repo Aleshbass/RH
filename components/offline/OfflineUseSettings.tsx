@@ -1,8 +1,12 @@
 'use client';
 
 /**
- * Settings › "Use Rehabify without internet" on this phone: turn it on (choose a PIN), change the
- * PIN, or turn it off here (this phone's offline copy is deleted; nothing on Rehabify changes).
+ * Settings › "Use Rehabify without internet" on this phone. It's on by itself, with nothing to set
+ * up: the pages someone opens are kept here, encrypted, and open without internet for 14 days after
+ * the phone was last online. Here they can:
+ * - add a PIN (for a shared phone): asked when Rehabify opens offline, locks after 5 minutes unused,
+ *   10 wrong PINs delete the copy; change or remove it again (online);
+ * - turn it off on this phone (its copy is deleted; nothing on Rehabify changes), and back on.
  * Shown only to accounts that may use it (NEXT_PUBLIC_OFFLINE_MODE, the admin's pilot switch).
  * Turning off waits until changes kept on this phone have been sent, so nothing is stranded.
  */
@@ -18,8 +22,8 @@ import { unlockDeviceRef } from '@/components/offline/OfflineBridge';
 import { setOfflineOnThisPhone, useOfflineAvailable, useOfflineMode } from '@/lib/pwa';
 import { unsentCount, useOutbox } from '@/lib/offline/outbox';
 import { useOnline } from '@/lib/offline/session';
-import { requestOfflineSetup } from '@/lib/offline/setupRequest';
-import { PIN_PATTERN, deviceId, rememberDeviceSecret, replacePin, useVault } from '@/lib/offline/vault';
+import { deviceLabel, setUpOfflineUse, type UnlockDevice } from '@/lib/offline/setup';
+import { PIN_PATTERN, deviceId, rememberDeviceSecret, removePin, setPin, useVault } from '@/lib/offline/vault';
 
 function Row({ title, description, children }: { title: string; description: string; children?: React.ReactNode }) {
   return (
@@ -38,16 +42,37 @@ function Row({ title, description, children }: { title: string; description: str
   );
 }
 
-function ChangePinDialog({ open, onOpenChange, userId }: { open: boolean; onOpenChange: (open: boolean) => void; userId: string }) {
+/** This phone's secret from Rehabify (online, signed in): opens the saved data without the PIN. */
+async function phoneSecret(unlockDevice: UnlockDevice, userId: string): Promise<string> {
+  const id = deviceId();
+  if (!id) throw new Error('This browser can’t keep data for offline use.');
+  const result = await unlockDevice({ deviceId: id, label: deviceLabel() });
+  if (result.status !== 'ok') throw new Error('This phone’s offline copy was switched off. Reload the page to set it up again.');
+  rememberDeviceSecret(userId, result.secret);
+  return result.secret;
+}
+
+function PinDialog({
+  open,
+  onOpenChange,
+  userId,
+  changing,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  userId: string;
+  /** Replacing a PIN rather than adding the first one */
+  changing: boolean;
+}) {
   const unlockDevice = useMutation(unlockDeviceRef);
-  const [pin, setPin] = useState('');
+  const [pin, setPinValue] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setPin('');
+    setPinValue('');
     setConfirm('');
     setError(null);
   }, [open]);
@@ -60,17 +85,14 @@ function ChangePinDialog({ open, onOpenChange, userId }: { open: boolean; onOpen
     setBusy(true);
     setError(null);
     try {
-      const id = deviceId();
-      if (!id) throw new Error('This browser can’t keep data for offline use.');
-      // The phone's own key from Rehabify (online and signed in) opens the saved data, so the old PIN isn't needed
-      const result = await unlockDevice({ deviceId: id, label: navigator.userAgent.slice(0, 120) });
-      if (result.status !== 'ok') throw new Error('This phone was switched off for offline use. Contact support.');
-      rememberDeviceSecret(userId, result.secret);
-      await replacePin(userId, pin, result.secret);
-      toast.success('PIN changed', { description: 'Use the new PIN when you’re offline.' });
+      // The phone's own key from Rehabify opens the saved data, so an old PIN isn't needed
+      await setPin(userId, pin, await phoneSecret(unlockDevice, userId));
+      toast.success(changing ? 'PIN changed' : 'PIN added', {
+        description: 'Rehabify asks for it when it opens without internet.',
+      });
       onOpenChange(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Couldn’t change the PIN. Try again.');
+      setError(caught instanceof Error ? caught.message : 'Couldn’t save the PIN. Try again.');
     } finally {
       setBusy(false);
     }
@@ -96,10 +118,14 @@ function ChangePinDialog({ open, onOpenChange, userId }: { open: boolean; onOpen
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="max-w-sm rounded-3xl">
-        <DialogTitle>Change your offline PIN</DialogTitle>
-        <DialogDescription>Choose a new 4–6 digit PIN. What’s saved on this phone stays.</DialogDescription>
+        <DialogTitle>{changing ? 'Change your offline PIN' : 'Add an offline PIN'}</DialogTitle>
+        <DialogDescription>
+          {changing
+            ? 'Choose a new 4–6 digit PIN. What’s saved on this phone stays.'
+            : 'For a phone other people use. Rehabify asks for this 4–6 digit PIN when it opens without internet, and locks after 5 minutes unused. Online you’re never asked.'}
+        </DialogDescription>
         <form onSubmit={submit} className="space-y-4">
-          {pinInput('offline-new-pin', 'New PIN', pin, setPin)}
+          {pinInput('offline-new-pin', 'New PIN', pin, setPinValue)}
           {pinInput('offline-confirm-pin', 'Type it again', confirm, setConfirm)}
           {error ? (
             <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
@@ -107,7 +133,7 @@ function ChangePinDialog({ open, onOpenChange, userId }: { open: boolean; onOpen
             </p>
           ) : null}
           <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Change PIN'}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : changing ? 'Change PIN' : 'Add PIN'}
           </Button>
         </form>
       </DialogContent>
@@ -126,9 +152,11 @@ export function OfflineUseSettings() {
   const vault = useVault();
   const online = useOnline();
   const outbox = useOutbox();
+  const unlockDevice = useMutation(unlockDeviceRef);
   const [lockedUnsent, setLockedUnsent] = useState(0);
   const [confirmOff, setConfirmOff] = useState(false);
-  const [changingPin, setChangingPin] = useState(false);
+  const [pinDialog, setPinDialog] = useState(false);
+  const [busy, setBusy] = useState(false);
   const userId = vault.userId;
 
   // Changes not sent yet: listed when the vault is open; only counted while it's locked
@@ -144,19 +172,25 @@ export function OfflineUseSettings() {
   if (!available) return null;
   const unsent = vault.status === 'unlocked' ? outbox.length : lockedUnsent;
 
+  async function run(action: () => Promise<void>, done: string, failed: string) {
+    setBusy(true);
+    try {
+      await action();
+      toast.success(done);
+    } catch (caught) {
+      toast.error(failed, { description: caught instanceof Error ? caught.message : 'Try again.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!on) {
     return (
       <Row
         title="Use Rehabify without internet"
-        description="Off on this phone. Turn it on to keep the pages you open, encrypted and locked with a PIN, so they still open (and your changes are kept) when the network drops."
+        description="Off on this phone. Turn it on to keep the pages you open on this phone, encrypted, so they still open (and your changes are kept) when the network drops."
       >
-        <Button
-          className="h-10 rounded-xl"
-          onClick={() => {
-            setOfflineOnThisPhone(true);
-            requestOfflineSetup();
-          }}
-        >
+        <Button className="h-10 rounded-xl" onClick={() => setOfflineOnThisPhone(true)}>
           Turn on
         </Button>
       </Row>
@@ -171,12 +205,26 @@ export function OfflineUseSettings() {
     return (
       <Row
         title="Use Rehabify without internet"
-        description="On, but no PIN yet. Choose a 4–6 digit PIN to start keeping the pages you open on this phone."
+        description={
+          online
+            ? 'Getting this phone ready. It happens by itself in a moment; if it doesn’t, tap Set up now.'
+            : 'Connect to the internet once to get this phone ready.'
+        }
       >
-        <Button className="h-10 rounded-xl" disabled={!online} onClick={() => requestOfflineSetup()}>
-          Choose a PIN
+        <Button
+          className="h-10 rounded-xl"
+          disabled={!online || !userId || busy}
+          onClick={() =>
+            userId &&
+            void run(
+              () => setUpOfflineUse(userId, unlockDevice),
+              'This phone is ready to use without internet',
+              'Couldn’t set up offline use'
+            )
+          }
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set up now'}
         </Button>
-        {!online && <p className="w-full text-xs text-neutral-500">Connect to the internet to set it up.</p>}
       </Row>
     );
   }
@@ -185,12 +233,39 @@ export function OfflineUseSettings() {
     <>
       <Row
         title="Use Rehabify without internet"
-        description="On for this phone. Pages you open are kept for 14 days, encrypted with your PIN. It locks after 5 minutes unused, and 10 wrong PINs delete it."
+        description={
+          vault.hasPin
+            ? 'On for this phone, locked with your PIN. Pages you open are kept here, encrypted. Without internet Rehabify asks for the PIN; it locks after 5 minutes unused, and 10 wrong PINs delete what’s kept.'
+            : 'On for this phone. Pages you open are kept here, encrypted, and open without internet for up to 14 days after you were last online. Keep a screen lock on your phone; if other people use it, add a PIN.'
+        }
       >
-        <Button variant="outline" className="h-10 rounded-xl" disabled={!online || !userId} onClick={() => setChangingPin(true)}>
-          Change PIN
-        </Button>
-        <Button variant="ghost" className="h-10 rounded-xl text-neutral-600 dark:text-neutral-300" disabled={unsent > 0} onClick={() => setConfirmOff(true)}>
+        {vault.hasPin ? (
+          <>
+            <Button variant="outline" className="h-10 rounded-xl" disabled={!online || !userId || busy} onClick={() => setPinDialog(true)}>
+              Change PIN
+            </Button>
+            <Button
+              variant="outline"
+              className="h-10 rounded-xl"
+              disabled={!online || !userId || busy}
+              onClick={() =>
+                userId &&
+                void run(
+                  async () => removePin(userId, await phoneSecret(unlockDevice, userId)),
+                  'PIN removed',
+                  'Couldn’t remove the PIN'
+                )
+              }
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Remove PIN'}
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" className="h-10 rounded-xl" disabled={!online || !userId || busy} onClick={() => setPinDialog(true)}>
+            Add a PIN
+          </Button>
+        )}
+        <Button variant="ghost" className="h-10 rounded-xl text-neutral-600 dark:text-neutral-300" disabled={unsent > 0 || busy} onClick={() => setConfirmOff(true)}>
           Turn off on this phone
         </Button>
         {unsent > 0 && (
@@ -199,10 +274,10 @@ export function OfflineUseSettings() {
             online; you can turn this off once they have.
           </p>
         )}
-        {!online && <p className="w-full text-xs text-neutral-500">Changing the PIN needs internet.</p>}
+        {!online && <p className="w-full text-xs text-neutral-500">Adding, changing or removing a PIN needs internet.</p>}
       </Row>
 
-      {userId ? <ChangePinDialog open={changingPin} onOpenChange={setChangingPin} userId={userId} /> : null}
+      {userId ? <PinDialog open={pinDialog} onOpenChange={setPinDialog} userId={userId} changing={vault.hasPin} /> : null}
 
       <Dialog open={confirmOff} onOpenChange={setConfirmOff}>
         <DialogContent className="max-w-sm rounded-3xl">

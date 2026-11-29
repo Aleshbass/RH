@@ -10,6 +10,7 @@ import {
   PHYSIO_ID,
   clearTestDevices,
   convexRunAs,
+  offlineReady,
   offlineWrites,
   seedTestPatient,
   signIn,
@@ -18,17 +19,6 @@ import {
   stopWebsite,
   visitAndStore,
 } from './helpers';
-
-const PIN = '135790';
-
-async function turnOnOffline(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Use Rehabify without internet' });
-  await expect(dialog).toBeVisible({ timeout: 60_000 });
-  await dialog.getByLabel('New PIN').fill(PIN);
-  await dialog.getByLabel('Type it again').fill(PIN);
-  await dialog.getByRole('button', { name: 'Turn on' }).click();
-  await expect(dialog).toBeHidden({ timeout: 60_000 });
-}
 
 /** Unsent changes on this phone (encrypted rows; only their count is readable). */
 async function outboxCount(page: Page): Promise<number> {
@@ -65,15 +55,10 @@ async function goOffline(page: Page) {
   stopWebsite();
 }
 
-/** Offline after more than 5 minutes unused, the saved data is locked: open it with the PIN. */
-async function unlockIfAsked(page: Page, ready: ReturnType<Page['getByRole']>) {
-  const pin = page.getByLabel('PIN', { exact: true });
-  await expect(ready.or(pin).first()).toBeVisible({ timeout: 60_000 });
-  if (await pin.isVisible()) {
-    await pin.fill(PIN);
-    await page.getByRole('button', { name: 'Unlock' }).click();
-  }
+/** Offline, what's saved on this phone opens straight away: no PIN screen. */
+async function opensOffline(page: Page, ready: ReturnType<Page['getByRole']>) {
   await expect(ready).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel('PIN', { exact: true })).toHaveCount(0);
 }
 
 /** Back online: the page that opened offline never loaded sign-in, so it's opened again (as tapping the pill does). */
@@ -187,7 +172,7 @@ test('physio: a note written offline is sent once; an offline edit that met anot
   await signIn(page, PHYSIO_ID);
   const notesPage = `/dashboard/physiotherapist/patients/${patientId}?tab=notes`;
   await page.goto(notesPage);
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, notesPage);
   const write = page.getByRole('button', { name: /Write a clinical note for today/ });
   await expect(write).toBeVisible({ timeout: 60_000 });
@@ -196,7 +181,7 @@ test('physio: a note written offline is sent once; an offline edit that met anot
   // Offline: write a new note and edit the existing one
   await goOffline(page);
   await page.reload();
-  await unlockIfAsked(page, write);
+  await opensOffline(page, write);
   await write.click();
   await page.getByRole('textbox', { name: 'Subjective' }).fill('Written offline at the bedside');
   await page.getByRole('button', { name: 'Save note' }).click();
@@ -253,13 +238,13 @@ test('patient: a check-in and an exercise log made offline are each sent once wh
   await snoozeAppSetup(page);
   await signIn(page, PATIENT_ID);
   await page.goto('/dashboard/patient');
-  // A new test patient accepts the terms once (the PIN offer waits its turn behind it)
+  // A new test patient accepts the terms once
   const terms = page.getByRole('dialog', { name: 'Before you continue' });
   if (await terms.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)) {
     await terms.getByRole('button', { name: 'Agree and continue' }).click();
     await expect(terms).toBeHidden({ timeout: 30_000 });
   }
-  await turnOnOffline(page);
+  await offlineReady(page);
   // The home page (with the check-in card) saves the check-ins answer; offline the app opens on
   // the care plan, which is stored
   await expect(page.getByRole('heading', { name: 'How are you today?' })).toBeVisible({ timeout: 60_000 });
@@ -270,7 +255,7 @@ test('patient: a check-in and an exercise log made offline are each sent once wh
   // Opening the app offline: the home page needs internet, so it opens the stored care plan
   await page.goto('/dashboard/patient');
   const checkInHeading = page.getByRole('heading', { name: 'How are you today?' });
-  await unlockIfAsked(page, checkInHeading);
+  await opensOffline(page, checkInHeading);
   await page.getByRole('radio', { name: /^4,/ }).or(page.getByRole('button', { name: /^4,/ })).first().click();
   await page.getByText('All of them', { exact: true }).click();
   await page.getByRole('button', { name: 'Send check-in' }).click();

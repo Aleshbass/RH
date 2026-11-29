@@ -6,10 +6,14 @@
  *   sign-in, and only under that person: the user id comes from their own auth token;
  * - while there is no live answer (offline, or still loading) the saved one is shown, so pages open
  *   instantly and work without internet. Live answers always win once they arrive.
- * Every other query behaves exactly as before. With offline mode off, nothing changes at all.
+ * Every other query behaves exactly as before. With offline mode off, nothing changes, except:
  *
- * For everyone (offline mode or not), saves and actions never wait forever: without a connection
- * they're refused on the phone at once (lib/offline/connection.ts), before anything is sent.
+ * For everyone (offline mode or not):
+ * - saves and actions never wait forever: without a connection they're refused on the phone at
+ *   once (lib/offline/connection.ts), before anything is sent;
+ * - "who is signed in" (WAIT_FOR_SIGN_IN) answers only once sign-in has settled, so the answer the
+ *   server gives before the sign-in token arrives ("nobody") never sends a signed-in person to
+ *   /sign-in (and from there to their home page) on a reload.
  */
 import { ConvexReactClient, type MutationOptions, type Watch, type WatchQueryOptions } from 'convex/react';
 import {
@@ -53,6 +57,9 @@ type ActiveQuery = { name: string; keyArgs: Record<string, unknown>; read: () =>
 const RECONNECT_WAIT_MS = 8_000;
 const FIRST_CONNECT_WAIT_MS = 20_000;
 
+/** The portals decide "send to /sign-in" from these: never answered before sign-in has settled */
+const WAIT_FOR_SIGN_IN = new Set(['users:getMyUser']);
+
 export class OfflineConvexClient extends ConvexReactClient {
   /** The person the server has accepted, or null (signed out, or not confirmed yet) */
   private signedInAs: string | null = null;
@@ -74,8 +81,8 @@ export class OfflineConvexClient extends ConvexReactClient {
 
   constructor(...args: ConstructorParameters<typeof ConvexReactClient>) {
     super(...args);
-    // Answers usually arrive before the vault opens (PIN just set, or the silent unlock after a
-    // page load) and don't change again, so save what's on screen the moment it opens
+    // Answers usually arrive before the vault opens (offline use just set up, or the silent unlock
+    // after a page load) and don't change again, so save what's on screen the moment it opens
     subscribeVault(() => this.keepAnswersOnScreen());
   }
 
@@ -192,6 +199,23 @@ export class OfflineConvexClient extends ConvexReactClient {
     if (this.authState === 'unknown') this.setAuthState('signedOut');
   }
 
+  /** The plain answer, held back (still loading) until sign-in has settled. */
+  private afterSignInSettles<T>(watch: Watch<T>): Watch<T> {
+    return {
+      ...watch,
+      onUpdate: (callback) => {
+        const stop = watch.onUpdate(callback);
+        this.authListeners.add(callback);
+        return () => {
+          stop();
+          this.authListeners.delete(callback);
+        };
+      },
+      localQueryResult: () =>
+        this.authState === 'unknown' || this.authState === 'pending' ? undefined : watch.localQueryResult(),
+    };
+  }
+
   override watchQuery<Query extends FunctionReference<'query'>>(
     query: Query,
     ...argsAndOptions: ArgsAndOptions<Query, WatchQueryOptions>
@@ -199,7 +223,7 @@ export class OfflineConvexClient extends ConvexReactClient {
     const watch = super.watchQuery(query, ...argsAndOptions);
     const name = getFunctionName(query);
     const rule = offlineRuleFor(name);
-    if (!rule || !offlineModeOn()) return watch;
+    if (!rule || !offlineModeOn()) return WAIT_FOR_SIGN_IN.has(name) ? this.afterSignInSettles(watch) : watch;
 
     const args = (argsAndOptions[0] ?? {}) as Record<string, unknown>;
     const keyArgs = rule.key ? rule.key(args) : args;

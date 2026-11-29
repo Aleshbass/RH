@@ -6,7 +6,7 @@
  * saves straight away as before, and the server's answer or
  * refusal comes back as usual. Offline, or with no answer in time, the change is kept on this
  * phone (encrypted) and sent when the connection is back: `{ queued: true }`.
- * Without offline use on this phone (not in the pilot, no PIN) it simply saves online.
+ * Without offline use on this phone (turned off, not set up yet, or not in the pilot) it simply saves online.
  */
 import { useCallback } from 'react';
 import { useConvex } from 'convex/react';

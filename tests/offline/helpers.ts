@@ -1,5 +1,5 @@
 import { execFileSync, execSync, spawn } from 'node:child_process';
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: '.env.local' });
@@ -14,28 +14,50 @@ export const PHYSIO_ID = process.env.OFFLINE_TEST_PHYSIO_CLERK_ID ?? '';
 export const CLINIC_OWNER_ID = process.env.OFFLINE_TEST_CLINIC_CLERK_ID ?? '';
 export const PATIENT_ID = process.env.OFFLINE_TEST_PATIENT_CLERK_ID ?? '';
 
+/** A short network drop on this machine (not a refusal by the server): worth trying again. */
+const NETWORK_DROP = /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|socket hang up/;
+
+function sleepSync(ms: number) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 /**
  * Runs the Convex CLI against the isolated offline test project and returns what it printed.
  * On Windows, Node sometimes crashes while the CLI exits ("UV_HANDLE_CLOSING"), after the work is
- * done: a printed result counts, otherwise it tries again.
+ * done: a printed result counts, otherwise it tries again. A short network drop is tried again too
+ * (the test helpers' functions are safe to repeat).
  */
 function convexCli(args: string[]): string {
   if (!(process.env.CONVEX_DEPLOYMENT ?? '').startsWith('dev:energized-mosquito')) {
     throw new Error('Refusing: CONVEX_DEPLOYMENT is not the isolated offline test project');
   }
   let lastError: unknown;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
     try {
       return execFileSync(process.execPath, ['node_modules/convex/bin/main.js', ...args], { encoding: 'utf8', timeout: 180_000 });
     } catch (error) {
       lastError = error;
       const failed = error as { stdout?: string; stderr?: string };
-      const crashedOnExit = /UV_HANDLE_CLOSING/.test(`${failed.stderr ?? ''}${String(error)}`);
+      const output = `${failed.stderr ?? ''}${failed.stdout ?? ''}${String(error)}`;
+      const crashedOnExit = /UV_HANDLE_CLOSING/.test(output);
       if (crashedOnExit && failed.stdout?.trim()) return failed.stdout;
-      if (!crashedOnExit) throw error;
+      if (!crashedOnExit && !NETWORK_DROP.test(output)) throw error;
+      if (!crashedOnExit) sleepSync(5_000 * attempt);
     }
   }
   throw lastError;
+}
+
+/** fetch that rides out a short network drop on this machine. */
+async function netFetch(url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5_000 * attempt));
+    }
+  }
 }
 
 /** Runs a Convex function as a test user (isolated offline test project only). */
@@ -93,7 +115,7 @@ export function setPilot(clerkUserId: string, on: boolean) {
 /** Signs in with a one-time Clerk ticket (no password or email code needed). */
 export async function signIn(page: Page, clerkUserId: string) {
   if (!clerkUserId) throw new Error('Missing test user id in .env.local');
-  const res = await fetch('https://api.clerk.com/v1/sign_in_tokens', {
+  const res = await netFetch('https://api.clerk.com/v1/sign_in_tokens', {
     method: 'POST',
     headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ user_id: clerkUserId, expires_in_seconds: 300 }),
@@ -126,19 +148,14 @@ export async function skipTours(page: Page) {
 }
 
 /**
- * For tests that aren't about them: the self-opening prompts (offline PIN, app install) start
- * snoozed, as after "Not now", and the welcome tours as seen.
+ * For tests that aren't about them: the self-opening app-install prompt starts snoozed, as after
+ * "Not now", and the welcome tours as seen. (Offline use has no prompt: it sets itself up.)
  */
 export async function snoozePrompts(page: Page) {
-  await skipTours(page);
-  await page.addInitScript(() => {
-    const day = String(Date.now() + 24 * 60 * 60 * 1000);
-    localStorage.setItem('rh_offline_pin_snoozed_until_v2', day);
-    localStorage.setItem('rh_app_setup_snoozed_until', day);
-  });
+  await snoozeAppSetup(page);
 }
 
-/** Only the app-install prompt starts snoozed (the offline PIN prompt still opens); tours seen. */
+/** The app-install prompt starts snoozed; tours seen. */
 export async function snoozeAppSetup(page: Page) {
   await skipTours(page);
   await page.addInitScript(() => {
@@ -146,10 +163,89 @@ export async function snoozeAppSetup(page: Page) {
   });
 }
 
+type OfflineStore = 'vaults' | 'unlocked' | 'queries' | 'outbox';
+
+/** Rows in one of the phone's offline stores (lib/offline/db.ts); -1 mid-navigation. */
+export async function storeCount(page: Page, store: OfflineStore): Promise<number> {
+  return page
+    .evaluate(
+      (name) =>
+        new Promise<number>((resolve) => {
+          const request = indexedDB.open('rehabify-vault');
+          request.onsuccess = () => {
+            const db = request.result;
+            // Closed straight after, or this connection would hold up the app's wipe
+            const done = (value: number) => {
+              db.close();
+              resolve(value);
+            };
+            try {
+              const count = db.transaction(name).objectStore(name).count();
+              count.onsuccess = () => done(count.result);
+              count.onerror = () => done(-1);
+            } catch {
+              done(0);
+            }
+          };
+          request.onerror = () => resolve(-1);
+        }),
+      store
+    )
+    .catch(() => -1);
+}
+
+/** Offline use has set itself up on this phone (no PIN, no prompt): a copy, open. */
+export async function offlineReady(page: Page) {
+  await expect.poll(() => storeCount(page, 'unlocked'), { timeout: 60_000, intervals: [1_000] }).toBeGreaterThan(0);
+  expect(await storeCount(page, 'vaults')).toBe(1);
+}
+
+/** The offline set-up never asks anything: no "without internet" dialog. */
+export async function noOfflinePrompt(page: Page) {
+  await expect(page.getByRole('dialog', { name: /without internet/i })).toHaveCount(0);
+  await expect(page.getByLabel('PIN', { exact: true })).toHaveCount(0);
+}
+
+/**
+ * Changes the open copy's record (lib/offline/db.ts UnlockedRow) as if time had passed: `expiresAt`
+ * (its 14 days, or a PIN's 5 minutes) and `checkedAt` (its last check-in with Rehabify).
+ */
+export async function ageOpenCopy(page: Page, change: { expiresAt?: number; checkedAt?: number }) {
+  await page.evaluate(
+    (patch) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('rehabify-vault');
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('unlocked', 'readwrite');
+          const store = tx.objectStore('unlocked');
+          const all = store.openCursor();
+          all.onsuccess = () => {
+            const cursor = all.result;
+            if (!cursor) return;
+            cursor.update({ ...cursor.value, ...patch });
+            cursor.continue();
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+        request.onerror = () => reject(request.error);
+      }),
+    change
+  );
+}
+
 /**
  * Opens a page twice: the first visit installs the service worker, the second is stored by it.
  * With offline mode on "pilot", offline use starts a moment after sign-in (once the account's pilot
  * switch has loaded), so it waits for that first, unless the account isn't expected to be in it.
+ * (Build and run with NEXT_PUBLIC_OFFLINE_MODE set the same: "on" or "pilot".)
  */
 export async function visitAndStore(page: Page, path: string, { offline = true }: { offline?: boolean } = {}) {
   await page.goto(path);

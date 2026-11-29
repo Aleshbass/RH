@@ -3,7 +3,7 @@
 /**
  * Who is using the app, online or off. Every portal gate asks this instead of Clerk directly:
  * offline, Clerk can't load, so the person is the last one signed in on this phone, and only once
- * their vault is unlocked with the PIN (components/offline/OfflineGate.tsx).
+ * their vault is open (straight away, or after its PIN if one was added: components/offline/OfflineGate.tsx).
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@clerk/nextjs';

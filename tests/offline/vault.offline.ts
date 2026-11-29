@@ -1,22 +1,31 @@
 /**
- * The offline vault: PIN set-up online, data readable offline only with the PIN, nothing readable
- * in the phone's storage, auto-lock after 5 minutes, wipe after 10 wrong PINs and on sign-out.
+ * The offline vault: sets itself up online (no PIN, no prompt), nothing readable in the phone's
+ * storage, opens offline straight away, locks after 14 days without checking in with Rehabify and
+ * opens again once online, wiped on sign-out. The optional PIN (Settings): asked offline, locks
+ * after 5 minutes unused, 10 wrong PINs wipe; removable; a PIN from when one was compulsory is
+ * removed the next time the phone is online.
  * Offline steps stop the local website too (Playwright's offline switch misses the service worker).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { CLINIC_OWNER_ID, PHYSIO_ID, clearTestDevices, shows, signIn, snoozeAppSetup, startWebsite, stopWebsite, visitAndStore, websiteUp } from './helpers';
+import {
+  CLINIC_OWNER_ID,
+  PHYSIO_ID,
+  ageOpenCopy,
+  clearTestDevices,
+  noOfflinePrompt,
+  offlineReady,
+  shows,
+  signIn,
+  snoozeAppSetup,
+  startWebsite,
+  stopWebsite,
+  storeCount,
+  visitAndStore,
+  websiteUp,
+} from './helpers';
 
 const PIN = '135790';
-
-/** Online: answers the "Use Rehabify without internet" prompt. */
-async function turnOnOffline(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Use Rehabify without internet' });
-  await expect(dialog).toBeVisible({ timeout: 60_000 });
-  await dialog.getByLabel('New PIN').fill(PIN);
-  await dialog.getByLabel('Type it again').fill(PIN);
-  await dialog.getByRole('button', { name: 'Turn on' }).click();
-  await expect(dialog).toBeHidden({ timeout: 60_000 });
-}
+const SETTINGS = '/dashboard/physiotherapist/settings/alerts';
 
 /** Everything in the phone's offline store and local storage, as text, to search for plain data. */
 async function rawDeviceText(page: Page): Promise<string> {
@@ -47,58 +56,52 @@ async function rawDeviceText(page: Page): Promise<string> {
   });
 }
 
-async function savedAnswerCount(page: Page): Promise<number> {
-  return page
-    .evaluate(
+/** The PIN fields on this phone's vault rows ("chosen" = added in Settings). */
+async function vaultPins(page: Page): Promise<{ pin: boolean; chosen: boolean }[]> {
+  return page.evaluate(
     () =>
-      new Promise<number>((resolve) => {
+      new Promise((resolve) => {
         const request = indexedDB.open('rehabify-vault');
         request.onsuccess = () => {
           const db = request.result;
-          // Closed straight after, or this connection would hold up the app's wipe
-          const done = (value: number) => {
+          const all = db.transaction('vaults').objectStore('vaults').getAll();
+          all.onsuccess = () => {
             db.close();
-            resolve(value);
+            resolve(all.result.map((row: { wrappedByPin?: unknown; pinOptIn?: boolean }) => ({ pin: Boolean(row.wrappedByPin), chosen: row.pinOptIn === true })));
           };
-          try {
-            const count = db.transaction('queries').objectStore('queries').count();
-            count.onsuccess = () => done(count.result);
-            count.onerror = () => done(-1);
-          } catch {
-            done(0);
-          }
+          all.onerror = () => {
+            db.close();
+            resolve([]);
+          };
         };
-        request.onerror = () => resolve(-1);
+        request.onerror = () => resolve([]);
       })
-    )
-    .catch(() => -1); // mid-navigation (e.g. sign-out redirects): ask again
+  );
 }
 
-/** As if 5 minutes passed without use: the vault no longer stays open across page loads. */
-async function expireUnlock(page: Page) {
+/** As if set up before PINs became optional: the PIN loses its "chosen in Settings" mark. */
+async function makePinCompulsoryStyle(page: Page) {
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         const request = indexedDB.open('rehabify-vault');
         request.onsuccess = () => {
           const db = request.result;
-          try {
-            const tx = db.transaction('unlocked', 'readwrite');
-            tx.objectStore('unlocked').clear();
-            tx.oncomplete = () => {
-              db.close();
-              resolve();
-            };
-            tx.onerror = () => {
-              db.close();
-              resolve();
-            };
-          } catch {
+          const tx = db.transaction('vaults', 'readwrite');
+          const cursor = tx.objectStore('vaults').openCursor();
+          cursor.onsuccess = () => {
+            const row = cursor.result;
+            if (!row) return;
+            const value = { ...row.value };
+            delete value.pinOptIn;
+            row.update(value);
+            row.continue();
+          };
+          tx.oncomplete = () => {
             db.close();
             resolve();
-          }
+          };
         };
-        request.onerror = () => resolve();
       })
   );
 }
@@ -115,34 +118,42 @@ async function goOnline(page: Page) {
 }
 
 async function unlock(page: Page, pin: string) {
-  await page.getByLabel('PIN').fill(pin);
+  await page.getByLabel('PIN', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Unlock' }).click();
 }
 
-test('physio: PIN, encrypted on the phone, opens offline with patient names', async ({ page }) => {
+/** Settings › Without internet › Add a PIN. */
+async function addPin(page: Page) {
+  await page.goto(SETTINGS);
+  await page.getByRole('button', { name: 'Add a PIN' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add an offline PIN' });
+  await dialog.getByLabel('New PIN').fill(PIN);
+  await dialog.getByLabel('Type it again').fill(PIN);
+  await dialog.getByRole('button', { name: 'Add PIN' }).click();
+  await expect(dialog).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByText(/On for this phone, locked with your PIN/)).toBeVisible({ timeout: 30_000 });
+}
+
+test('physio: sets itself up (no PIN, no prompt), encrypted on the phone, opens offline straight away', async ({ page }) => {
   clearTestDevices(PHYSIO_ID);
   await snoozeAppSetup(page);
   await signIn(page, PHYSIO_ID);
   await page.goto('/dashboard/physiotherapist');
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, '/dashboard/physiotherapist');
   await visitAndStore(page, '/dashboard/physiotherapist/patients');
   await expect(page.getByText(/Testpatient/).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
-  await expect.poll(() => savedAnswerCount(page), { timeout: 30_000 }).toBeGreaterThan(3);
+  await expect.poll(() => storeCount(page, 'queries'), { timeout: 30_000 }).toBeGreaterThan(3);
+  await noOfflinePrompt(page);
 
-  // Nothing readable on the phone: no patient names, ids or the PIN
-  const raw = await rawDeviceText(page);
-  expect(raw).not.toMatch(/Testpatient|RH-P-9000|offline-physio|135790/);
+  // Nothing readable on the phone: no patient names or ids
+  expect(await rawDeviceText(page)).not.toMatch(/Testpatient|RH-P-9000|offline-physio/);
 
-  await expireUnlock(page);
   await goOffline(page);
   try {
     await page.goto('/dashboard/physiotherapist/patients');
-    await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeVisible({ timeout: 30_000 });
-    await unlock(page, '000000');
-    await expect(page.getByText('That PIN isn’t right.')).toBeVisible({ timeout: 30_000 });
-    await unlock(page, PIN);
     expect(await shows(page.getByText(/Testpatient/).filter({ visible: true }).first(), 30_000), 'patient names offline').toBe(true);
+    await noOfflinePrompt(page);
 
     // The app launched offline (start page /dashboard) goes to the physio portal
     await page.goto('/dashboard?source=pwa');
@@ -158,27 +169,25 @@ test('physio: PIN, encrypted on the phone, opens offline with patient names', as
   await page.evaluate(() => {
     void (window as any).Clerk.signOut();
   });
-  await expect.poll(() => savedAnswerCount(page), { timeout: 30_000 }).toBe(0);
+  await expect.poll(() => storeCount(page, 'queries'), { timeout: 30_000 }).toBe(0);
 });
 
-test('clinic owner: opens offline with the clinic and its patients', async ({ page }) => {
+test('clinic owner: opens offline with the clinic and its patients, page after page', async ({ page }) => {
   clearTestDevices(CLINIC_OWNER_ID);
   await snoozeAppSetup(page);
   await signIn(page, CLINIC_OWNER_ID);
   await page.goto('/dashboard/clinic');
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, '/dashboard/clinic');
   await visitAndStore(page, '/dashboard/clinic/patients');
   await expect(page.getByText(/Clinicpatient/).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   expect(await rawDeviceText(page)).not.toMatch(/Clinicpatient|Test Clinic \(fake\)|RH-P-9001/);
 
-  await expireUnlock(page);
   await goOffline(page);
   try {
     await page.goto('/dashboard/clinic/patients');
-    await unlock(page, PIN);
     expect(await shows(page.getByText(/Clinicpatient/).filter({ visible: true }).first(), 30_000)).toBe(true);
-    // Moving to another page offline (a full page load) doesn't ask for the PIN again
+    // Moving to another page offline (a full page load) opens straight away too
     await page.goto('/dashboard/clinic');
     expect(await shows(page.getByText('Test Clinic (fake)').filter({ visible: true }).first(), 30_000)).toBe(true);
     await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeHidden();
@@ -187,34 +196,103 @@ test('clinic owner: opens offline with the clinic and its patients', async ({ pa
   }
 });
 
-test('locks after 5 minutes unused, and 10 wrong PINs wipe the saved data', async ({ page }) => {
+test('14 days without checking in: locked offline, open again once online (and renewed)', async ({ page }) => {
   clearTestDevices(PHYSIO_ID);
   await snoozeAppSetup(page);
   await signIn(page, PHYSIO_ID);
   await page.goto('/dashboard/physiotherapist');
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, '/dashboard/physiotherapist');
 
-  await expireUnlock(page);
+  // As if the phone last checked in with Rehabify more than 14 days ago
+  const longAgo = Date.now() - 15 * 24 * 60 * 60 * 1000;
+  await ageOpenCopy(page, { checkedAt: longAgo, expiresAt: longAgo + 14 * 24 * 60 * 60 * 1000 });
+  await goOffline(page);
+  try {
+    await page.goto('/dashboard/physiotherapist');
+    await expect(page.getByText(/opens offline only within 14 days/)).toBeVisible({ timeout: 30_000 });
+    await noOfflinePrompt(page);
+  } finally {
+    await goOnline(page);
+  }
+
+  // Online and signed in: it opens again with this phone's key from Rehabify, for another 14 days
+  await page.goto('/dashboard/physiotherapist');
+  await offlineReady(page);
+  const expiresAt = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const request = indexedDB.open('rehabify-vault');
+        request.onsuccess = () => {
+          const db = request.result;
+          const all = db.transaction('unlocked').objectStore('unlocked').getAll();
+          all.onsuccess = () => {
+            db.close();
+            resolve(Math.max(0, ...all.result.map((row: { expiresAt: number }) => row.expiresAt)));
+          };
+        };
+      })
+  );
+  expect(expiresAt).toBeGreaterThan(Date.now() + 13 * 24 * 60 * 60 * 1000);
+});
+
+test('optional PIN: asked offline, locks after 5 minutes unused, 10 wrong PINs wipe the saved data', async ({ page }) => {
+  clearTestDevices(PHYSIO_ID);
+  await snoozeAppSetup(page);
+  await signIn(page, PHYSIO_ID);
+  await page.goto('/dashboard/physiotherapist');
+  await offlineReady(page);
+  await addPin(page);
+  expect(await vaultPins(page)).toEqual([{ pin: true, chosen: true }]);
+  await visitAndStore(page, '/dashboard/physiotherapist');
+
+  // As if 5 minutes passed without use
+  await ageOpenCopy(page, { expiresAt: Date.now() - 1_000 });
   await goOffline(page);
   try {
     // A controllable clock for the offline part only (online sign-in needs real timers)
     await page.clock.install();
     await page.goto('/dashboard/physiotherapist');
+    await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeVisible({ timeout: 30_000 });
+    await unlock(page, '000000');
+    await expect(page.getByText('That PIN isn’t right.')).toBeVisible({ timeout: 30_000 });
     await unlock(page, PIN);
     await expect(page.getByRole('link', { name: /patients/i }).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
 
     // Five minutes without use: locked again
     await page.clock.fastForward('05:31');
-    await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel('PIN', { exact: true })).toBeVisible({ timeout: 30_000 });
 
     for (let attempt = 1; attempt <= 10; attempt++) {
       await unlock(page, '000000');
       if (attempt < 10) await expect(page.getByText('That PIN isn’t right.')).toBeVisible({ timeout: 30_000 });
     }
     await expect(page.getByRole('heading', { name: 'Offline data removed' })).toBeVisible({ timeout: 30_000 });
-    expect(await savedAnswerCount(page)).toBe(0);
+    expect(await storeCount(page, 'queries')).toBe(0);
   } finally {
     await goOnline(page);
   }
+});
+
+test('a PIN can be removed; one from when PINs were compulsory goes by itself once online', async ({ page }) => {
+  clearTestDevices(PHYSIO_ID);
+  await snoozeAppSetup(page);
+  await signIn(page, PHYSIO_ID);
+  await page.goto('/dashboard/physiotherapist');
+  await offlineReady(page);
+
+  // Removed in Settings
+  await addPin(page);
+  await page.getByRole('button', { name: 'Remove PIN' }).click();
+  await expect(page.getByText(/On for this phone\. Pages you open/)).toBeVisible({ timeout: 30_000 });
+  expect(await vaultPins(page)).toEqual([{ pin: false, chosen: false }]);
+
+  // A PIN from before (no "chosen" mark), on a locked copy: gone at the next online visit
+  await addPin(page);
+  await makePinCompulsoryStyle(page);
+  await ageOpenCopy(page, { expiresAt: Date.now() - 1_000 });
+  await page.reload();
+  await expect(page.getByText(/On for this phone\. Pages you open/)).toBeVisible({ timeout: 60_000 });
+  expect(await vaultPins(page)).toEqual([{ pin: false, chosen: false }]);
+  await noOfflinePrompt(page);
 });

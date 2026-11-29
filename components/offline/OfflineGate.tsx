@@ -1,32 +1,31 @@
 'use client';
 
 /**
- * Wraps each portal (physio, clinic, patient). Offline, nothing shows until the PIN opens the
- * vault. Online, someone without a PIN on this phone is asked once a day to choose one.
+ * Wraps each portal (physio, clinic, patient).
+ * - Online and signed in: offline use sets itself up on this phone, silently (no PIN, no prompt).
+ * - Offline: what's saved on this phone opens straight away. With a PIN (optional, Settings) a
+ *   locked copy asks for it first; without one, a copy not checked in for 14 days waits for internet.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useMutation } from 'convex/react';
-import { toast } from 'sonner';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useConvexAuth, useMutation } from 'convex/react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Loader2, Lock, WifiOff } from '@/components/icons';
 import { primaryButtonClass, secondaryButtonClass } from '@/components/patient/ui';
 import { unlockDeviceRef } from '@/components/offline/OfflineBridge';
 import { SyncStatus } from '@/components/offline/SyncStatus';
 import { useOfflineMode } from '@/lib/pwa';
 import { lastSignedInUser, useOfflineSession, useOnline } from '@/lib/offline/session';
-import {
-  MAX_PIN_ATTEMPTS,
-  PIN_PATTERN,
-  createVault,
-  deviceId,
-  rememberDeviceSecret,
-  unlockWithPin,
-  useVault,
-} from '@/lib/offline/vault';
-import { onOfflineSetupRequest, takeOfflineSetupRequest } from '@/lib/offline/setupRequest';
-import { endPromptTurn, whenPromptTurn } from '@/lib/overlayTurn';
+import { pauseSetup, setUpOfflineUse, setupPaused } from '@/lib/offline/setup';
+import { MAX_PIN_ATTEMPTS, PIN_PATTERN, unlockWithPin, useVault } from '@/lib/offline/vault';
 import { cn } from '@/lib/utils';
+
+/** Set-up waits this long after the portal opens, so opening it stays quick */
+const SETUP_DELAY_MS = 2_000;
+/**
+ * A failed set-up is tried again after these waits (a sign-in still settling, a dropped
+ * connection), then left for a while (lib/offline/setup.ts pauseSetup)
+ */
+const SETUP_RETRY_MS = [5_000, 20_000, 60_000];
 
 export function OfflineGate({ children }: { children: ReactNode }) {
   const session = useOfflineSession();
@@ -34,20 +33,55 @@ export function OfflineGate({ children }: { children: ReactNode }) {
   const vault = useVault();
   const offlineMode = useOfflineMode();
   if (!offlineMode) return <>{children}</>;
-  if (session.mode === 'offline' && !session.unlocked) return <PinUnlockScreen userId={session.userId} />;
+  if (session.mode === 'offline' && !session.unlocked) {
+    return vault.hasPin ? <PinUnlockScreen userId={session.userId} /> : <OfflineUnavailable reason="expired" />;
+  }
   // Offline with nothing saved on this phone (never set up, or just wiped): say so, instead of a
   // loading screen that would never finish
   if (session.mode === 'loading' && !online && (vault.status === 'none' || !lastSignedInUser())) {
-    return <OfflineUnavailable wipedForPins={vault.wipedForPins} />;
+    return <OfflineUnavailable reason={vault.wipedForPins ? 'wiped' : 'none'} />;
   }
   return (
     <>
       {children}
-      {session.mode === 'online' && session.userId ? <PinSetupPrompt userId={session.userId} /> : null}
+      {session.mode === 'online' && session.userId ? <OfflineAutoSetup userId={session.userId} /> : null}
       {/* Offline use is set up and open: being offline, and changes waiting to be sent */}
       {vault.status === 'unlocked' ? <SyncStatus /> : null}
     </>
   );
+}
+
+/** Online and signed in with nothing kept on this phone yet: sets up offline use, silently. */
+function OfflineAutoSetup({ userId }: { userId: string }) {
+  const vault = useVault();
+  const online = useOnline();
+  const { isAuthenticated } = useConvexAuth();
+  const unlockDevice = useMutation(unlockDeviceRef);
+  const needsSetup = vault.userId === userId && vault.status === 'none';
+
+  useEffect(() => {
+    if (!needsSetup || !online || !isAuthenticated || setupPaused()) return;
+    let cancelled = false;
+    let timer = 0;
+    const attempt = (retry: number) => {
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        // Fails quietly: tried again a few times, then later (Settings says how it stands)
+        void setUpOfflineUse(userId, unlockDevice).catch(() => {
+          if (cancelled) return;
+          if (retry < SETUP_RETRY_MS.length) attempt(retry + 1);
+          else pauseSetup();
+        });
+      }, retry === 0 ? SETUP_DELAY_MS : SETUP_RETRY_MS[retry - 1]);
+    };
+    attempt(0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [needsSetup, online, isAuthenticated, userId, unlockDevice]);
+
+  return null;
 }
 
 function PinField({
@@ -96,7 +130,7 @@ function OfflineCard({ icon, children }: { icon: ReactNode; children: ReactNode 
   );
 }
 
-/** Offline: the PIN opens the data saved on this phone. */
+/** Offline, with a PIN added in Settings: the PIN opens the data saved on this phone. */
 function PinUnlockScreen({ userId }: { userId: string }) {
   const vault = useVault();
   const [pin, setPin] = useState('');
@@ -133,164 +167,40 @@ function PinUnlockScreen({ userId }: { userId: string }) {
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Unlock'}
         </Button>
         <p className="text-xs text-pt-muted">
-          Forgot your PIN? Connect to the internet, sign out and sign in again, then choose a new one.
+          Forgot your PIN? Connect to the internet: Rehabify opens as usual, and you can change or remove the PIN in Settings.
         </p>
       </form>
     </OfflineCard>
   );
 }
 
-/** Offline with nothing saved on this phone. */
-function OfflineUnavailable({ wipedForPins }: { wipedForPins: boolean }) {
+/**
+ * Offline and nothing can open: nothing saved on this phone yet ("none"), a copy without a PIN
+ * that's locked (not checked in for 14 days, or its owner signed out with changes still to send:
+ * "expired"), or one removed after too many wrong PINs ("wiped").
+ */
+function OfflineUnavailable({ reason }: { reason: 'none' | 'expired' | 'wiped' }) {
+  const copy = {
+    none: {
+      title: 'You’re offline',
+      body: 'Nothing is saved on this phone for offline use yet. Connect to the internet to carry on: Rehabify then keeps what you open, so it works without internet next time.',
+    },
+    expired: {
+      title: 'You’re offline',
+      body: 'To keep it safe, what’s saved on this phone opens offline only within 14 days of being online and signed in. Connect to the internet to carry on. Nothing is lost.',
+    },
+    wiped: {
+      title: 'Offline data removed',
+      body: `After ${MAX_PIN_ATTEMPTS} wrong PINs, the data saved on this phone was removed to keep it safe. Nothing is lost: connect to the internet and sign in to carry on.`,
+    },
+  }[reason];
   return (
     <OfflineCard icon={<WifiOff className="h-5 w-5" />}>
-      {wipedForPins ? (
-        <>
-          <h1 className="mt-4 text-xl font-semibold text-pt-ink">Offline data removed</h1>
-          <p className="mt-2 text-sm text-pt-muted">
-            After {MAX_PIN_ATTEMPTS} wrong PINs, the data saved on this phone was removed to keep it safe. Nothing is lost:
-            connect to the internet and sign in to carry on.
-          </p>
-        </>
-      ) : (
-        <>
-          <h1 className="mt-4 text-xl font-semibold text-pt-ink">You’re offline</h1>
-          <p className="mt-2 text-sm text-pt-muted">
-            Nothing is saved on this phone for offline use yet. Connect to the internet to carry on; you can turn on offline
-            use when you’re back.
-          </p>
-        </>
-      )}
+      <h1 className="mt-4 text-xl font-semibold text-pt-ink">{copy.title}</h1>
+      <p className="mt-2 text-sm text-pt-muted">{copy.body}</p>
       <Button type="button" onClick={() => window.location.reload()} className={cn(secondaryButtonClass, 'mt-5 h-11 w-full')}>
         Try again
       </Button>
     </OfflineCard>
-  );
-}
-
-// "v2": snoozes saved before prompts took turns came from taps on another prompt, not "Not now"
-const SNOOZE_KEY = 'rh_offline_pin_snoozed_until_v2';
-
-function snoozed(): boolean {
-  try {
-    return Number(localStorage.getItem(SNOOZE_KEY) ?? 0) > Date.now();
-  } catch {
-    return false;
-  }
-}
-
-/** Online, no PIN on this phone yet: offered once a day ("Not now" snoozes it). */
-function PinSetupPrompt({ userId }: { userId: string }) {
-  const vault = useVault();
-  const unlockDevice = useMutation(unlockDeviceRef);
-  const [open, setOpen] = useState(false);
-  const [pin, setPin] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const offered = useRef(false);
-  const needsPin = vault.userId === userId && vault.status === 'none';
-
-  useEffect(() => {
-    if (!needsPin || offered.current || snoozed()) return;
-    offered.current = true;
-    // One self-opening prompt at a time: it waits for tours, the app setup prompt, consent...
-    let cancel: () => void = () => undefined;
-    const timer = window.setTimeout(() => {
-      cancel = whenPromptTurn('offline-pin', () => setOpen(true));
-    }, 1500);
-    return () => {
-      window.clearTimeout(timer);
-      cancel();
-    };
-  }, [needsPin]);
-
-  // "Turn on" / "Choose a PIN" in Settings: open now (no snooze, no waiting for its turn)
-  useEffect(() => {
-    if (!needsPin) return;
-    const openNow = () => {
-      if (!takeOfflineSetupRequest()) return;
-      offered.current = true;
-      setOpen(true);
-    };
-    openNow();
-    return onOfflineSetupRequest(openNow);
-  }, [needsPin]);
-
-  // Closed (set up, "Not now", or no longer needed): the next waiting prompt may open
-  useEffect(() => {
-    if (!open || !needsPin) endPromptTurn('offline-pin');
-  }, [open, needsPin]);
-  useEffect(() => () => endPromptTurn('offline-pin'), []);
-
-  function notNow() {
-    try {
-      localStorage.setItem(SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
-    } catch {
-      // Storage blocked: it asks again next visit
-    }
-    setOpen(false);
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (!PIN_PATTERN.test(pin)) return setError('Use 4 to 6 digits.');
-    if (pin !== confirm) return setError('The two PINs don’t match.');
-    setBusy(true);
-    setError(null);
-    try {
-      const id = deviceId();
-      if (!id) throw new Error('This browser can’t keep data for offline use.');
-      const result = await unlockDevice({ deviceId: id, label: navigator.userAgent.slice(0, 120) });
-      if (result.status !== 'ok') throw new Error('This phone was switched off for offline use. Contact support.');
-      rememberDeviceSecret(userId, result.secret);
-      await createVault(userId, pin, result.secret);
-      setOpen(false);
-      toast.success('Offline use is on for this phone', {
-        description: 'Pages you open are saved, encrypted, so they still open without internet.',
-      });
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Couldn’t set up offline use. Try again.');
-    } finally {
-      setBusy(false);
-      setPin('');
-      setConfirm('');
-    }
-  }
-
-  if (!needsPin) return null;
-  return (
-    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : notNow())}>
-      {/* Taps outside (e.g. on another prompt) don't count as "Not now": only its own buttons do */}
-      <DialogContent
-        className="max-w-sm rounded-3xl border-pt-line bg-pt-surface"
-        onPointerDownOutside={(event) => event.preventDefault()}
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <DialogTitle className="text-pt-ink">Use Rehabify without internet</DialogTitle>
-        <DialogDescription className="text-pt-muted">
-          Choose a 4–6 digit PIN. Pages you open are saved on this phone, encrypted, and the PIN opens them when you’re
-          offline. Online you won’t be asked for it.
-        </DialogDescription>
-        <form onSubmit={submit} className="space-y-4">
-          <PinField id="new-pin" label="New PIN" value={pin} onChange={setPin} autoFocus disabled={busy} />
-          <PinField id="confirm-pin" label="Type it again" value={confirm} onChange={setConfirm} disabled={busy} />
-          {error ? (
-            <p role="alert" className="text-sm text-pt-rose-fg">
-              {error}
-            </p>
-          ) : null}
-          <div className="flex gap-2">
-            <Button type="button" onClick={notNow} disabled={busy} className={cn(secondaryButtonClass, 'h-11 flex-1')}>
-              Not now
-            </Button>
-            <Button type="submit" disabled={busy} className={cn(primaryButtonClass, 'h-11 flex-1')}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Turn on'}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

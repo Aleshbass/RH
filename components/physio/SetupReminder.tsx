@@ -43,7 +43,7 @@ export function SetupReminder({ setup }: { setup: SetupStatus | null | undefined
 
   useEffect(() => {
     if (!shouldRemind || shownThisSession() || !hasSeenPhysioTour()) return
-    // Takes turns with the other self-opening prompts (offline PIN, app setup): one at a time
+    // Takes turns with the other self-opening prompts (app setup): one at a time
     let cancel: () => void = () => undefined
     const timer = window.setTimeout(() => {
       cancel = whenPromptTurn('setup-reminder', () => {

@@ -1,6 +1,7 @@
 /**
  * The phone's offline store (IndexedDB via Dexie). Holds only encrypted data (lib/offline/crypto.ts)
- * and the locked data keys; nothing in here is readable without the person's PIN or device secret.
+ * and the data keys: locked (by this phone's secret from Convex, and by the PIN if one was added),
+ * or kept open as a key the browser can use but never hand out (UnlockedRow).
  */
 import Dexie, { type Table } from 'dexie';
 
@@ -8,9 +9,15 @@ import Dexie, { type Table } from 'dexie';
 export type VaultRow = {
   userId: string;
   deviceId: string;
-  pinSalt: Uint8Array<ArrayBuffer>;
-  pinIterations: number;
-  wrappedByPin: ArrayBuffer;
+  /** Only with a PIN (optional, Settings › Without internet): the data key locked by it too */
+  pinSalt?: Uint8Array<ArrayBuffer>;
+  pinIterations?: number;
+  wrappedByPin?: ArrayBuffer;
+  /**
+   * The PIN was chosen in Settings. Before offline use was for everyone a PIN was compulsory; such
+   * a PIN (no flag) is removed the next time the phone is online (lib/offline/vault.ts).
+   */
+  pinOptIn?: boolean;
   deviceSalt: Uint8Array<ArrayBuffer>;
   wrappedByDevice: ArrayBuffer;
   /** Wrong PINs in a row; 10 wipes this person's offline data */
@@ -28,13 +35,16 @@ export type SavedQueryRow = {
 };
 
 /**
- * An unlocked vault that survives page loads (offline, every page change is a full load) until
- * 5 minutes without use. The key is a non-extractable CryptoKey: usable here, never readable.
+ * An open vault that survives page loads (offline, every page change is a full load): without a
+ * PIN until 14 days after the phone last checked in with Rehabify, with a PIN until 5 minutes
+ * without use. The key is a non-extractable CryptoKey: usable here, never readable.
  */
 export type UnlockedRow = {
   userId: string;
   key: CryptoKey;
   expiresAt: number;
+  /** Without a PIN: when the phone last checked in with Rehabify (the 14 days count from here) */
+  checkedAt?: number;
 };
 
 export type OutboxStatus = 'pending' | 'failed' | 'conflict';

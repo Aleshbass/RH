@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * A physio's most recent patients, kept on the phone ahead of time (offline use on, PIN set):
+ * A physio's most recent patients, kept on the phone ahead of time (offline use on and set up):
  * each record's page and the answers its tabs show (only queries allowed on the phone:
- * lib/offline/offlineQueries.ts), encrypted like everything else. Runs after the PIN is set and at
+ * lib/offline/offlineQueries.ts), encrypted like everything else. Runs right after set-up and at
  * most every 12 hours after that, a patient at a time. It only reads: nothing is marked as seen
  * and no "record opened" is logged. Skipped with Data Saver on, and it stops as soon as the phone
  * goes offline, the vault locks or someone else is signed in.

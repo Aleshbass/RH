@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils'
 export default function ClinicLayout({ children }: { children: ReactNode }) {
   return (
     <ClinicThemeProvider>
-      {/* Offline, the PIN opens the data saved on this phone before anything shows */}
+      {/* Offline, the data saved on this phone opens before anything shows (after its PIN, if it has one) */}
       <OfflineGate>
         <ClinicAccessProvider>
           <ClinicPortal>{children}</ClinicPortal>
@@ -226,8 +226,8 @@ function ClinicPortal({ children }: { children: ReactNode }) {
     )
   }
 
-  // Online, Clerk says who's signed in; offline (Clerk can't load) it's the person whose PIN
-  // opened this phone's saved data (components/offline/OfflineGate.tsx)
+  // Online, Clerk says who's signed in; offline (Clerk can't load) it's the person whose saved
+  // data opened on this phone (components/offline/OfflineGate.tsx)
   const signedIn =
     session.mode === 'online' ? session.userId !== null : session.mode === 'offline' && session.unlocked
   if (!signedIn || !isLoaded || nonMember || clinicianDestination) {

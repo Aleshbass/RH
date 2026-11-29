@@ -11,25 +11,16 @@ import {
   PHYSIO_ID,
   clearTestDevices,
   convexRunAs,
+  offlineReady,
   offlineWrites,
   seedTestPatient,
   signIn,
   snoozeAppSetup,
   startWebsite,
   stopWebsite,
+  storeCount,
   visitAndStore,
 } from './helpers';
-
-const PIN = '864209';
-
-async function turnOnOffline(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Use Rehabify without internet' });
-  await expect(dialog).toBeVisible({ timeout: 60_000 });
-  await dialog.getByLabel('New PIN').fill(PIN);
-  await dialog.getByLabel('Type it again').fill(PIN);
-  await dialog.getByRole('button', { name: 'Turn on' }).click();
-  await expect(dialog).toBeHidden({ timeout: 60_000 });
-}
 
 async function goOffline(page: Page) {
   await page.context().setOffline(true);
@@ -37,14 +28,10 @@ async function goOffline(page: Page) {
   stopWebsite();
 }
 
-async function unlockIfAsked(page: Page, ready: ReturnType<Page['getByRole']>) {
-  const pin = page.getByLabel('PIN', { exact: true });
-  await expect(ready.or(pin).first()).toBeVisible({ timeout: 60_000 });
-  if (await pin.isVisible()) {
-    await pin.fill(PIN);
-    await page.getByRole('button', { name: 'Unlock' }).click();
-  }
+/** Offline, what's saved on this phone opens straight away: no PIN screen. */
+async function opensOffline(page: Page, ready: ReturnType<Page['getByRole']>) {
   await expect(ready).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel('PIN', { exact: true })).toHaveCount(0);
 }
 
 async function outboxCount(page: Page): Promise<number> {
@@ -171,7 +158,7 @@ test('physio: exercises added to a programme offline go once when back online', 
   await signIn(page, PHYSIO_ID);
   const planTab = `/dashboard/physiotherapist/patients/${patientId}?tab=plan`;
   await page.goto(planTab);
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, planTab);
   const addExercises = page.getByRole('button', { name: 'Add exercises' }).first();
   await expect(addExercises).toBeVisible({ timeout: 60_000 });
@@ -182,7 +169,7 @@ test('physio: exercises added to a programme offline go once when back online', 
 
   await goOffline(page);
   await page.reload();
-  await unlockIfAsked(page, addExercises);
+  await opensOffline(page, addExercises);
   await addExercises.click();
   await page.getByRole('button', { name: 'Add your own exercise' }).click();
   await page.getByRole('textbox', { name: 'Exercise name' }).fill('Wall sit (offline)');
@@ -209,10 +196,10 @@ test('physio: recent patients are kept ahead of time, so a record never opened s
   await signIn(page, PHYSIO_ID);
   // Offline use turned on from the home page: the patient's record is never opened
   await page.goto('/dashboard/physiotherapist');
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, '/dashboard/physiotherapist');
   const recordPath = `/dashboard/physiotherapist/patients/${patientId}`;
-  // The download starts a few seconds after the PIN is set; its pages land in the page store
+  // The download starts a few seconds after offline use is set up; its pages land in the page store
   await expect
     .poll(
       () =>
@@ -230,12 +217,11 @@ test('physio: recent patients are kept ahead of time, so a record never opened s
   await goOffline(page);
   await page.goto(`${recordPath}?tab=notes`);
   const write = page.getByRole('button', { name: /Write a clinical note for today/ });
-  // The PIN screen says it's offline; the "changes won't save" banner (for phones without offline
-  // use) stays away, since here changes are kept
-  await expect(page.getByLabel('PIN', { exact: true }).or(write).first()).toBeVisible({ timeout: 60_000 });
+  // Opens straight away; the "changes won't save" banner (for phones without offline use) stays
+  // away, since here changes are kept
+  await opensOffline(page, write);
   await page.waitForTimeout(1_500);
   await expect(page.getByText('You’re offline. Changes won’t save until you’re back online.')).toHaveCount(0);
-  await unlockIfAsked(page, write);
   // The patient's name and notes come from the answers kept ahead of time
   await expect(page.getByText(/Testpatient|Obi/).first()).toBeVisible({ timeout: 30_000 });
   // The pill saying so is readable: light text on the dark pill (it once used a colour that didn't exist)
@@ -249,7 +235,7 @@ test('back online after the session expired: the page opens without a detour thr
   await snoozeAppSetup(page);
   await signIn(page, PHYSIO_ID);
   await page.goto('/dashboard/physiotherapist/patients');
-  await turnOnOffline(page);
+  await offlineReady(page);
   await visitAndStore(page, '/dashboard/physiotherapist/patients');
   // Offline long enough for the sign-in token (1 minute) to expire
   await goOffline(page);
@@ -276,22 +262,24 @@ test('Settings: offline use can be turned off and back on for this phone', async
   await snoozeAppSetup(page);
   await signIn(page, PHYSIO_ID);
   await page.goto('/dashboard/physiotherapist/settings/alerts');
-  await turnOnOffline(page);
+  await offlineReady(page);
   await expect(page.getByText(/On for this phone/)).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole('button', { name: 'Turn off on this phone' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
   await expect(page.getByText(/Off on this phone/)).toBeVisible({ timeout: 30_000 });
-  // Its offline copy is gone, and the daily offer doesn't come back on this phone
+  // Its offline copy is gone, and it stays off on this phone (nothing sets itself up again)
   await page.reload();
   await expect(page.getByText(/Off on this phone/)).toBeVisible({ timeout: 60_000 });
-  await page.waitForTimeout(4_000);
-  await expect(page.getByRole('dialog', { name: 'Use Rehabify without internet' })).toHaveCount(0);
+  await page.waitForTimeout(5_000);
+  expect(await storeCount(page, 'vaults')).toBeLessThanOrEqual(0);
+  await expect(page.getByRole('dialog', { name: /without internet/i })).toHaveCount(0);
 
-  // Turned back on: the PIN dialog opens straight away
+  // Turned back on: it gets ready by itself, nothing to answer
   await page.getByRole('button', { name: 'Turn on' }).click();
-  await turnOnOffline(page);
+  await offlineReady(page);
   await expect(page.getByText(/On for this phone/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('dialog', { name: /without internet/i })).toHaveCount(0);
   // The patient account isn't touched by any of this
   expect(PATIENT_ID).toBeTruthy();
 });

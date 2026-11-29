@@ -3,11 +3,13 @@
 /**
  * Keeps the offline vault (lib/offline/vault.ts) in step with sign-in. Mounted once in the root
  * layout, inside Clerk and Convex.
- * - Offline mode off (master switch, or this account not in the pilot): nothing is kept on the
- *   phone; turning it off wipes what was there (also the kill switch for data).
- * - Online and signed in: the account's pilot switch is read; a locked vault opens silently with
- *   this phone's secret from Convex; a phone that was switched off remotely wipes its copy.
- * - Offline: the last person's vault is found so the PIN screen can open it.
+ * - Offline mode off (master switch, this account not in the pilot, or off on this phone): nothing
+ *   is kept on the phone; turning it off wipes what was there (also the kill switch for data).
+ * - Online and signed in: the account's pilot switch is read (pilot mode only); a locked vault
+ *   opens silently with this phone's secret from Convex; an open one checks in hourly (renewing
+ *   its 14 days offline); a phone that was switched off remotely sends what's waiting, then wipes
+ *   its copy. Setting offline use up is the portals' job (components/offline/OfflineGate.tsx).
+ * - Offline: the last person's vault is found, so it opens (or asks for its PIN, if it has one).
  */
 import { useEffect } from 'react';
 import { useConvex, useConvexAuth, useMutation, useQuery } from 'convex/react';
@@ -15,9 +17,12 @@ import { makeFunctionReference } from 'convex/server';
 import { ConnectionBanner } from '@/components/offline/ConnectionBanner';
 import { offlineModeOn, setOfflinePilot, useOfflineMode } from '@/lib/pwa';
 import { lastSignedInUser, useOfflineSession } from '@/lib/offline/session';
-import { startOutboxSync, type SyncClient } from '@/lib/offline/sync';
+import { deviceLabel, type UnlockResult } from '@/lib/offline/setup';
+import { startOutboxSync, syncNow, type SyncClient } from '@/lib/offline/sync';
 import { downloadCaseload, type CaseloadClient } from '@/lib/offline/caseload';
 import {
+  checkInDue,
+  checkedIn,
   deviceId,
   forgetDeviceId,
   loadVault,
@@ -28,8 +33,6 @@ import {
   wipeAll,
   wipeUser,
 } from '@/lib/offline/vault';
-
-type UnlockResult = { status: 'ok'; secret: string } | { status: 'revoked' };
 
 // By name: the generated api type is at TypeScript's depth limit (TS2589)
 export const unlockDeviceRef = makeFunctionReference<'mutation', { deviceId: string; label?: string }, UnlockResult>(
@@ -81,25 +84,31 @@ export default function OfflineBridge() {
     startAutoLock();
   }, [offlineMode]);
 
-  // Online: open a locked vault without the PIN (also after the 5-minute auto-lock)
+  // Online: open a locked vault without the PIN (after 14 days unchecked, or a PIN's 5-minute
+  // lock), or check in with an open one (hourly; removes a PIN from when one was compulsory)
   useEffect(() => {
     if (!offlineModeOn() || !signedInUser || !isAuthenticated) return;
     let cancelled = false;
     (async () => {
       const status = await loadVault(signedInUser);
-      if (status !== 'locked' || cancelled) return;
+      // Nothing kept here yet: the portal sets it up
+      if (cancelled || status === 'none' || status === 'unknown') return;
+      if (status === 'unlocked' && !(await checkInDue(signedInUser))) return;
       const id = deviceId();
-      if (!id) return;
-      const result = await unlockDevice({ deviceId: id, label: navigator.userAgent.slice(0, 120) });
+      if (!id || cancelled) return;
+      const result = await unlockDevice({ deviceId: id, label: deviceLabel() });
       if (cancelled) return;
       if (result.status === 'revoked') {
+        // Switched off: what's waiting goes out first (the person is signed in), then the copy goes
+        if (status === 'unlocked') await syncNow().catch(() => undefined);
         await wipeUser(signedInUser);
         forgetDeviceId();
         return;
       }
       rememberDeviceSecret(signedInUser, result.secret);
+      if (status === 'unlocked') await checkedIn(signedInUser);
       // Locked with a secret the server no longer has: start again (the data is all on the server)
-      if (!(await unlockWithDevice(signedInUser, result.secret))) await wipeUser(signedInUser);
+      else if (!(await unlockWithDevice(signedInUser, result.secret))) await wipeUser(signedInUser);
     })().catch(() => undefined);
     return () => {
       cancelled = true;
@@ -107,7 +116,7 @@ export default function OfflineBridge() {
   }, [offlineMode, signedInUser, isAuthenticated, vault.status, unlockDevice]);
 
   // A physio's recent patients kept on the phone ahead of time once offline use is set up
-  // (lib/offline/caseload.ts: after the PIN is set, then at most every 12 hours), a little after
+  // (lib/offline/caseload.ts: right after set-up, then at most every 12 hours), a little after
   // the page has loaded so it stays quick
   const isPhysio = me?.role === 'physiotherapist';
   useEffect(() => {
@@ -121,7 +130,7 @@ export default function OfflineBridge() {
     return () => window.clearTimeout(timer);
   }, [isPhysio, offlineMode, signedInUser, isAuthenticated, vault.status, vault.userId, convex]);
 
-  // Offline (or still loading): find the last person's vault for the PIN screen
+  // Offline (or still loading): find the last person's vault, so it opens (or asks for its PIN)
   useEffect(() => {
     if (!offlineModeOn() || session.mode === 'online') return;
     const last = lastSignedInUser();

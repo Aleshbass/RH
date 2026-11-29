@@ -43,7 +43,7 @@ export function isDialogOpen() {
 }
 
 /**
- * Prompts that open on their own (app setup, offline PIN, physio setup reminder) take turns: one at a time, never over
+ * Prompts that open on their own (app setup, physio setup reminder) take turns: one at a time, never over
  * another dialog or a tour. Taking the turn checks and claims it in one step, so two prompts
  * can't both open; endPromptTurn hands it to whoever is waiting.
  */

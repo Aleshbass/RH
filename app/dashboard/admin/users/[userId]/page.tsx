@@ -252,7 +252,7 @@ function OfflinePilotSwitch({ userId, on, name }: { userId: Id<'users'>; on: boo
       await setOfflinePilot({ userId, on: next })
       toast.success(next ? 'Added to the offline pilot' : 'Removed from the offline pilot', {
         description: next
-          ? `${name} can turn on offline use with a PIN next time they open Rehabify.`
+          ? `${name}'s phone gets ready for offline use next time they open Rehabify.`
           : `${name}'s phones will wipe their offline copy next time they're online.`,
       })
     } catch (error) {
@@ -270,7 +270,7 @@ function OfflinePilotSwitch({ userId, on, name }: { userId: Id<'users'>; on: boo
       <div className="min-w-0">
         <p className="text-xs font-semibold text-rh-ink dark:text-white">Offline pilot</p>
         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-          {on ? 'Can use Rehabify without internet (PIN-locked)' : 'Offline use is off for this account'}
+          {on ? 'Can use Rehabify without internet' : 'Offline use is off for this account'}
         </p>
       </div>
       <Switch checked={on} disabled={saving} onCheckedChange={(next) => void change(next)} aria-label="Offline pilot" />
@@ -515,9 +515,17 @@ export default function AdminUserDetailPage() {
                 </div>
               )}
 
-              {OFFLINE_PILOT_ROLES.has(user.role ?? '') && (
-                <OfflinePilotSwitch userId={user._id} on={user.offlinePilot === true} name={user.firstName || 'They'} />
-              )}
+              {OFFLINE_PILOT_ROLES.has(user.role ?? '') &&
+                (process.env.NEXT_PUBLIC_OFFLINE_MODE === 'pilot' ? (
+                  <OfflinePilotSwitch userId={user._id} on={user.offlinePilot === true} name={user.firstName || 'They'} />
+                ) : process.env.NEXT_PUBLIC_OFFLINE_MODE === 'on' ? (
+                  <div className="mt-4 rounded-xl bg-rh-canvas p-3 dark:bg-white/[0.04]">
+                    <p className="text-xs font-semibold text-rh-ink dark:text-white">Offline use</p>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                      On for everyone: their phones keep what they open, encrypted (a PIN only if they add one in Settings)
+                    </p>
+                  </div>
+                ) : null)}
 
               {user.email && (
                 <Button asChild className={cn(softButtonClass, 'mt-4 w-full')} size="sm">

@@ -529,7 +529,7 @@ export function AppSetupPrompt({ audience = 'clinician' }: { audience?: SetupAud
     if (need === 'blocked') return;
     autoOpened.current = true;
     if (appSetupSnoozed()) return;
-    // One self-opening prompt at a time (a welcome tour, the offline PIN offer...): two overlays
+    // One self-opening prompt at a time (a welcome tour, the setup reminder...): two overlays
     // at once block each other's buttons
     let cancelWait: () => void = () => undefined;
     const timer = window.setTimeout(() => {
