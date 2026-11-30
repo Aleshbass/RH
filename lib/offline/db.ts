@@ -36,7 +36,7 @@ export type SavedQueryRow = {
 
 /**
  * An open vault that survives page loads (offline, every page change is a full load): without a
- * PIN until 14 days after the phone last checked in with Rehabify, with a PIN until 5 minutes
+ * PIN until 14 days after the phone last checked in with Rehabify, with a PIN until 12 hours
  * without use. The key is a non-extractable CryptoKey: usable here, never readable.
  */
 export type UnlockedRow = {

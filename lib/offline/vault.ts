@@ -11,7 +11,7 @@
  *   that it stays locked until the phone is online and signed in again. The phone's own screen
  *   lock keeps other people out, as for any app.
  * - A PIN is optional (Settings › Without internet, for shared phones): the data key is then also
- *   locked by the PIN, the copy locks after 5 minutes unused, offline the PIN opens it, and 10 wrong
+ *   locked by the PIN, the copy locks after 12 hours unused, offline the PIN opens it, and 10 wrong
  *   PINs in a row wipe it (it's all on the server anyway). Online the phone's secret opens it.
  * - The open key can't be exported, from memory or from storage.
  */
@@ -32,8 +32,11 @@ import {
 } from './crypto';
 import { deleteOfflineDb, offlineDb, type VaultRow } from './db';
 
-/** With a PIN: locks after this long unused */
-export const PIN_LOCK_MS = 5 * 60 * 1000;
+/**
+ * With a PIN: locks after this long unused, so it's asked about once a day at most, never at every
+ * visit (owner, 29 Nov 2026: typing it each time is a bad experience). Online it's never asked.
+ */
+export const PIN_LOCK_MS = 12 * 60 * 60 * 1000;
 /** Without a PIN: opens offline until this long after the phone last checked in with Rehabify */
 export const OFFLINE_ACCESS_MS = 14 * 24 * 60 * 60 * 1000;
 /** Online, an open copy without a PIN checks in (renewing those 14 days) at most this often */
@@ -132,7 +135,7 @@ function withoutPin(row: VaultRow): VaultRow {
 
 /**
  * Finds out whether this person has a vault on this phone: open (no PIN and checked in within 14
- * days, or a PIN used in the last 5 minutes), locked, or none.
+ * days, or a PIN copy used in the last 12 hours), locked, or none.
  */
 export async function loadVault(userId: string): Promise<VaultStatus> {
   if (state.userId === userId && state.status !== 'unknown') return state.status;
@@ -159,8 +162,8 @@ export async function loadVault(userId: string): Promise<VaultStatus> {
 let keptOpenAt = 0;
 
 /**
- * Keeps the vault open across page loads (the key stays non-extractable): with a PIN until 5
- * minutes without use, without one until 14 days after the last check-in.
+ * Keeps the vault open across page loads (the key stays non-extractable): with a PIN until 12
+ * hours without use, without one until 14 days after the last check-in.
  */
 async function keepOpen(userId: string) {
   const db = offlineDb();
@@ -484,7 +487,7 @@ async function prune(userId: string) {
   }
 }
 
-// ---- Locking: a PIN after 5 minutes unused; no PIN after 14 days without checking in ----
+// ---- Locking: a PIN after 12 hours unused; no PIN after 14 days without checking in ----
 
 let lastActivity = Date.now();
 let autoLockStarted = false;

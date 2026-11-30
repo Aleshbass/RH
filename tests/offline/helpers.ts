@@ -208,7 +208,7 @@ export async function noOfflinePrompt(page: Page) {
 
 /**
  * Changes the open copy's record (lib/offline/db.ts UnlockedRow) as if time had passed: `expiresAt`
- * (its 14 days, or a PIN's 5 minutes) and `checkedAt` (its last check-in with Rehabify).
+ * (its 14 days, or a PIN's 12 hours) and `checkedAt` (its last check-in with Rehabify).
  */
 export async function ageOpenCopy(page: Page, change: { expiresAt?: number; checkedAt?: number }) {
   await page.evaluate(

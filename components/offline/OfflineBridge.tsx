@@ -84,7 +84,7 @@ export default function OfflineBridge() {
     startAutoLock();
   }, [offlineMode]);
 
-  // Online: open a locked vault without the PIN (after 14 days unchecked, or a PIN's 5-minute
+  // Online: open a locked vault without the PIN (after 14 days unchecked, or a PIN's 12-hour
   // lock), or check in with an open one (hourly; removes a PIN from when one was compulsory)
   useEffect(() => {
     if (!offlineModeOn() || !signedInUser || !isAuthenticated) return;

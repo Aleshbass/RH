@@ -4,8 +4,8 @@
  * Settings › "Use Rehabify without internet" on this phone. It's on by itself, with nothing to set
  * up: the pages someone opens are kept here, encrypted, and open without internet for 14 days after
  * the phone was last online. Here they can:
- * - add a PIN (for a shared phone): asked when Rehabify opens offline, locks after 5 minutes unused,
- *   10 wrong PINs delete the copy; change or remove it again (online);
+ * - add a PIN (for a shared phone): asked only when Rehabify opens offline after 12 hours unused
+ *   (never online), 10 wrong PINs delete the copy; change or remove it again (online);
  * - turn it off on this phone (its copy is deleted; nothing on Rehabify changes), and back on.
  * Shown only to accounts that may use it (NEXT_PUBLIC_OFFLINE_MODE, the admin's pilot switch).
  * Turning off waits until changes kept on this phone have been sent, so nothing is stranded.
@@ -122,7 +122,7 @@ function PinDialog({
         <DialogDescription>
           {changing
             ? 'Choose a new 4–6 digit PIN. What’s saved on this phone stays.'
-            : 'For a phone other people use. Rehabify asks for this 4–6 digit PIN when it opens without internet, and locks after 5 minutes unused. Online you’re never asked.'}
+            : 'For a phone other people use. Rehabify asks for this 4–6 digit PIN only when it opens without internet after 12 hours unused. Online you’re never asked.'}
         </DialogDescription>
         <form onSubmit={submit} className="space-y-4">
           {pinInput('offline-new-pin', 'New PIN', pin, setPinValue)}
@@ -235,7 +235,7 @@ export function OfflineUseSettings() {
         title="Use Rehabify without internet"
         description={
           vault.hasPin
-            ? 'On for this phone, locked with your PIN. Pages you open are kept here, encrypted. Without internet Rehabify asks for the PIN; it locks after 5 minutes unused, and 10 wrong PINs delete what’s kept.'
+            ? 'On for this phone, locked with your PIN. Pages you open are kept here, encrypted. Online you’re never asked for it; without internet it’s asked only after 12 hours unused, and 10 wrong PINs delete what’s kept.'
             : 'On for this phone. Pages you open are kept here, encrypted, and open without internet for up to 14 days after you were last online. Keep a screen lock on your phone; if other people use it, add a PIN.'
         }
       >

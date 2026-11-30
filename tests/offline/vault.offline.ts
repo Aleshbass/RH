@@ -1,8 +1,8 @@
 /**
  * The offline vault: sets itself up online (no PIN, no prompt), nothing readable in the phone's
  * storage, opens offline straight away, locks after 14 days without checking in with Rehabify and
- * opens again once online, wiped on sign-out. The optional PIN (Settings): asked offline, locks
- * after 5 minutes unused, 10 wrong PINs wipe; removable; a PIN from when one was compulsory is
+ * opens again once online, wiped on sign-out. The optional PIN (Settings): never asked online, asked
+ * offline only after 12 hours unused (not within them), 10 wrong PINs wipe; removable; a PIN from when one was compulsory is
  * removed the next time the phone is online.
  * Offline steps stop the local website too (Playwright's offline switch misses the service worker).
  */
@@ -236,7 +236,7 @@ test('14 days without checking in: locked offline, open again once online (and r
   expect(expiresAt).toBeGreaterThan(Date.now() + 13 * 24 * 60 * 60 * 1000);
 });
 
-test('optional PIN: asked offline, locks after 5 minutes unused, 10 wrong PINs wipe the saved data', async ({ page }) => {
+test('optional PIN: never asked online, offline only after 12 hours unused; 10 wrong PINs wipe the saved data', async ({ page }) => {
   clearTestDevices(PHYSIO_ID);
   await snoozeAppSetup(page);
   await signIn(page, PHYSIO_ID);
@@ -246,7 +246,12 @@ test('optional PIN: asked offline, locks after 5 minutes unused, 10 wrong PINs w
   expect(await vaultPins(page)).toEqual([{ pin: true, chosen: true }]);
   await visitAndStore(page, '/dashboard/physiotherapist');
 
-  // As if 5 minutes passed without use
+  // Online, with a PIN: never asked (a reload opens straight away)
+  await page.reload();
+  await expect(page.getByRole('link', { name: /patients/i }).filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel('PIN', { exact: true })).toHaveCount(0);
+
+  // As if 12 hours passed without use
   await ageOpenCopy(page, { expiresAt: Date.now() - 1_000 });
   await goOffline(page);
   try {
@@ -259,8 +264,13 @@ test('optional PIN: asked offline, locks after 5 minutes unused, 10 wrong PINs w
     await unlock(page, PIN);
     await expect(page.getByRole('link', { name: /patients/i }).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
 
-    // Five minutes without use: locked again
-    await page.clock.fastForward('05:31');
+    // An hour without use: still open (no PIN at every visit)
+    await page.clock.fastForward('01:00:00');
+    await page.waitForTimeout(1_000);
+    await expect(page.getByLabel('PIN', { exact: true })).toHaveCount(0);
+
+    // Twelve hours without use: locked again
+    await page.clock.fastForward('11:00:31');
     await expect(page.getByLabel('PIN', { exact: true })).toBeVisible({ timeout: 30_000 });
 
     for (let attempt = 1; attempt <= 10; attempt++) {
