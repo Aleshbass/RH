@@ -7,7 +7,7 @@
  * tap goes through learnSims.choose and the screen follows the attempt it returns.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation } from 'convex/react'
 import { useReducedMotion } from 'framer-motion'
@@ -42,7 +42,8 @@ const speech = (l: SimLineView): Extract<Item, { kind: 'speech' }> => ({
   audioId: l.audioId,
 })
 
-export function ScoredPlayer({ attempt, onDone }: { attempt: SimAttempt; onDone: () => void }) {
+/** `steps`: a consult's step bar, shown under the top bar (the examination is step 2 of the visit). */
+export function ScoredPlayer({ attempt, onDone, steps }: { attempt: SimAttempt; onDone: () => void; steps?: ReactNode }) {
   const router = useRouter()
   const choose = useMutation(simApi.choose)
   const finishIfExpired = useMutation(simApi.finishIfExpired)
@@ -217,6 +218,7 @@ export function ScoredPlayer({ attempt, onDone }: { attempt: SimAttempt; onDone:
           findings={attempt.findings.length}
           onFindings={() => setFindingsOpen(true)}
         />
+        {steps}
         <SplitPanes
           left={
             <>

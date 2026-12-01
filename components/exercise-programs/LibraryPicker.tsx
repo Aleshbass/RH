@@ -29,15 +29,18 @@ export function LibraryPicker({
   onToggle,
   onPreview,
   selectLabel = 'Add',
+  initialBody = 'All',
 }: {
   items: LibraryEntry[]
   selected?: Set<string>
   onToggle?: (entry: LibraryEntry) => void
   onPreview?: (entry: LibraryEntry) => void
   selectLabel?: string
+  /** Start filtered to a body part (Learn: the case's region) */
+  initialBody?: (typeof BODY_FILTERS)[number]
 }) {
   const [search, setSearch] = useState('')
-  const [body, setBody] = useState<(typeof BODY_FILTERS)[number]>('All')
+  const [body, setBody] = useState<(typeof BODY_FILTERS)[number]>(initialBody)
   const [only3d, setOnly3d] = useState(false)
   const [onlyCoach, setOnlyCoach] = useState(false)
 

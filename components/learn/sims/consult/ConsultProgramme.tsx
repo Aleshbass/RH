@@ -20,6 +20,19 @@ import { displayFont, pillInk, pillOutline } from '../../shared'
 import { consultApi, errorText, simPath, simTrack, type SimAttempt } from '../simApi'
 import { PlayerFrame } from '../v2/parts'
 import { FREQUENCIES, simLibrary } from './simLibrary'
+import { VisitStepBar } from './ConsultUi'
+
+/** The library filter for the case's body part, read from the complaint. */
+function regionOf(text: string) {
+  const t = text.toLowerCase()
+  if (/ankle|foot|calf|heel/.test(t)) return 'Ankle' as const
+  if (/knee/.test(t)) return 'Knee' as const
+  if (/hip/.test(t)) return 'Hip' as const
+  if (/back|spine|lumbar/.test(t)) return 'Back' as const
+  if (/shoulder/.test(t)) return 'Shoulders' as const
+  if (/neck/.test(t)) return 'Neck' as const
+  return 'All' as const
+}
 
 type Row = { slug: string; entry: LibraryEntry; side: 'L' | 'R' | null; sets: number; reps: number; hold: number | null; frequency: string }
 
@@ -104,6 +117,7 @@ export function ConsultProgramme({ attempt }: { attempt: SimAttempt }) {
           </p>
         </div>
       </div>
+      <VisitStepBar stage="programme" hasProgramme />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="rounded-2xl bg-rh-ink/[0.05] px-4 py-3 text-[13px] leading-5 text-rh-ink/70">
@@ -187,7 +201,7 @@ export function ConsultProgramme({ attempt }: { attempt: SimAttempt }) {
         {/* The library */}
         <div className="mt-4 rounded-2xl bg-white p-3 text-rh-ink shadow-sm sm:p-4">
           <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-rh-ink/50">Rehabify exercise library</p>
-          <LibraryPicker items={library} selected={selected} onToggle={toggle} selectLabel="Add to the programme" />
+          <LibraryPicker items={library} selected={selected} onToggle={toggle} selectLabel="Add to the programme" initialBody={regionOf(c.patient.presentingComplaint)} />
         </div>
       </div>
 

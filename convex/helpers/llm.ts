@@ -64,16 +64,19 @@ export function llmKeyPresent(provider: LlmProvider): boolean {
   return Boolean((provider === "gemini" ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY)?.trim());
 }
 
-export type JsonReply = { text: string; provider: LlmProvider; model: string };
+export type JsonReply = { text: string; provider: LlmProvider; model: string; usage: { input: number; output: number } };
 
 /** Asks the model for a single JSON object and returns its raw text, to be parsed by the caller. */
 export async function callLlmJson(req: JsonRequest): Promise<JsonReply> {
   const { provider, model } = req.config ?? llmConfig();
-  const text = provider === "gemini" ? await callGemini(model, req) : await callOpenAi(model, req);
-  return { text, provider, model };
+  const { text, usage } = provider === "gemini" ? await callGemini(model, req) : await callOpenAi(model, req);
+  return { text, provider, model, usage };
 }
 
-async function callOpenAi(model: string, req: JsonRequest): Promise<string> {
+type Answer = { text: string; usage: { input: number; output: number } };
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+async function callOpenAi(model: string, req: JsonRequest): Promise<Answer> {
   const res = await postWithTimeout("https://api.openai.com/v1/chat/completions", {
     headers: { Authorization: `Bearer ${openAiKey()}` },
     body: {
@@ -104,7 +107,7 @@ async function callOpenAi(model: string, req: JsonRequest): Promise<string> {
   }
   const text = choice?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new ConvexError("The AI sent back an empty draft. Try again.");
-  return text;
+  return { text, usage: { input: num(data?.usage?.prompt_tokens), output: num(data?.usage?.completion_tokens) } };
 }
 
 /**
@@ -116,7 +119,7 @@ function reasoningEffort(model: string, override?: string): { reasoning_effort?:
   return { reasoning_effort: override?.trim() || process.env.LLM_REASONING_EFFORT?.trim() || "low" };
 }
 
-async function callGemini(model: string, req: JsonRequest): Promise<string> {
+async function callGemini(model: string, req: JsonRequest): Promise<Answer> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new ConvexError("Rehabify Scribe isn't set up yet: GEMINI_API_KEY is missing on Convex.");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -136,7 +139,7 @@ async function callGemini(model: string, req: JsonRequest): Promise<string> {
   const parts: unknown[] = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
   const text = parts.map((p) => (typeof (p as { text?: unknown })?.text === "string" ? (p as { text: string }).text : "")).join("");
   if (!text.trim()) throw new ConvexError("The AI sent back an empty draft. Try again.");
-  return text;
+  return { text, usage: { input: num(data?.usageMetadata?.promptTokenCount), output: num(data?.usageMetadata?.candidatesTokenCount) } };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

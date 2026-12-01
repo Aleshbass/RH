@@ -112,6 +112,7 @@ export function ClinicalNoteEditor({
   checkIn,
   media,
   pendingRef,
+  practice = false,
 }: {
   draft: NoteDraft
   onChange: (draft: NoteDraft) => void
@@ -133,6 +134,8 @@ export function ClinicalNoteEditor({
   media?: ReactNode
   /** Measures entered in an open form or panel but not yet added, for saving the note */
   pendingRef?: Ref<PendingHandle>
+  /** A Learn simulation: no patient record, so no "compared with last time" */
+  practice?: boolean
 }) {
   const set = (patch: Partial<NoteDraft>) => onChange({ ...draft, ...patch })
   const subjectiveRef = useRef<HTMLTextAreaElement>(null)
@@ -270,7 +273,7 @@ export function ClinicalNoteEditor({
             <NoteSection
               letter="O"
               title="Objective"
-              hint="Tap what you measured. Each one is compared with last time and charted on the patient’s progress."
+              hint={practice ? "Tap what you measured or tested. Record only what you actually examined." : "Tap what you measured. Each one is compared with last time and charted on the patient’s progress."}
               actions={
                 <>
                   {panel?.type !== 'sets' && panel?.type !== 'set' && (

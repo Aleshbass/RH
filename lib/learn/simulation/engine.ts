@@ -714,6 +714,36 @@ export type ConsultState = {
   /** Older attempts (before the programme step) don't have these */
   programme?: null | { items: ProgrammeItem[]; skipped: boolean }
   programmeResult?: null | ProgrammeResult
+  /** Hints taken during the history (each costs HINT_PENALTY off the total) */
+  hintsUsed?: number
+}
+
+export const MAX_HINTS = 3
+export const HINT_PENALTY = 2
+
+/**
+ * A nudge during the history that never gives the answer: the topic of the next question an expert
+ * would ask (its finding's name), or that the patient is holding something back. Null when no
+ * hints are left.
+ */
+export function consultHint(def: SimCase, state: SimState, consult: ConsultState): string | null {
+  const spec = def.consult
+  if (!spec || consult.stage !== 'history' || (consult.hintsUsed ?? 0) >= MAX_HINTS) return null
+  const first = def.speakers.patient?.name ?? def.patient.name.split(' ')[0]
+  const he = def.patient.sex === 'F' ? 'she' : 'he'
+  const index = choiceIndex(def)
+  const taken = new Set(state.steps.map((s) => s.choiceId))
+  const facts = consultFacts(def, state, consult)
+  for (const id of def.expertPath) {
+    const hit = index.get(id)
+    if (!hit || hit.node.id !== spec.node || id === spec.moveOn || taken.has(id) || hit.choice.points <= 0) continue
+    if (facts.find((f) => f.id === id)?.locked) {
+      return `Something is on ${first}'s mind that ${he} hasn't said yet. Make ${he === 'she' ? 'her' : 'him'} feel heard, then ask what's worrying ${he === 'she' ? 'her' : 'him'}.`
+    }
+    const topic = (hit.choice.reveals ?? []).map((f) => def.findings[f]?.label).filter(Boolean)[0]
+    if (topic) return `You haven't covered this yet: ${topic.toLowerCase()}.`
+  }
+  return `You've covered the key questions. Summarise what you heard, then move on to the examination.`
 }
 
 const emptySignals = (): Record<keyof ConsultSignals, number> => ({
@@ -970,10 +1000,12 @@ export function consultScores(def: SimCase, state: SimState, consult: ConsultSta
   const communication = consult.walkedOut ? Math.min(consult.rapport, 20) : Math.round(0.4 * consult.rapport + 0.6 * explain)
   const note = consult.noteResult?.pct ?? 0
   const programme = spec?.programme ? (consult.programmeResult?.pct ?? 0) : null
-  const overall =
+  const hintPenalty = HINT_PENALTY * Math.min(MAX_HINTS, consult.hintsUsed ?? 0)
+  const weighted =
     programme === null
-      ? Math.round(0.5 * score.pct + 0.2 * communication + 0.3 * note)
-      : Math.round(0.45 * score.pct + 0.2 * communication + 0.2 * note + 0.15 * programme)
+      ? 0.5 * score.pct + 0.2 * communication + 0.3 * note
+      : 0.45 * score.pct + 0.2 * communication + 0.2 * note + 0.15 * programme
+  const overall = Math.max(0, Math.round(weighted) - hintPenalty)
   // A safe case alone isn't a pass: the patient must have understood you, and the note (and the
   // programme, when there is one) must stand up
   const passed =
@@ -1055,6 +1087,7 @@ export type ConsultDebrief = {
   }
   expert: ConsultSpec['expert'] | null
   coach: ConsultCoach | null
+  hintsUsed: number
   programme: null | {
     skipped: boolean
     items: ProgrammeItem[]
@@ -1111,6 +1144,7 @@ export function buildConsultDebrief(def: SimCase, state: SimState, consult: Cons
       : null,
     expert: spec.expert ?? null,
     coach: consult.coach,
+    hintsUsed: consult.hintsUsed ?? 0,
     programme:
       spec.programme && consult.programme
         ? {

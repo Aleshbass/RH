@@ -165,7 +165,7 @@ function Replay({ share }: { share: SimShare }) {
     let s = 0
     for (let i = 0; i < at; i++) {
       const b = beats[i]
-      if (b.kind === 'action') s = b.clockSec
+      if (b.kind === 'action' && b.clockSec >= 0) s = b.clockSec
     }
     return s
   }, [beats, at])

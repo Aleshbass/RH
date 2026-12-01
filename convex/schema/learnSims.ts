@@ -60,6 +60,10 @@ export const learnSimTables = {
     mode: v.optional(v.literal("consult")),
     consult: v.optional(v.any()),
     pendingAt: v.optional(v.number()),
+    // What the AI cost this attempt: model calls and tokens, voice characters, transcribed seconds
+    aiUsage: v.optional(
+      v.object({ llmCalls: v.number(), inputTokens: v.number(), outputTokens: v.number(), ttsChars: v.number(), sttSeconds: v.number() })
+    ),
   })
     .index("by_user_case", ["userId", "caseSlug", "startedAt"])
     .index("by_case", ["caseSlug", "startedAt"]),
@@ -84,7 +88,10 @@ export const learnSimTables = {
     covered: v.optional(v.array(v.string())),
     rapport: v.optional(v.number()),
     at: v.number(),
-  }).index("by_attempt", ["attemptId", "index"]),
+  })
+    .index("by_attempt", ["attemptId", "index"])
+    // Conversations are deleted after 12 months (learnSimConsult:pruneOldConversations)
+    .index("by_at", ["at"]),
 
   // One row per choice, for the admin's choice spread and drop-off
   // A learner's shared run of a case (owner 2026-11-14: share simulations to social media). The

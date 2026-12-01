@@ -197,6 +197,23 @@ function CaseIntro({ slug, card, signedIn, member, forcePreview }: { slug: strin
         </div>
       </div>
 
+      {card.consult && (
+        <div className="mt-6 rounded-[24px] border border-rh-ink/[0.08] bg-white p-4 sm:p-5">
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-rh-ink/45">The visit · about {Math.max(12, card.estimatedMinutes + 8)} minutes</p>
+          <ol className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-2">
+            {['Talk', 'Examine', 'Explain', ...(card.programme ? ['Exercises'] : []), 'Note', 'Coaching'].map((step, i, all) => (
+              <li key={step} className="flex items-center gap-1.5">
+                <span className="flex items-center gap-1.5 rounded-full bg-rh-cream px-3 py-1.5 text-[13px] font-semibold text-rh-ink">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rh-ink text-[10px] font-bold text-white">{i + 1}</span>
+                  {step}
+                </span>
+                {i < all.length - 1 && <ArrowRight className="h-3 w-3 text-rh-ink/30" />}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       <ul className="mt-6 grid gap-3 sm:grid-cols-3">
         {(card.consult
           ? [
@@ -255,6 +272,11 @@ function CaseIntro({ slug, card, signedIn, member, forcePreview }: { slug: strin
         )}
       </div>
       <p className="mt-10 text-xs leading-5 text-rh-ink/45">{DISCLAIMER}</p>
+      {card.consult && (
+        <p className="mt-2 text-xs leading-5 text-rh-ink/45">
+          The patient is played by AI and can make mistakes. Your conversation is saved so you can review it in your debrief and so the Rehabify Learn team can improve the cases. It’s deleted after 12 months.
+        </p>
+      )}
     </main>
   )
 }

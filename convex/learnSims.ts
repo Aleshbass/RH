@@ -49,7 +49,7 @@ const START_LIMIT = { limit: 40, windowMs: 60 * 60 * 1000 };
 
 const clean = (value: string | undefined | null, max: number) => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-async function memberOrNull(ctx: Ctx) {
+export async function memberOrNull(ctx: Ctx) {
   const viewer = await getViewer(ctx);
   return viewer?.user ? await learnMemberInfo(ctx, viewer.user) : null;
 }
@@ -115,6 +115,8 @@ function caseMeta(def: SimCase) {
     audio: Boolean(def.audio),
     cover: def.scenes ? (Object.values(def.scenes)[0] ?? null) : null,
     consult: consultAvailable(def),
+    // Talking cases with a home-programme step (shown in the intro's steps)
+    programme: Boolean(def.consult?.programme),
   };
 }
 
@@ -200,6 +202,7 @@ function attemptView(def: SimCase, attempt: Doc<"learnSimAttempts">) {
                 : null,
             // A home programme comes after explaining the plan
             programme: Boolean(def.consult.programme),
+            hintsLeft: Math.max(0, 3 - (consult.hintsUsed ?? 0)),
             programmeMax: def.consult.programme?.maxItems ?? null,
             // The patient's replies can be spoken live (ElevenLabs, in the case's own voice)
             voice: Boolean(def.speakers.patient?.voice && process.env.ELEVENLABS_API_KEY?.trim()),
@@ -528,6 +531,9 @@ export const getDebrief = query({
       consult = {
         ...buildConsultDebrief(def, state, attempt.consult as ConsultState),
         patientFirstName: def.speakers.patient?.name ?? def.patient.name.split(" ")[0],
+        // The relative who heard the plan (the cardiac case: her daughter), when it wasn't the patient
+        explainWithName:
+          def.consult.explain.speaker && def.consult.explain.speaker !== "patient" ? (def.speakers[def.consult.explain.speaker]?.name ?? null) : null,
         transcript: turns.map((t) => ({
           index: t.index,
           stage: t.stage,
@@ -853,11 +859,50 @@ export const getShare = query({
       if (node.prompt) beats.push({ kind: "scene", text: node.prompt, scene, ...(def.narration ? { audioId: `${node.id}-narration` } : {}) });
       (node.lines ?? []).forEach((line, i) => beats.push({ kind: "speech", ...lineView(def, line, `${node.id}-${i}`) }));
     };
+    // A talking run replays the conversation itself: the learner's words (no clock: -1) and the
+    // patient's replies (opening lines in their recorded voice; live replies as captions)
+    const talk = attempt.mode === "consult" && def.consult ? def.consult : null;
+    const turns = talk
+      ? await ctx.db
+          .query("learnSimTurns")
+          .withIndex("by_attempt", (q) => q.eq("attemptId", attempt._id))
+          .take(300)
+      : [];
+    const openingCount = talk ? (def.nodes[talk.node]?.lines?.length ?? 0) : 0;
+    const replayTurns = (stage: "history" | "explain") => {
+      for (const t of turns) {
+        if (t.stage !== stage) continue;
+        if (t.role === "system") {
+          if (stage === "explain" || /left/.test(t.text)) beats.push({ kind: "scene", text: t.text, scene });
+          continue;
+        }
+        if (t.role === "physio") {
+          beats.push({ kind: "action", label: t.text, clockSec: -1, category: stage === "history" ? "ask" : "do", scene });
+          continue;
+        }
+        const key = t.speaker ?? "patient";
+        const who = def.speakers[key];
+        const recorded = stage === "history" && t.index < openingCount && def.audio;
+        beats.push({ kind: "speech", speaker: key, name: who?.name ?? key, role: who?.role ?? "", text: t.text, audioId: recorded ? `${talk!.node}-${t.index}` : `live-${t.index}` });
+        for (const f of t.found ?? []) {
+          const finding = def.findings[f];
+          if (finding) beats.push({ kind: "finding", label: finding.label, detail: finding.detail, abnormal: Boolean(finding.abnormal) });
+        }
+      }
+    };
+
     // A situation shows once when the learner arrives (a hub they come back to doesn't repeat)
-    let entered = def.startNode;
+    let entered = talk ? talk.node : def.startNode;
     let next: string | null = null;
-    enter(entered);
+    if (talk) {
+      const node = def.nodes[talk.node];
+      if (node?.scene) scene = node.scene;
+      beats.push({ kind: "scene", text: `${def.patient.name}, ${def.patient.age}: ${def.patient.presentingComplaint}.`, scene });
+      replayTurns("history");
+    } else enter(entered);
     for (const step of state.steps) {
+      // In a talking run the history is the conversation above
+      if (talk && step.nodeId === talk.node) continue;
       if (step.nodeId !== entered) {
         entered = step.nodeId;
         enter(entered);
@@ -875,6 +920,7 @@ export const getShare = query({
     }
     // Where the last choice led (usually the ending's own scene and lines)
     if (next && next !== entered) enter(next);
+    if (talk) replayTurns("explain");
     const debrief = buildDebrief(def, state);
     const endNode = def.nodes[state.nodeId]?.end ? state.nodeId : null;
     beats.push({

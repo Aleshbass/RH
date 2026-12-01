@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
-import { ArrowRight, ClipboardList, Frown, Loader2, Meh, Mic, Send, Smile, Stethoscope, X } from '@/components/icons'
+import { ArrowRight, ClipboardList, Lightbulb, Loader2, Mic, Send, Stethoscope, X } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import type { SimScene } from '@/lib/learn/simulation/engine'
 import {
@@ -30,15 +30,9 @@ import { registerLiveLine } from '../talkingFace'
 import { PatientStage } from '../v2/PatientStage'
 import { CaseTopBar, FindingsPanel, FindingsSheet, PlayerFrame, SplitPanes, STAGE_CLASS } from '../v2/parts'
 import { canPushToTalk, PushToTalk } from './pushToTalk'
+import { TrustMeter, VisitStepBar } from './ConsultUi'
 
 type Mood = ConsultInfo['mood']
-
-const MOOD_META: Record<Mood, { label: string; icon: typeof Smile; className: string }> = {
-  'at-ease': { label: 'At ease', icon: Smile, className: 'bg-rh-lime text-[#0b1312]' },
-  okay: { label: 'Okay', icon: Meh, className: 'bg-white/15 text-white' },
-  uneasy: { label: 'Uneasy', icon: Meh, className: 'bg-amber-300 text-[#2b1d00]' },
-  upset: { label: 'Frustrated', icon: Frown, className: 'bg-rose-500 text-white' },
-}
 
 /** What the patient's face shows: their last reply's feeling, else their mood. */
 function faceFor(emotion: string | null, mood: Mood): 'calm' | 'uneasy' | 'worried' | 'pain' {
@@ -80,7 +74,11 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
   const [speaking, setSpeaking] = useState<number | null>(null)
   const [findingsOpen, setFindingsOpen] = useState(false)
   const [confirmMove, setConfirmMove] = useState(false)
-  const [notes, setNotes] = useState<{ key: string; afterIndex: number; text: string }[]>([])
+  const [notes, setNotes] = useState<{ key: string; afterIndex: number; text: string; hint?: boolean }[]>([])
+  const [hintsLeft, setHintsLeft] = useState(info.hintsLeft)
+  const [hinting, setHinting] = useState(false)
+  const [micUsed, setMicUsed] = useState(true)
+  const askHint = useMutation(consultApi.hint)
   const [rec, setRec] = useState<'idle' | 'starting' | 'recording' | 'sending'>('idle')
   const [level, setLevel] = useState(0)
   const thread = useRef<HTMLDivElement>(null)
@@ -94,6 +92,11 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     setVoice(voiceOn())
+    try {
+      setMicUsed(localStorage.getItem('rh:sim-mic-used') === '1')
+    } catch {
+      setMicUsed(false)
+    }
     const made = urls.current
     return () => {
       document.body.style.overflow = previous
@@ -206,6 +209,14 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
         return
       }
       setRec('recording')
+      if (!micUsed) {
+        setMicUsed(true)
+        try {
+          localStorage.setItem('rh:sim-mic-used', '1')
+        } catch {
+          // shown again next time
+        }
+      }
     } catch {
       recorder.cancel()
       setRec('idle')
@@ -239,6 +250,22 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
     }
   }
 
+  const takeHint = async () => {
+    if (hinting || hintsLeft <= 0) return
+    setHinting(true)
+    try {
+      const res = await askHint({ attemptId: attempt.attemptId })
+      setHintsLeft(res.left)
+      const after = turns?.length ? turns[turns.length - 1].index : 0
+      setNotes((n) => [...n, { key: `h${Date.now()}`, afterIndex: after, text: res.text, hint: true }])
+      simTrack('sim_consult_stage', { case: c.slug, from: 'hint', left: res.left })
+    } catch (err) {
+      toast.error(errorText(err, 'No hint just now.'))
+    } finally {
+      setHinting(false)
+    }
+  }
+
   const leave = () => {
     stopVoice()
     router.push(simPath(c.slug))
@@ -262,7 +289,6 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
   const left = stage === 'history' ? info.turnsLeft : info.explainTurnsLeft
   const outOfTurns = left <= 0
   const busy = sending !== null || rec === 'sending'
-  const mood = MOOD_META[info.mood]
   const scene: SimScene | null = attempt.scene?.art2d
     ? { ...attempt.scene, art2d: { ...attempt.scene.art2d, mood: faceFor(lastPatient?.emotion ?? null, info.mood) } }
     : attempt.scene
@@ -276,11 +302,7 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
       <CaseTopBar
         name={`${c.patient.name}, ${c.patient.age}`}
         setting={stage === 'history' ? 'Taking the history' : 'Explaining your plan'}
-        clock={
-          <span className={cn('flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors', mood.className)} aria-live="polite">
-            <mood.icon className="h-3.5 w-3.5" /> {mood.label}
-          </span>
-        }
+        clock={<TrustMeter mood={info.mood} who={relative?.name ?? first} />}
         voice={voice}
         onVoice={() => {
           setVoiceOn(!voice)
@@ -290,6 +312,7 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
         findings={attempt.findings.length}
         onFindings={() => setFindingsOpen(true)}
       />
+      {!over && <VisitStepBar stage={stage} hasProgramme={info.programme} />}
       <SplitPanes
         left={
           <>
@@ -383,11 +406,18 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
                     )}
                     {notes
                       .filter((n) => n.afterIndex === t.index)
-                      .map((n) => (
-                        <p key={n.key} className="mt-2.5 text-center text-xs font-semibold italic text-rh-ink/50">
-                          {n.text}
-                        </p>
-                      ))}
+                      .map((n) =>
+                        n.hint ? (
+                          <p key={n.key} className="mx-auto mt-2.5 flex max-w-[92%] gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-5 text-amber-900">
+                            <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>{n.text}</span>
+                          </p>
+                        ) : (
+                          <p key={n.key} className="mt-2.5 text-center text-xs font-semibold italic text-rh-ink/50">
+                            {n.text}
+                          </p>
+                        )
+                      )}
                   </motion.div>
                 ))}
               </AnimatePresence>
@@ -413,6 +443,19 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
               <div className="shrink-0 border-t border-rh-ink/[0.08] bg-white px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2.5">
                 {!outOfTurns ? (
                   <div className="flex items-end gap-2">
+                    {stage === 'history' && rec === 'idle' && (
+                      <button
+                        type="button"
+                        onClick={() => void takeHint()}
+                        disabled={busy || hinting || hintsLeft <= 0}
+                        aria-label={hintsLeft > 0 ? `Hint (${hintsLeft} left, each costs 2 points)` : 'No hints left'}
+                        title={hintsLeft > 0 ? `Hint: ${hintsLeft} left, each costs 2 points` : 'No hints left'}
+                        className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-200 transition active:scale-95 disabled:opacity-40"
+                      >
+                        {hinting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lightbulb className="h-4 w-4" />}
+                        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">{hintsLeft}</span>
+                      </button>
+                    )}
                     {rec === 'recording' || rec === 'starting' ? (
                       <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-[22px] bg-rose-50 px-4 text-sm font-semibold text-rose-700">
                         <span className="relative flex h-3 w-3">
@@ -459,12 +502,15 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
                         disabled={busy}
                         aria-label="Hold to speak"
                         className={cn(
-                          'flex h-11 w-11 shrink-0 touch-none select-none items-center justify-center rounded-full transition active:scale-95',
+                          'relative flex h-11 w-11 shrink-0 touch-none select-none items-center justify-center rounded-full transition active:scale-95',
                           rec === 'recording' ? 'scale-110 bg-rose-500 text-white' : 'bg-rh-ink text-white',
                           busy && 'opacity-60'
                         )}
                       >
                         {rec === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
+                        {!micUsed && rec === 'idle' && (
+                          <span className="pointer-events-none absolute -top-7 right-0 whitespace-nowrap rounded-full bg-rh-ink px-2 py-1 text-[10px] font-bold text-white shadow">Hold to talk</span>
+                        )}
                       </button>
                     ) : null}
                   </div>

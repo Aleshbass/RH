@@ -12,7 +12,7 @@ import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { addTurn, finalizeConsult, ownAttempt } from "./learnSims";
+import { addTurn, finalizeConsult, isReviewer, memberOrNull, ownAttempt, versionDef } from "./learnSims";
 import { SIM_CASES } from "../content/sim-cases";
 import { LIBRARY } from "./exerciseLibraryContent";
 import { callLlmJson, simLlmConfig, transcribeAudioChunk, type LlmProvider } from "./helpers/llm";
@@ -39,6 +39,8 @@ import {
   buildConsultDebrief,
   choiceIndex,
   consultFacts,
+  consultHint,
+  MAX_HINTS,
   consultMoveOn,
   consultStart,
   findJargon,
@@ -149,6 +151,25 @@ async function openConsult(ctx: MutationCtx, attemptId: string) {
   return { ...own, consult: attempt.consult as ConsultState, state: attempt.state as SimState, spec: def.consult };
 }
 
+type UsageDelta = { llmCalls?: number; inputTokens?: number; outputTokens?: number; ttsChars?: number; sttSeconds?: number };
+const NO_USAGE = { llmCalls: 0, inputTokens: 0, outputTokens: 0, ttsChars: 0, sttSeconds: 0 };
+
+/** Adds to an attempt's AI usage (what each consult costs, for the team). */
+async function addUsage(ctx: MutationCtx, attempt: Doc<"learnSimAttempts">, delta: UsageDelta) {
+  const now = attempt.aiUsage ?? NO_USAGE;
+  await ctx.db.patch(attempt._id, {
+    aiUsage: {
+      llmCalls: now.llmCalls + (delta.llmCalls ?? 0),
+      inputTokens: now.inputTokens + Math.round(delta.inputTokens ?? 0),
+      outputTokens: now.outputTokens + Math.round(delta.outputTokens ?? 0),
+      ttsChars: now.ttsChars + (delta.ttsChars ?? 0),
+      sttSeconds: now.sttSeconds + Math.round(delta.sttSeconds ?? 0),
+    },
+  });
+}
+
+const usageArg = v.optional(v.object({ calls: v.number(), input: v.number(), output: v.number() }));
+
 const isPending = (attempt: Doc<"learnSimAttempts">) => Boolean(attempt.pendingAt && Date.now() - attempt.pendingAt < PENDING_STALE_MS);
 const lines = (rows: Doc<"learnSimTurns">[], def?: SimCase): TurnLine[] =>
   rows.map((r) => ({ index: r.index, role: r.role, text: r.text, ...(r.speaker && def?.speakers[r.speaker] ? { name: def.speakers[r.speaker].name } : {}) }));
@@ -169,7 +190,7 @@ type TurnResult = { walkedOut: boolean; stage: string };
 type BeginNote = { skip: boolean; markSystem: string; noteUser: string; coachSystem: string; physioTurns: TurnLine[]; model: ModelConfig };
 
 const beginTurnRef = makeFunctionReference<"mutation", { attemptId: string; text: string }, BeginTurn>("learnSimConsult:beginTurn");
-const finishTurnRef = makeFunctionReference<"mutation", { attemptId: string; physioIndex: number; stage: "history" | "explain"; verdict: Verdict }, TurnResult>(
+const finishTurnRef = makeFunctionReference<"mutation", { attemptId: string; physioIndex: number; stage: "history" | "explain"; verdict: Verdict; usage?: { calls: number; input: number; output: number } }, TurnResult>(
   "learnSimConsult:finishTurn"
 );
 const failTurnRef = makeFunctionReference<"mutation", { attemptId: string; physioIndex: number }, null>("learnSimConsult:failTurn");
@@ -178,11 +199,11 @@ const beginNoteRef = makeFunctionReference<"mutation", { attemptId: string; sect
 );
 const finishNoteRef = makeFunctionReference<
   "mutation",
-  { attemptId: string; verdict: null | { met: string[]; quotes: Record<string, string>; fabricated: { text: string; why: string }[]; feedback: Record<NoteSection, string> }; coach: ConsultCoach | null },
+  { attemptId: string; verdict: null | { met: string[]; quotes: Record<string, string>; fabricated: { text: string; why: string }[]; feedback: Record<NoteSection, string> }; coach: ConsultCoach | null; usage?: { calls: number; input: number; output: number } },
   null
 >("learnSimConsult:finishNote");
 const failNoteRef = makeFunctionReference<"mutation", { attemptId: string }, null>("learnSimConsult:failNote");
-const beginAudioRef = makeFunctionReference<"mutation", { attemptId: string; purpose: "transcribe" | "speak"; index?: number }, { prompt: string; text: string; voiceId: string | null }>(
+const beginAudioRef = makeFunctionReference<"mutation", { attemptId: string; purpose: "transcribe" | "speak"; index?: number; seconds?: number }, { prompt: string; text: string; voiceId: string | null }>(
   "learnSimConsult:beginAudio"
 );
 
@@ -276,9 +297,11 @@ export const finishTurn = internalMutation({
       jargon: v.array(v.string()),
       emotion: v.string(),
     }),
+    usage: usageArg,
   },
   handler: async (ctx, args): Promise<TurnResult> => {
     const { attempt, def, consult, state } = await openConsult(ctx, args.attemptId);
+    if (args.usage) await addUsage(ctx, attempt, { llmCalls: args.usage.calls, inputTokens: args.usage.input, outputTokens: args.usage.output });
     const sent = await turnAt(ctx, attempt._id, args.physioIndex);
     if (!sent || consult.stage !== args.stage) throw new ConvexError("The conversation moved on.");
     const verdict = withJargon(args.verdict, sent.text);
@@ -349,12 +372,16 @@ export const say = action({
     const begin: BeginTurn = await ctx.runMutation(beginTurnRef, { attemptId: args.attemptId, text: args.text });
     try {
       let verdict = null;
+      const usage = { calls: 0, input: 0, output: 0 };
       for (let tries = 0; tries < 2 && !verdict; tries++) {
         const reply = await callLlmJson({ system: begin.system, user: begin.user, maxOutputTokens: 4000, config: begin.model, reasoningEffort: replyEffort() });
+        usage.calls += 1;
+        usage.input += reply.usage.input;
+        usage.output += reply.usage.output;
         verdict = parsePatientVerdict(reply.text, begin.firstName);
       }
       if (!verdict) throw new ConvexError(`${begin.firstName} didn’t catch that. Say it again?`);
-      return await ctx.runMutation(finishTurnRef, { attemptId: args.attemptId, physioIndex: begin.physioIndex, stage: begin.stage, verdict });
+      return await ctx.runMutation(finishTurnRef, { attemptId: args.attemptId, physioIndex: begin.physioIndex, stage: begin.stage, verdict, usage });
     } catch (err) {
       await ctx.runMutation(failTurnRef, { attemptId: args.attemptId, physioIndex: begin.physioIndex });
       if (err instanceof ConvexError) {
@@ -365,6 +392,20 @@ export const say = action({
       }
       throw new ConvexError(`${begin.firstName} didn’t catch that. Say it again?`);
     }
+  },
+});
+
+// ── A hint during the history (never the answer; each one costs a little) ────
+
+export const hint = mutation({
+  args: { attemptId: v.id("learnSimAttempts") },
+  handler: async (ctx, args) => {
+    const { attempt, def, consult, state } = await openConsult(ctx, args.attemptId);
+    const text = consultHint(def, state, consult);
+    if (!text) throw new ConvexError("No hints left for this visit.");
+    const used = (consult.hintsUsed ?? 0) + 1;
+    await ctx.db.patch(attempt._id, { consult: { ...consult, hintsUsed: used } });
+    return { text, left: Math.max(0, MAX_HINTS - used) };
   },
 });
 
@@ -510,12 +551,15 @@ export const finishNote = internalMutation({
       })
     ),
     coach: v.union(v.null(), v.any()),
+    usage: usageArg,
   },
   handler: async (ctx, args) => {
     const { attempt, def, consult, state } = await openConsult(ctx, args.attemptId);
     if (consult.stage !== "note") return null;
+    if (args.usage) await addUsage(ctx, attempt, { llmCalls: args.usage.calls, inputTokens: args.usage.input, outputTokens: args.usage.output });
+    const fresh = (await ctx.db.get(attempt._id)) ?? attempt;
     const noteResult = scoreNote(def, state, args.verdict ?? { met: [] });
-    await finalizeConsult(ctx, attempt, def, state, { ...consult, noteResult, coach: (args.coach as ConsultCoach | null) ?? null });
+    await finalizeConsult(ctx, fresh, def, state, { ...consult, noteResult, coach: (args.coach as ConsultCoach | null) ?? null });
     return null;
   },
 });
@@ -548,7 +592,9 @@ export const submitNote = action({
       throw new ConvexError("We couldn’t mark your note just now. Your note is kept; try again.");
     }
     const coaching = coach.status === "fulfilled" ? parseCoach(coach.value.text, begin.physioTurns) : null;
-    await ctx.runMutation(finishNoteRef, { attemptId: args.attemptId, verdict, coach: coaching });
+    const answered = [mark, coach].flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
+    const usage = { calls: answered.length, input: answered.reduce((s, r) => s + r.usage.input, 0), output: answered.reduce((s, r) => s + r.usage.output, 0) };
+    await ctx.runMutation(finishNoteRef, { attemptId: args.attemptId, verdict, coach: coaching, usage });
     return null;
   },
 });
@@ -710,10 +756,108 @@ export const selfTest = internalAction({
   },
 });
 
+// ── The team reads the conversations (Admin › Learn › Simulations) ──────────
+
+/** Recent talking runs of a case: who, when, the score and what the AI cost. Learn team only. */
+export const adminConversations = query({
+  args: { slug: v.string() },
+  handler: async (ctx, args) => {
+    if (!isReviewer(await memberOrNull(ctx))) return null;
+    const attempts = (
+      await ctx.db
+        .query("learnSimAttempts")
+        .withIndex("by_case", (q) => q.eq("caseSlug", args.slug))
+        .order("desc")
+        .take(300)
+    ).filter((a) => a.mode === "consult");
+    const rows = [];
+    for (const a of attempts.slice(0, 40)) {
+      const user = await ctx.db.get(a.userId);
+      const consult = a.consult as ConsultState;
+      rows.push({
+        attemptId: a._id,
+        name: user ? `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "A learner" : "A learner",
+        email: user?.email ?? null,
+        startedAt: a.startedAt,
+        status: a.status,
+        stage: consult?.stage ?? null,
+        preview: a.preview,
+        scorePct: a.scorePct ?? null,
+        passed: a.passed ?? null,
+        walkedOut: Boolean(consult?.walkedOut),
+        usage: a.aiUsage ?? null,
+      });
+    }
+    const used = attempts.filter((a) => a.aiUsage);
+    return { total: attempts.length, rows, withUsage: used.length };
+  },
+});
+
+/** One talking run, every line with what the AI judged it to be. Learn team only. */
+export const adminConversation = query({
+  args: { attemptId: v.string() },
+  handler: async (ctx, args) => {
+    if (!isReviewer(await memberOrNull(ctx))) return null;
+    const id = ctx.db.normalizeId("learnSimAttempts", args.attemptId);
+    const attempt = id ? await ctx.db.get(id) : null;
+    if (!attempt || attempt.mode !== "consult") return null;
+    const def = await versionDef(ctx, attempt.caseSlug, attempt.version);
+    if (!def?.consult) return null;
+    const rows = await ctx.db
+      .query("learnSimTurns")
+      .withIndex("by_attempt", (q) => q.eq("attemptId", attempt._id))
+      .take(300);
+    const index = choiceIndex(def);
+    const consult = attempt.consult as ConsultState;
+    return {
+      title: def.title,
+      patient: def.patient.name,
+      status: attempt.status,
+      scorePct: attempt.scorePct ?? null,
+      passed: attempt.passed ?? null,
+      hintsUsed: consult.hintsUsed ?? 0,
+      usage: attempt.aiUsage ?? null,
+      note: consult.note ?? null,
+      turns: rows.map((r) => ({
+        index: r.index,
+        stage: r.stage,
+        role: r.role,
+        name: r.role === "patient" ? (def.speakers[r.speaker ?? "patient"]?.name ?? def.patient.name) : null,
+        text: r.text,
+        signals: (r.signals as Record<string, boolean> | undefined) ?? null,
+        jargon: r.jargon ?? [],
+        asked: (r.asked ?? []).map((a) => index.get(a)?.choice.label ?? a),
+        found: (r.found ?? []).map((f) => def.findings[f]?.label ?? f),
+        rapport: r.rapport ?? null,
+      })),
+    };
+  },
+});
+
+// ── Conversations are kept for 12 months (said on the case intro), then deleted ──
+
+const KEEP_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** Weekly (convex/crons.ts): deletes conversation lines older than 12 months, a batch at a time. */
+export const pruneOldConversations = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const old = await ctx.db
+      .query("learnSimTurns")
+      .withIndex("by_at", (q) => q.lt("at", Date.now() - KEEP_MS))
+      .take(500);
+    for (const row of old) await ctx.db.delete(row._id);
+    // More left: carry on in a moment
+    if (old.length === 500) await ctx.scheduler.runAfter(1000, pruneOldConversationsRef, {});
+    return { deleted: old.length };
+  },
+});
+const pruneOldConversationsRef = makeFunctionReference<"mutation", Record<string, never>, { deleted: number }>("learnSimConsult:pruneOldConversations");
+
 // ── Voice: speak to the patient, hear them answer ────────────────────────────
 
 export const beginAudio = internalMutation({
-  args: { attemptId: v.string(), purpose: v.union(v.literal("transcribe"), v.literal("speak")), index: v.optional(v.number()) },
+  args: { attemptId: v.string(), purpose: v.union(v.literal("transcribe"), v.literal("speak")), index: v.optional(v.number()), seconds: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const own = await ownAttempt(ctx, args.attemptId);
     if (!own || own.attempt.mode !== "consult") throw new ConvexError("This attempt isn’t available.");
@@ -721,10 +865,12 @@ export const beginAudio = internalMutation({
     await spendAi(ctx, member.user._id);
     if (args.purpose === "transcribe") {
       if (attempt.status !== "active") throw new ConvexError("This visit has ended.");
+      await addUsage(ctx, attempt, { sttSeconds: args.seconds ?? 0 });
       return { prompt: transcriptionPrompt(profileOf(def)), text: "", voiceId: null };
     }
     const row = typeof args.index === "number" ? await turnAt(ctx, attempt._id, args.index) : null;
     if (!row || row.role !== "patient") throw new ConvexError("Nothing to say.");
+    await addUsage(ctx, attempt, { ttsChars: row.text.length });
     return { prompt: "", text: row.text, voiceId: def.speakers[row.speaker ?? "patient"]?.voice ?? def.speakers.patient?.voice ?? null };
   },
 });
@@ -735,7 +881,8 @@ export const transcribe = action({
   handler: async (ctx, args): Promise<{ text: string }> => {
     if (args.audio.byteLength > MAX_AUDIO_BYTES) throw new ConvexError("That recording is too long. Keep it under a minute.");
     if (args.audio.byteLength < 6_444) return { text: "" };
-    const access = await ctx.runMutation(beginAudioRef, { attemptId: args.attemptId, purpose: "transcribe" });
+    // 16 kHz mono 16-bit WAV: 32,000 bytes a second
+    const access = await ctx.runMutation(beginAudioRef, { attemptId: args.attemptId, purpose: "transcribe", seconds: args.audio.byteLength / 32000 });
     try {
       return { text: (await transcribeAudioChunk(args.audio, { prompt: access.prompt })).slice(0, MAX_MESSAGE) };
     } catch {

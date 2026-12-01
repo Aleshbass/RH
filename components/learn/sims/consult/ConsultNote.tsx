@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { displayFont, pillInk, pillOutline } from '../../shared'
 import { consultApi, errorText, simPath, simTrack, type NoteSections, type SimAttempt } from '../simApi'
 import { FindingsSheet, PlayerFrame } from '../v2/parts'
+import { VisitStepBar } from './ConsultUi'
 
 const measureLine = (m: ClinicalMeasure) => {
   const detail = measureDetail(m)
@@ -90,6 +91,7 @@ export function ConsultNote({ attempt }: { attempt: SimAttempt }) {
           <ClipboardList className="h-3.5 w-3.5" /> Your findings
         </button>
       </div>
+      <VisitStepBar stage="note" hasProgramme={Boolean(attempt.consult?.programme)} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="rounded-2xl bg-rh-ink/[0.05] px-4 py-3 text-[13px] leading-5 text-rh-ink/70">
@@ -99,6 +101,28 @@ export function ConsultNote({ attempt }: { attempt: SimAttempt }) {
             lose marks. Add an outcome measure if you took one.
           </p>
         </div>
+        {/* What you found, in view while you write (open by default; tap to fold) */}
+        <details open className="group mt-4 rounded-2xl bg-white p-3 text-rh-ink shadow-sm sm:p-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-bold uppercase tracking-[0.12em] text-rh-ink/50">
+            <span className="flex items-center gap-1.5">
+              <ClipboardList className="h-3.5 w-3.5" /> What you found ({attempt.findings.length})
+            </span>
+            <span className="text-[11px] font-semibold normal-case tracking-normal text-rh-ink/40 group-open:hidden">Show</span>
+            <span className="hidden text-[11px] font-semibold normal-case tracking-normal text-rh-ink/40 group-open:inline">Hide</span>
+          </summary>
+          {attempt.findings.length === 0 ? (
+            <p className="mt-2 text-sm text-rh-ink/50">You didn’t record any findings.</p>
+          ) : (
+            <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+              {attempt.findings.map((f) => (
+                <li key={f.id} className={cn('rounded-xl px-3 py-2 text-[13px] leading-5', f.abnormal ? 'bg-rose-50 text-rose-950' : 'bg-rh-ink/[0.04] text-rh-ink/80')}>
+                  <span className="block text-[11px] font-bold uppercase tracking-[0.06em] opacity-70">{f.label}</span>
+                  {f.detail}
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
         <div className="mt-4 rounded-2xl bg-white p-3 text-rh-ink shadow-sm sm:p-4">
           <ClinicalNoteEditor
             draft={draft}
@@ -109,6 +133,7 @@ export function ConsultNote({ attempt }: { attempt: SimAttempt }) {
             condition={c.patient.presentingComplaint}
             typeEditable={false}
             pendingRef={pending}
+            practice
           />
         </div>
       </div>

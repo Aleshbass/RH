@@ -7,7 +7,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Activity, BellRing, Check, Clock, Loader2, MapPin, Play, Volume2 } from '@/components/icons'
+import { Activity, BellRing, Check, Clock, Loader2, MapPin, MessageCircle, Play, Volume2 } from '@/components/icons'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { displayFont, pillLime } from '../shared'
@@ -30,6 +30,11 @@ export function CaseCard({ card, index }: { card: SimCaseCard; index: number }) 
               {modeLabel(card)}
             </span>
             {!card.live && <span className="rounded-full bg-amber-300 px-2.5 py-1 text-[11px] font-bold text-[#3b2a00]">Draft</span>}
+            {card.consult && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#0b1312] px-2.5 py-1 text-[11px] font-bold text-[#00cd0f]">
+                <MessageCircle className="h-3 w-3" /> Talk to the patient
+              </span>
+            )}
           </div>
           {mine?.best !== null && mine?.best !== undefined && (
             <span

@@ -9,7 +9,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
-import { BarChart3, CheckCircle2, ExternalLink, HeartPulse, Loader2, RefreshCw, ShieldCheck, Users } from '@/components/icons'
+import { BarChart3, CheckCircle2, ExternalLink, HeartPulse, Loader2, MessageCircle, RefreshCw, ShieldCheck, Users } from '@/components/icons'
+import { SimConversations } from './SimConversations'
 import { useConsoleRole } from '@/components/admin/shell/consoleRole'
 import { hasLearnAdmin } from '@/components/admin/shell/adminNav'
 import { AdminPage, EmptyState, inputClass, PageHeader, Panel, primaryButtonClass, softButtonClass, StatTile, StatusBadge } from '@/components/admin/ui'
@@ -166,6 +167,7 @@ export function SimulationsAdmin() {
   const [loading, setLoading] = useState(false)
   const [signing, setSigning] = useState<SimAdminCase | null>(null)
   const [statsFor, setStatsFor] = useState<string | null>(null)
+  const [talksFor, setTalksFor] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
   const loadCases = async () => {
@@ -333,6 +335,19 @@ export function SimulationsAdmin() {
                 {statsFor === item.slug && (
                   <div className="mt-4">
                     <CaseStats slug={item.slug} />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTalksFor((s) => (s === item.slug ? null : item.slug))}
+                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-rh-ink hover:underline dark:text-white"
+                >
+                  <MessageCircle className="h-4 w-4" /> {talksFor === item.slug ? 'Hide the conversations' : 'Read the conversations'}
+                </button>
+                {talksFor !== item.slug && <p className="mt-1 text-xs text-neutral-500">Learners’ “talk to the patient” runs, line by line, with the score and the AI cost.</p>}
+                {talksFor === item.slug && (
+                  <div className="mt-4">
+                    <SimConversations slug={item.slug} />
                   </div>
                 )}
               </Panel>

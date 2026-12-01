@@ -11,6 +11,7 @@ import {
   applyExplainTurn,
   buildConsultDebrief,
   consultFacts,
+  consultHint,
   consultMoveOn,
   consultScores,
   consultSkills,
@@ -262,4 +263,21 @@ test('the cardiac case explains to her daughter; the lint checks who that is', (
   delete broken.consult.explain.who
   broken.consult.explain.speaker = 'daughter'
   assert.ok(validateCase(broken).some((p) => p.includes('"who"')))
+})
+
+test('hints name the topic, never the answer; three at most, and each costs 2 points', () => {
+  let { state, consult } = begin()
+  const first = consultHint(ankle, state, consult)
+  assert.match(first, /haven't covered this yet: mechanism/i)
+  assert.doesNotMatch(first, /defender|rolled|pop/i, 'no answer in the hint')
+  ;({ state, consult } = applyConsultTurn(ankle, state, consult, turn(['a-mech', 'a-weight', 'a-history']), 0))
+  ;({ state, consult } = applyConsultTurn(ankle, state, consult, turn(['a-goals']), 0))
+  // The worry is held back at this trust: the hint says something is unsaid, not what
+  const held = consultHint(ankle, state, consult)
+  assert.match(held, /hasn't said yet/)
+  assert.doesNotMatch(held, /scholarship/i)
+  assert.equal(consultHint(ankle, state, { ...consult, hintsUsed: 3 }), null)
+  const strong = strongRun()
+  const full = consultScores(ankle, strong.state, strong.consult).overall
+  assert.equal(consultScores(ankle, strong.state, { ...strong.consult, hintsUsed: 2 }).overall, full - 4)
 })

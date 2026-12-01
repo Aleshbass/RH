@@ -379,7 +379,7 @@ async function record(share: SimShare, opts: RecordOptions, mime: string, audio:
           lines.forEach((l, k) => g.fillText(l, x + 64, top + 20 + 36 + k * 50))
           g.font = `600 26px ui-monospace, Menlo, monospace`
           g.fillStyle = 'rgba(11,19,18,0.6)'
-          g.fillText(`at ${clock(b.clockSec)}`, x + 64, top + h - 22)
+          if (b.clockSec >= 0) g.fillText(`at ${clock(b.clockSec)}`, x + 64, top + h - 22)
         },
       }
     }
@@ -525,7 +525,7 @@ async function record(share: SimShare, opts: RecordOptions, mime: string, audio:
     let caseClock = 0
     for (let i = 0; i <= Math.min(shot.index, share.beats.length - 1); i++) {
       const b = share.beats[i]
-      if (b?.kind === 'action') caseClock = b.clockSec
+      if (b?.kind === 'action' && b.clockSec >= 0) caseClock = b.clockSec
     }
     ctx.font = `600 32px ui-monospace, Menlo, monospace`
     const clockW = ctx.measureText(clock(caseClock)).width + 48

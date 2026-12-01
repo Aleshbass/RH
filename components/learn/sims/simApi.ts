@@ -31,6 +31,8 @@ export type ConsultTurn = NonNullable<Returns<typeof consult.conversation>>[numb
 export type ConsultInfo = NonNullable<SimAttempt['consult']>
 export type ConsultDebriefView = NonNullable<SimDebriefView['consult']>
 export type NoteSections = { S: string; O: string; A: string; P: string }
+export type ConsultConversations = NonNullable<Returns<typeof consult.adminConversations>>
+export type ConsultConversation = NonNullable<Returns<typeof consult.adminConversation>>
 
 type AttemptId = Id<'learnSimAttempts'>
 
@@ -66,6 +68,9 @@ export const consultApi = {
   conversation: makeFunctionReference<'query', { attemptId: string }, ConsultTurn[] | null>('learnSimConsult:conversation'),
   say: makeFunctionReference<'action', { attemptId: AttemptId; text: string }, { walkedOut: boolean; stage: string }>('learnSimConsult:say'),
   moveOn: makeFunctionReference<'mutation', { attemptId: AttemptId }, null>('learnSimConsult:moveOn'),
+  hint: makeFunctionReference<'mutation', { attemptId: AttemptId }, { text: string; left: number }>('learnSimConsult:hint'),
+  adminConversations: makeFunctionReference<'query', { slug: string }, ConsultConversations | null>('learnSimConsult:adminConversations'),
+  adminConversation: makeFunctionReference<'query', { attemptId: string }, ConsultConversation | null>('learnSimConsult:adminConversation'),
   finishExplaining: makeFunctionReference<'mutation', { attemptId: AttemptId }, null>('learnSimConsult:finishExplaining'),
   submitNote: makeFunctionReference<'action', { attemptId: AttemptId; sections: NoteSections; skip?: boolean }, null>('learnSimConsult:submitNote'),
   submitProgramme: makeFunctionReference<

@@ -34,6 +34,8 @@ import { displayFont, pillInk, pillLime, pillOutline } from '../../shared'
 import { attemptPath, DISCLAIMER, errorText, noteServerTime, simApi, SIMULATIONS_PATH, type ConsultDebriefView, type SimDebriefView } from '../simApi'
 import { unlockSimAudio } from '../simAudio'
 import { OUTCOME_TONE, PlayerFrame } from '../v2/parts'
+import { ShareReplayCard } from '../replay/ShareReplay'
+import { InterestCard } from '../InterestCard'
 import { doseText, simExercise } from './simLibrary'
 
 const SIGNAL_CHIPS: Record<string, { label: string; good: boolean }> = {
@@ -47,9 +49,9 @@ const SIGNAL_CHIPS: Record<string, { label: string; good: boolean }> = {
   stacked: { label: 'Too many questions at once', good: false },
 }
 
-function Section({ title, kicker, children, className }: { title: string; kicker?: string; children: ReactNode; className?: string }) {
+function Section({ id, title, kicker, children, className }: { id?: string; title: string; kicker?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={cn('rounded-[24px] bg-white p-4 shadow-sm sm:p-5', className)}>
+    <section id={id} className={cn('scroll-mt-16 rounded-[24px] bg-white p-4 shadow-sm sm:p-5', className)}>
       {kicker && <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-rh-ink/45">{kicker}</p>}
       <h2 className={cn('text-[20px] leading-tight tracking-tight text-rh-ink', displayFont)}>{title}</h2>
       <div className="mt-3">{children}</div>
@@ -57,10 +59,10 @@ function Section({ title, kicker, children, className }: { title: string; kicker
   )
 }
 
-function Fold({ title, children, defaultOpen = false }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+function Fold({ id, title, children, defaultOpen = false }: { id?: string; title: string; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <section className="rounded-[24px] bg-white shadow-sm">
+    <section id={id} className="scroll-mt-16 rounded-[24px] bg-white shadow-sm">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5" aria-expanded={open}>
         <span className={cn('text-[18px] leading-tight tracking-tight text-rh-ink', displayFont)}>{title}</span>
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-rh-ink/50 transition-transform', open && 'rotate-180')} />
@@ -187,6 +189,15 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
   const decisions = data.debrief.timeline.filter((t) => t.phase !== 'subjective' && t.costSec > 0)
   // What the patient held back has its own card
   const missed = d.missedQuestions.filter((q) => !q.heldBack)
+  // The three things that matter most next time, from the coach and the marking (no AI needed)
+  const takeaways = [
+    d.coach?.practise,
+    d.heldBack[0] ? (d.heldBack[0].askedTooEarly ? `${first} held something back because the trust wasn’t there yet. Acknowledge how ${he} feels before asking.` : `Ask what’s worrying ${he === 'she' ? 'her' : 'him'}: ${first} had a worry ${he} never got to say.`) : null,
+    data.debrief.critical.find((x) => !x.done) ? `Don’t miss: ${data.debrief.critical.find((x) => !x.done)!.label.toLowerCase()}.` : null,
+    missed[0] ? `Ask next time: “${missed[0].label}”` : null,
+    d.programme?.include.find((r) => !r.met) ? `Exercises: add ${d.programme.include.find((r) => !r.met)!.label.toLowerCase()}.` : null,
+    d.note?.result?.fabricated.length ? 'In your note, write down only what you actually asked and examined.' : null,
+  ].filter((t): t is string => Boolean(t)).slice(0, 3)
 
   const again = async (mode: 'consult' | 'classic') => {
     unlockSimAudio()
@@ -232,10 +243,38 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           )}
         </div>
 
+        <JumpBar
+          items={[
+            d.coach ? { id: 'coach', label: 'Coach' } : null,
+            { id: 'score', label: 'Score' },
+            { id: 'skills', label: 'Skills' },
+            missed.length ? { id: 'history', label: 'History' } : null,
+            decisions.length ? { id: 'decisions', label: 'Decisions' } : null,
+            { id: 'explain', label: 'Explaining' },
+            d.programme ? { id: 'programme', label: 'Exercises' } : null,
+            d.note ? { id: 'note', label: 'Note' } : null,
+            d.expert ? { id: 'expert', label: 'Expert' } : null,
+            { id: 'conversation', label: 'Your words' },
+          ]}
+        />
         <div className="space-y-3 bg-rh-cream px-3 py-4 sm:px-4">
+          {takeaways.length > 0 && (
+            <section className="rounded-[24px] bg-rh-ink p-4 text-white shadow-sm sm:p-5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/50">Take away</p>
+              <p className={cn('text-[20px] leading-tight tracking-tight', displayFont)}>{takeaways.length === 1 ? 'One thing for next time' : `${takeaways.length} things for next time`}</p>
+              <ol className="mt-3 space-y-2.5">
+                {takeaways.map((t, i) => (
+                  <li key={i} className="flex gap-3 text-[14px] leading-5 text-white/85">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rh-lime text-xs font-bold text-[#0b1312]">{i + 1}</span>
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {/* Coaching first */}
           {d.coach && (d.coach.moments.length > 0 || d.coach.practise) && (
-            <Section kicker="Your coach" title="What to keep, what to change">
+            <Section id="coach" kicker="Your coach" title="What to keep, what to change">
               <div className="space-y-3">
                 {d.coach.moments.map((m, i) => (
                   <div key={i} className="rounded-2xl border border-rh-ink/[0.08] p-3.5">
@@ -276,7 +315,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
 
           {/* What the patient kept to themselves */}
           {d.heldBack.length > 0 && (
-            <Section kicker="Hidden" title={`What ${first} didn’t tell you`}>
+            <Section id="hidden" kicker="Hidden" title={`What ${first} didn’t tell you`}>
               {d.heldBack.map((h) => (
                 <div key={h.id} className="rounded-2xl bg-rh-ink/[0.04] p-3.5">
                   <p className="flex gap-2 text-[14px] leading-6 text-rh-ink">
@@ -293,16 +332,21 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
             </Section>
           )}
 
-          <Section kicker="Score" title="How it adds up">
+          <Section id="score" kicker="Score" title="How it adds up">
             <div className="space-y-4">
               <Bar label="Decisions" value={scores.case} hint="History, examination and plan: what you asked, tested and chose." />
               <Bar label="Communication" value={scores.communication} hint={`How ${first} felt, and how well you explained the plan.`} />
               <Bar label="Note" value={scores.note} hint="Your SOAP note against the case’s marking guide." />
+              {d.hintsUsed > 0 && (
+                <p className="flex items-center gap-1.5 text-xs text-rh-ink/55">
+                  <Lightbulb className="h-3.5 w-3.5 text-amber-600" /> You used {d.hintsUsed} {d.hintsUsed === 1 ? 'hint' : 'hints'} (−{d.hintsUsed * 2} points from the total)
+                </p>
+              )}
               {scores.programme !== null && <Bar label="Programme" value={scores.programme} hint="Your home exercises: what they cover, and whether they suit this stage." />}
             </div>
           </Section>
 
-          <Section kicker="Skills" title="Your clinical skills">
+          <Section id="skills" kicker="Skills" title="Your clinical skills">
             <SkillsRadar skills={d.skills} />
             <div className="mt-4">
               <TrustLine start={d.rapportStart} log={d.rapportLog} />
@@ -316,7 +360,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           </Section>
 
           {missed.length > 0 && (
-            <Section kicker="History" title="Questions an expert would have asked">
+            <Section id="history" kicker="History" title="Questions an expert would have asked">
               <ul className="space-y-2.5">
                 {missed.map((q) => (
                   <li key={q.id} className="rounded-2xl border border-rh-ink/[0.08] p-3">
@@ -331,7 +375,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           )}
 
           {decisions.length > 0 && (
-            <Section kicker="Examination and plan" title="Your decisions">
+            <Section id="decisions" kicker="Examination and plan" title="Your decisions">
               <ul className="space-y-2.5">
                 {decisions.map((t, i) => (
                   <li key={i} className="rounded-2xl border border-rh-ink/[0.08] p-3">
@@ -362,7 +406,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
             </Section>
           )}
 
-          <Section kicker="Explaining the plan" title={`Did ${first} understand?`}>
+          <Section id="explain" kicker="Explaining the plan" title={`Did ${d.explainWithName ?? first} understand?`}>
             <ul className="space-y-2">
               {d.explain.map((item) => (
                 <li key={item.id} className="flex gap-2.5 text-[13.5px] leading-5">
@@ -374,7 +418,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           </Section>
 
           {d.programme && (
-            <Section kicker="Home exercise programme" title={d.programme.skipped ? 'You skipped the programme' : 'Your programme'}>
+            <Section id="programme" kicker="Home exercise programme" title={d.programme.skipped ? 'You skipped the programme' : 'Your programme'}>
               {!d.programme.skipped && (
                 <ul className="mb-3 space-y-2">
                   {d.programme.items.map((item, i) => {
@@ -431,7 +475,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           )}
 
           {d.note && (
-            <Section kicker="Documentation" title={d.note.skipped ? 'You skipped the note' : 'Your note, marked'}>
+            <Section id="note" kicker="Documentation" title={d.note.skipped ? 'You skipped the note' : 'Your note, marked'}>
               {d.note.result && d.note.result.fabricated.length > 0 && (
                 <div className="mb-3 rounded-2xl bg-rose-50 p-3 text-[13px] leading-5 text-rose-900">
                   <p className="font-bold">Written down but never found</p>
@@ -477,7 +521,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           )}
 
           {d.expert && (
-            <Fold title="How an expert ran it">
+            <Fold id="expert" title="How an expert ran it">
               <p className="mb-3 text-xs text-rh-ink/50">{d.expert.label}</p>
               <div className="space-y-2.5">
                 {d.expert.transcript.map((l, i) => (
@@ -501,7 +545,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
             </Fold>
           )}
 
-          <Fold title="Your conversation, annotated">
+          <Fold id="conversation" title="Your conversation, annotated">
             <div className="space-y-2.5">
               {d.transcript
                 .filter((t) => t.role !== 'system')
@@ -563,6 +607,8 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
             </Fold>
           )}
 
+          <ShareReplayCard attemptId={data.attemptId} slug={c.slug} pct={scores.overall} title={c.title} />
+          {!data.preview && <InterestCard slug={c.slug} interested={data.interested} />}
           <div className="flex flex-col gap-2 pt-2 sm:flex-row">
             <button type="button" onClick={() => void again('consult')} disabled={Boolean(busy)} className={cn(pillLime, 'h-12 flex-1 px-6 text-[15px]')}>
               {busy === 'consult' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Talk to {first} again
@@ -578,5 +624,26 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
         </div>
       </div>
     </PlayerFrame>
+  )
+}
+
+/** Sticky chips that jump to each part of the debrief (it's long: this keeps it easy to get around). */
+function JumpBar({ items }: { items: ({ id: string; label: string } | null)[] }) {
+  const shown = items.filter((i): i is { id: string; label: string } => Boolean(i))
+  return (
+    <nav aria-label="Parts of the debrief" className="sticky top-0 z-10 border-b border-rh-ink/[0.06] bg-rh-cream/95 px-3 py-2 backdrop-blur">
+      <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {shown.map((i) => (
+          <button
+            key={i.id}
+            type="button"
+            onClick={() => document.getElementById(i.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-rh-ink shadow-sm transition active:scale-95"
+          >
+            {i.label}
+          </button>
+        ))}
+      </div>
+    </nav>
   )
 }
