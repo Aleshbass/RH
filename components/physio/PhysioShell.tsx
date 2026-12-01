@@ -9,6 +9,7 @@ import type * as usersModule from '@/convex/users'
 import type * as physioSetupModule from '@/convex/physioSetup'
 import { CalendarPlus, MessageSquare } from '@/components/icons'
 import { OfflineGate } from '@/components/offline/OfflineGate'
+import { NudgeOpenTracker } from '@/components/pwa/NudgeOpenTracker'
 import { usePortalHome } from '@/lib/pwa'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -219,6 +220,11 @@ function PhysioPortal({ children }: { children: ReactNode }) {
             </Quiet>
           )}
         </header>
+
+        {/* Opened from a nudge (?nudge=<id>): counts the tap, then tidies the address (convex/nudges.ts) */}
+        <Suspense fallback={null}>
+          <NudgeOpenTracker />
+        </Suspense>
 
         {/* Bottom room so the last card clears the tab bar and the phone's home indicator */}
         <main className="w-full min-w-0 flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 lg:px-8 lg:pb-16 lg:pt-4">

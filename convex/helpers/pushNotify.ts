@@ -5,9 +5,9 @@
  */
 import { makeFunctionReference } from "convex/server";
 import type { WithoutSystemFields } from "convex/server";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { inQuietHours, isSafetyType, pushCategoryFor, URGENT_PUSH_TYPES, type PushCategory } from "./pushCategories";
+import { inQuietHours, isSafetyType, lockScreenText, pushCategoryFor, URGENT_PUSH_TYPES, type PushCategory } from "./pushCategories";
 import { zonedTimeKey } from "./lagosTime";
 
 export type PushMessage = {
@@ -47,9 +47,26 @@ async function unreadBadgeCount(ctx: Pick<MutationCtx, "db">, userId: Id<"users"
   return notifications.length + messages;
 }
 
+const CLINICIAN_ROLES = new Set(["physiotherapist", "clinic_owner", "clinic_staff", "doctor", "admin"]);
+
+/**
+ * Clinicians' lock screens leave out patients' names and details unless they switched on "Show
+ * patient names on the lock screen" (Settings › Notifications). A patient's own alerts are about
+ * themselves, so they're shown as written.
+ */
+async function hidesDetails(ctx: Pick<MutationCtx, "db">, userId: Id<"users">): Promise<boolean> {
+  const user = await ctx.db.get(userId);
+  if (!user?.role || !CLINICIAN_ROLES.has(user.role)) return false;
+  const prefs = await ctx.db
+    .query("pushPreferences")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .first();
+  return prefs?.showDetails !== true;
+}
+
 /** False if the person switched this category off, or it's their quiet hours and it can wait. */
-async function wantsPush(
-  ctx: Pick<MutationCtx, "db">,
+export async function wantsPush(
+  ctx: { db: QueryCtx["db"] },
   userId: Id<"users">,
   category: PushCategory,
   urgent: boolean
@@ -74,7 +91,12 @@ export async function queuePush(
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   userId: Id<"users">,
   message: PushMessage,
-  options: { category?: PushCategory | null; urgent?: boolean } = {}
+  options: {
+    category?: PushCategory | null;
+    urgent?: boolean;
+    /** Wording without patient names or details, shown to clinicians unless they chose to see details */
+    lockScreen?: { title: string; body: string } | null;
+  } = {}
 ): Promise<void> {
   try {
     if (options.category === null) return;
@@ -84,11 +106,13 @@ export async function queuePush(
       .first();
     if (!device) return;
     if (options.category && !(await wantsPush(ctx, userId, options.category, options.urgent === true))) return;
+    let shown = { title: message.title, body: message.body };
+    if (options.lockScreen && (await hidesDetails(ctx, userId))) shown = options.lockScreen;
     await ctx.scheduler.runAfter(0, sendToUserRef, {
       userId,
       message: {
-        title: clip(message.title, 80),
-        body: clip(message.body, 240),
+        title: clip(shown.title, 80),
+        body: clip(shown.body, 240),
         url: message.url,
         tag: message.tag,
         badge: message.badge ?? (await unreadBadgeCount(ctx, userId)),
@@ -133,7 +157,8 @@ export async function pushNewMessage(
       url: (args.receiver.role && MESSAGES_PATH[args.receiver.role]) || "/dashboard",
       tag: `chat-${args.conversationId}`,
     },
-    { category: "messages" }
+    // A patient's name on a clinician's lock screen is health data: "New message" unless they chose details
+    { category: "messages", lockScreen: lockScreenText("message_received", "messages") }
   );
 }
 
@@ -178,6 +203,7 @@ export async function insertNotification(
         : {
             category: pushCategoryFor(doc.type),
             urgent: URGENT_PUSH_TYPES.has(doc.type) || doc.priority === "urgent",
+            lockScreen: lockScreenText(doc.type, pushCategoryFor(doc.type)),
           }
     );
     await tellCareCircle(ctx, doc, title);

@@ -22,7 +22,7 @@ import {
   type QuietHours,
 } from '@/convex/helpers/pushCategories';
 
-type Prefs = { off: string[]; quietHours: QuietHours | null };
+type Prefs = { off: string[]; quietHours: QuietHours | null; showDetails?: boolean };
 
 // Plain references: the generated api type is at TypeScript's depth limit (TS2589)
 const myPreferencesRef = makeFunctionReference<'query', Record<string, never>, Prefs | null>('push:myPreferences');
@@ -156,6 +156,25 @@ export function NotificationSettings() {
         <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
           Everything still shows in the bell inside Rehabify. These switches only decide what reaches your phone.
         </p>
+      </div>
+
+      <div>
+        <GroupTitle>Privacy</GroupTitle>
+        {prefs === null ? (
+          <Skeleton className="h-12 w-full rounded-xl" />
+        ) : (
+          <Row
+            title="Show patient names on the lock screen"
+            description="Off: your phone says “New visit booked” or “New message” without names or details, so anyone glancing at it sees nothing private. Open Rehabify to see everything."
+            action={
+              <Switch
+                checked={prefs.showDetails === true}
+                aria-label="Show patient names on the lock screen"
+                onCheckedChange={(on) => void update({ ...prefs, showDetails: on })}
+              />
+            }
+          />
+        )}
       </div>
 
       <div>

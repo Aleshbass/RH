@@ -125,7 +125,7 @@ export const myPreferences = query({
       .query("pushPreferences")
       .withIndex("by_user", (q) => q.eq("userId", viewer.user!._id))
       .first();
-    return { off: prefs?.off ?? [], quietHours: prefs?.quietHours ?? null };
+    return { off: prefs?.off ?? [], quietHours: prefs?.quietHours ?? null, showDetails: prefs?.showDetails === true };
   },
 });
 
@@ -135,6 +135,8 @@ export const savePreferences = mutation({
   args: {
     off: v.array(v.string()),
     quietHours: v.union(v.null(), v.object({ start: v.string(), end: v.string() })),
+    // Patient names on the lock screen; left out by older screens, which keeps what was chosen
+    showDetails: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const viewer = await requireViewer(ctx);
@@ -143,7 +145,12 @@ export const savePreferences = mutation({
     if (args.quietHours && (!HHMM.test(args.quietHours.start) || !HHMM.test(args.quietHours.end))) {
       throw new ConvexError("Choose a start and end time for quiet hours.");
     }
-    const fields = { off, quietHours: args.quietHours ?? undefined, updatedAt: Date.now() };
+    const fields = {
+      off,
+      quietHours: args.quietHours ?? undefined,
+      ...(args.showDetails !== undefined ? { showDetails: args.showDetails } : {}),
+      updatedAt: Date.now(),
+    };
     const existing = await ctx.db
       .query("pushPreferences")
       .withIndex("by_user", (q) => q.eq("userId", viewer.user!._id))

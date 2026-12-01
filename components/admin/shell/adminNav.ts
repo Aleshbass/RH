@@ -157,6 +157,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Public registry', href: a('/physio-registry'), icon: ShieldCheck, keywords: ['directory', 'listing'] },
       { title: 'Community', href: a('/community'), icon: MessageCircle, keywords: ['case of the week', 'forum', 'questions', 'reports', 'moderation', 'case lead', 'templates'] },
       { title: 'Rewards & points', href: a('/rewards'), icon: Award, keywords: ['points', 'tiers', 'masterclass', 'featured', 'boost', 'cpd', 'gamification'] },
+      { title: 'Nudges', href: a('/nudges'), icon: BellRing, keywords: ['push', 'notifications', 'engagement', 'reminders', 'tips', 'ai copy', 'habit'] },
       { title: 'Physio handbook', href: a('/handbook'), icon: BookOpen, keywords: ['sop', 'standard of practice', 'manual', 'clinical', 'pdf'] },
       { title: 'Payouts', href: a('/payouts'), icon: Banknote, keywords: ['earnings', 'paystack', 'transfers'] },
     ],

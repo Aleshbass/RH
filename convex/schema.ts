@@ -1318,8 +1318,61 @@ export default defineSchema({
     userId: v.id("users"),
     off: v.array(v.string()), // categories turned off
     quietHours: v.optional(v.object({ start: v.string(), end: v.string() })), // "HH:MM", Lagos time
+    // Patient names and details on the lock screen (like a phone's "Show previews"). Not set: hidden;
+    // the bell inside Rehabify always shows everything (helpers/pushNotify.ts lockScreenSafe)
+    showDetails: v.optional(v.boolean()),
     updatedAt: v.number(),
   }).index("by_user", ["userId"]),
+
+  // Physio nudges (nudges.ts, lib/nudges/catalogue.ts): one row of settings for the whole platform
+  nudgeSettings: defineTable({
+    // off: nothing sent. test: only the listed emails. live: every physio with phone notifications on
+    mode: v.union(v.literal("off"), v.literal("test"), v.literal("live")),
+    testEmails: v.array(v.string()),
+    weeklyCap: v.number(),
+    // Share of eligible nudges logged but not sent, to measure what nudges change
+    holdoutPct: v.number(),
+    disabledKeys: v.array(v.string()),
+    // AI writes new versions each week (checked by rules and an AI reviewer, then trialled)
+    autoWrite: v.boolean(),
+    // New AI versions wait for an admin instead of going on trial
+    requireApproval: v.boolean(),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.id("users")),
+  }),
+
+  // The wording of each nudge: approved (in use), trial (in use for a share of sends until it proves
+  // itself), draft (waiting for an admin) or retired
+  nudgeVariants: defineTable({
+    key: v.string(),
+    title: v.string(),
+    body: v.string(),
+    status: v.union(v.literal("approved"), v.literal("trial"), v.literal("draft"), v.literal("retired")),
+    source: v.union(v.literal("starter"), v.literal("ai"), v.literal("admin")),
+    // Why it was retired or what the reviewer said
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    changedBy: v.optional(v.id("users")),
+  }).index("by_key_status", ["key", "status"]),
+
+  // Every nudge decision: sent, or held out (logged, not sent), and whether it was opened and acted on
+  nudgeSends: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    variantId: v.optional(v.id("nudgeVariants")),
+    heldOut: v.boolean(),
+    sentAt: v.number(),
+    // What it was about: the setup step, or the visits needing a note
+    stepId: v.optional(v.string()),
+    appointmentIds: v.optional(v.array(v.id("appointments"))),
+    openedAt: v.optional(v.number()),
+    actedAt: v.optional(v.number()),
+  })
+    .index("by_user_sent", ["userId", "sentAt"])
+    .index("by_key_sent", ["key", "sentAt"])
+    .index("by_sent", ["sentAt"])
+    .index("by_variant", ["variantId"]),
 
   // Email audit logs: track outbound email events for debugging/auditing
   emailAuditLogs: defineTable({

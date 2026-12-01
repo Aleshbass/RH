@@ -301,6 +301,7 @@ import type * as notifications_email from "../notifications/email.js";
 import type * as notifications_production from "../notifications/production.js";
 import type * as notifications_retry from "../notifications/retry.js";
 import type * as notifications_service from "../notifications/service.js";
+import type * as nudges from "../nudges.js";
 import type * as offline from "../offline.js";
 import type * as outcomes from "../outcomes.js";
 import type * as outreach from "../outreach.js";
@@ -691,6 +692,7 @@ declare const fullApi: ApiFromModules<{
   "notifications/production": typeof notifications_production;
   "notifications/retry": typeof notifications_retry;
   "notifications/service": typeof notifications_service;
+  nudges: typeof nudges;
   offline: typeof offline;
   outcomes: typeof outcomes;
   outreach: typeof outreach;

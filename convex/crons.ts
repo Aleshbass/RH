@@ -305,4 +305,9 @@ crons.daily("physio-pro-renewals", { hourUTC: 6, minuteUTC: 0 }, internal.physio
 // suppression list, so the next campaign leaves them out
 crons.interval("ses-suppressions-sync", { minutes: 30 }, internal.emailSuppressions.syncFromSes, {});
 
+// Physio nudges (nudges.ts): each physio checked hourly against their own clock (10:00, notes at
+// 16:00), and on Monday mornings weak wording retired and new AI versions written and checked
+crons.hourly("physio-nudges", { minuteUTC: 5 }, internal.nudges.runHourly, {});
+crons.weekly("physio-nudges-refresh", { dayOfWeek: "monday", hourUTC: 5, minuteUTC: 30 }, internal.nudges.weeklyRefresh, {});
+
 export default crons;

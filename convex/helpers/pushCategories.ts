@@ -33,6 +33,11 @@ export const PUSH_CATEGORIES = [
     label: "Clock-in",
     description: "Reminders to clock in and out at your clinic, and your team's arrivals.",
   },
+  {
+    id: "nudges",
+    label: "Tips and reminders",
+    description: "A nudge when notes are waiting, a setup step is left or there's something new to try. At most 3 a week.",
+  },
 ] as const;
 
 export type PushCategory = (typeof PUSH_CATEGORIES)[number]["id"];
@@ -127,7 +132,52 @@ export function pushCategoryFor(type: string): PushCategory | null {
   if (BELL_ONLY.has(type)) return null;
   if (CATEGORY_OF[type]) return CATEGORY_OF[type];
   if (type.startsWith("treatment_plan_")) return "reminders";
+  // Physio nudges (nudges.ts): "nudge_notes_due", "nudge_setup_step"...
+  if (type.startsWith("nudge_")) return "nudges";
   return "account";
+}
+
+/**
+ * What a clinician's lock screen shows instead of the full text, unless they chose "Show patient
+ * names on the lock screen" (owner, 1 Dec 2026). Patients' names and details are health data, and
+ * a phone's lock screen is public. The bell inside Rehabify always shows everything.
+ * Null: nothing about patients in it (account, community, clock-in, nudges...), shown as written.
+ */
+const LOCK_SCREEN_TEXT: Record<string, { title: string; body: string }> = {
+  appointment_scheduled: { title: "New visit booked", body: "Open Rehabify to see who and when." },
+  appointment_confirmed: { title: "Visit confirmed", body: "Open Rehabify to see the details." },
+  appointment_cancelled: { title: "Visit cancelled", body: "Open Rehabify to see which one." },
+  appointment_rescheduled: { title: "Visit moved", body: "Open Rehabify to see the new time." },
+  appointment_time_proposed: { title: "New time suggested", body: "Open Rehabify to answer." },
+  appointment_time_declined: { title: "Time declined", body: "Open Rehabify to see the details." },
+  appointment_feedback: { title: "New visit feedback", body: "Open Rehabify to read it." },
+  booking_accept_expiring: { title: "A booking needs your answer", body: "Accept or decline it in Rehabify soon." },
+  patient_waiting_in_call: { title: "Your patient is waiting", body: "They're in the video call. Open Rehabify to join." },
+  referral_assigned: { title: "New patient referral", body: "Open Rehabify to see the details." },
+  referral_update: { title: "Referral update", body: "Open Rehabify to see what's new." },
+  exercise_pain_flag: { title: "High pain reported", body: "A patient flagged pain during exercises. Open Rehabify to see who." },
+  exercise_completed: { title: "Exercises done", body: "A patient finished their exercises. Open Rehabify to see." },
+  patient_inactive: { title: "A patient has gone quiet", body: "Open Rehabify to see who might need a check-in." },
+  session_starting: { title: "Session starting soon", body: "Open Rehabify to see the details and join." },
+  appointment_reminder: { title: "Visit coming up", body: "Open Rehabify to see the details." },
+  visit_on_the_way: { title: "Home visit update", body: "Open Rehabify to see the details." },
+  care_moment: { title: "A care moment today", body: "Open Rehabify to see it." },
+  care_moment_digest: { title: "Care moments this week", body: "Open Rehabify to see them." },
+  payment_received: { title: "Payment received", body: "Open Rehabify to see the details." },
+  payment_confirmed: { title: "Payment confirmed", body: "Open Rehabify to see the details." },
+};
+
+const LOCK_SCREEN_BY_CATEGORY: Partial<Record<PushCategory, { title: string; body: string }>> = {
+  patients: { title: "Patient update", body: "Open Rehabify to see what's new." },
+  reminders: { title: "Reminder", body: "Open Rehabify to see the details." },
+  celebrations: { title: "A care moment", body: "Open Rehabify to see it." },
+  payments: { title: "Payment update", body: "Open Rehabify to see the details." },
+  messages: { title: "New message", body: "Open Rehabify to read and reply." },
+};
+
+export function lockScreenText(type: string, category: PushCategory | null): { title: string; body: string } | null {
+  if (isSafetyType(type)) return null; // safety alerts must say exactly what's wrong
+  return LOCK_SCREEN_TEXT[type] ?? (category ? LOCK_SCREEN_BY_CATEGORY[category] ?? null : null);
 }
 
 /** Sent even during quiet hours: missing these costs a patient or a session. */
