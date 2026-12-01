@@ -268,6 +268,12 @@ async def receive_event(request: Request, settings: Settings = Depends(get_setti
             enqueue_booking_confirmed(patient.phone_e164, "", text)
             append(session, kind=AuditKind.BOOKING, actor_phone="rh-service", person_id=patient.id,
                    payload={"event": "care_moment_sent", "kind": _short(data.get("kind"), 40)})
+    elif event_type == "patient.connect_invite":
+        # A clinic just added this patient: Joy says hello and they reply YES to connect
+        # (RH convex/joyAutoInvite.ts, app/conversation/invites.py)
+        from app.conversation.invites import receive_invite
+
+        receive_invite(session, payload.get("data") or {})
     elif event_type == "appointment.rescheduled":
         _appointment_rescheduled(session, payload.get("data") or {})
     elif event_type == "appointment.cancelled":

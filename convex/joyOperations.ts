@@ -22,6 +22,7 @@ import { senderIdentity } from "./helpers/displayIdentity";
 import { recordPatientCheckIn } from "./physioCare";
 import { requestRescheduleAsPatient } from "./appointments";
 import { careSummaryForJoy, connectWithCode, messageCurrentPhysio, requestVisitFromCare } from "./joyConnect";
+import { declineInvite } from "./joyAutoInvite";
 import { REHABIFY_PHONE } from "../lib/rehabifyContact";
 
 type Operation =
@@ -57,7 +58,9 @@ type Operation =
   // Additive (10 Nov 2026): a message to their physio, and asking for the next visit (no ₦6,000)
   | "patient_message_physio" | "patient_request_visit"
   // Additive (17 Nov 2026): Joy sent a care message (counts the patient for their physio's plan)
-  | "patient_joy_message_sent";
+  | "patient_joy_message_sent"
+  // Additive (1 Dec 2026): "not me" to Joy's own invite to a clinic's new patient (joyAutoInvite.ts)
+  | "patient_invite_declined";
 
 const activeBooking = (status: unknown) => status === "pending" || status === "confirmed" || status === "scheduled";
 const nameOf = (user: { firstName?: string; lastName?: string } | null) =>
@@ -620,6 +623,15 @@ export const executeMutation = internalMutation({
           placeholder_user_id: String(current._id), consent: "joy_connect_code",
         });
       }
+      return result;
+    }
+    if (op === "patient_invite_declined") {
+      // "No, that's not me" to Joy's own invite (joyAutoInvite.ts). It's answered from the number
+      // the invite went to, so the sender needs no Rehabify record. { code }
+      const phone = normalizePhone(String(data.actor?.sender_phone ?? ""));
+      if (!phone) return { declined: false, reason: "invalid" };
+      const result = await declineInvite(ctx, { code: String(data.code ?? ""), phone });
+      if (result.declined) await audit(ctx, data, op, { result: "declined" });
       return result;
     }
     if (op === "patient_message_physio") {

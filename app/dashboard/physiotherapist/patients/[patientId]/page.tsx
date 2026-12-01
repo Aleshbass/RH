@@ -46,6 +46,7 @@ import { PatientPlanBadge } from '@/components/exercise-programs/PatientPlanBadg
 import { useBooking } from '@/components/physio/schedule/BookingDrawer';
 import { lagosToday } from '@/lib/repeatVisits';
 import { useConnectToJoy } from '@/components/joy/useConnectToJoy';
+import { JoyInviteChip } from '@/components/joy/JoyInviteChip';
 import { JoinVideoButton } from '@/components/physio/schedule/JoinVideoButton';
 import { needsMyAnswer, useNow, useTodaysVisits, videoJoin } from '@/components/physio/schedule/shared';
 import {
@@ -241,6 +242,7 @@ export default function PatientWorkspacePage() {
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <RehabifyId value={patient.patientNumber} className="rounded-full px-2.5 text-xs" />
                 <JoinStatusChip join={joinStatus} />
+                <JoyInviteChip patientId={patientId} />
                 <StatusBadge tone={isActive ? 'green' : 'neutral'}>
                   {isActive ? 'In treatment' : `Care completed${episode.completedAt ? ` · ${format(episode.completedAt, 'd MMM yyyy')}` : ''}`}
                 </StatusBadge>

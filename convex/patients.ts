@@ -9,6 +9,7 @@ import { normalizePhone } from "./helpers/partnerShared";
 import { patientJoinStatus, shownEmail } from "./helpers/patientJoinStatus";
 import { isPlaceholderUser } from "./helpers/whatsappLink";
 import { isShownDocument } from "./helpers/patientDocuments";
+import { afterPatientPhoneChanged } from "./joyAutoInvite";
 
 /**
  * Get authenticated physiotherapist user and validate permissions
@@ -517,7 +518,10 @@ export const updatePatientBasicInfo = mutation({
     if (args.updates.phoneNumber !== undefined) userUpdateData.phoneNumber = args.updates.phoneNumber;
 
     if (Object.keys(userUpdateData).length > 0) {
+      const before = userUpdateData.phoneNumber !== undefined ? (await ctx.db.get(args.patientId))?.phoneNumber : undefined;
       await ctx.db.patch(args.patientId, userUpdateData);
+      // A corrected number: Joy's invite moves to it (the old one stops working)
+      if (userUpdateData.phoneNumber !== undefined) await afterPatientPhoneChanged(ctx, args.patientId, before, physiotherapist._id);
     }
 
     // Update patient profile info (dateOfBirth, gender)

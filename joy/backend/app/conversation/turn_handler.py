@@ -104,6 +104,7 @@ from app.booking.paystack_client import initialize_transaction
 from app.booking.step_help import booking_step_help
 from app.conversation.check_in import check_in_turn
 from app.conversation.companion import companion_turn, connect_turn, in_care, repoint_patient_mapping
+from app.conversation.invites import invite_turn
 from app.exercises.questions import exercise_question_turn
 from app.conversation.human_request import BOT_REPLY, human_request_reply, is_bot_question, is_human_request
 from app.conversation.interactive import interactive_for, reply_buttons
@@ -2975,11 +2976,14 @@ def handle_turn(
     if sr_patient is not None and sr.enabled() and sr_patient.preferred_language:
         language = sr_patient.preferred_language
 
+    # A reply to Joy's own hello after a clinic added them (app/conversation/invites.py), or
     # "Hi Joy, connect me: CODE": the link their physio or clinic sent (app/conversation/companion.py)
     care_now: dict | None = None
     if sr_patient is not None:
         care_conversation = session.get(Conversation, state.conversation_id)
-        connected = connect_turn(session, sr_patient, care_conversation, user_text)
+        connected = invite_turn(session, sr_patient, care_conversation, user_text)
+        if connected is None:
+            connected = connect_turn(session, sr_patient, care_conversation, user_text)
         if connected is not None:
             connect_text, connect_buttons = connected
             save_turn(

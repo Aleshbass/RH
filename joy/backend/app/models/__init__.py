@@ -11,6 +11,7 @@ from app.models.partner_content_request import PartnerContentRequest
 from app.models.patient import Patient
 from app.models.payout import Payout
 from app.models.referral_fee import ReferralFee
+from app.models.rh_connect_invite import RHConnectInvite
 from app.models.rh_identity_mapping import RHIdentityMapping
 from app.models.rh_integration_event import RHIntegrationEvent
 from app.models.paystack_event import PaystackEvent
@@ -51,6 +52,7 @@ __all__ = [
     "PartnerContentRequest",
     "Patient",
     "ReferralFee",
+    "RHConnectInvite",
     "RHIdentityMapping",
     "RHIntegrationEvent",
     "PatientPhase",

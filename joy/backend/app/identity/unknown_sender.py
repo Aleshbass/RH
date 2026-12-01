@@ -273,6 +273,15 @@ def resolve_unknown_sender(
             reply_text="",
             identity=_provision_patient(session, phone_e164),
         )
+    # Replying to Joy's own hello after a clinic added them (app/conversation/invites.py)
+    from app.conversation.invites import pending_invite
+
+    if pending_invite(session, phone_e164) is not None:
+        return UnknownSenderDecision(
+            intent="patient",
+            reply_text="",
+            identity=_provision_patient(session, phone_e164),
+        )
     if looks_like_physio_claim(user_text):
         if _patient_only():
             return UnknownSenderDecision(intent="physio", reply_text=PHYSIO_SIGN_UP_REPLY)

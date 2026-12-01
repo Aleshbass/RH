@@ -28,6 +28,7 @@ import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { BankLogo } from '@/components/clinic/BankLogo'
 import { HowPayoutsWork } from '@/components/clinic/FeeBreakdown'
 import { PageShell, Panel, StatusBadge, primaryButtonClass } from '@/components/clinic/ui'
+import { JoyAutoInviteSetting } from '@/components/joy/JoyAutoInviteSetting'
 import { RehabifyId } from '@/components/shared/RehabifyId'
 import { NotificationSettings } from '@/components/pwa/NotificationSettings'
 import { OfflineUseSettings, WhenOfflineAvailable } from '@/components/offline/OfflineUseSettings'
@@ -405,6 +406,12 @@ export default function ClinicSettingsPage() {
       </Panel>
 
       <PayoutSection />
+
+      <Panel title="Joy on WhatsApp" description="Rehabify’s WhatsApp assistant for your patients between visits.">
+        <div className="p-4 sm:p-5">
+          <JoyAutoInviteSetting />
+        </div>
+      </Panel>
 
       {/* Personal to whoever is signed in, not the clinic */}
       <Panel title="Your birthday" description="Rehabify will wish you on the day. Patients never see it.">

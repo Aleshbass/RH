@@ -30,6 +30,7 @@ const rowsBy = (ctx: QueryCtx, table: string, index: string, field: string, valu
 
 /** Everything a person owns, by [table, index, field]. Their users row goes last. */
 const PERSON_ROWS: [string, string, string][] = [
+  ["joyAutoInvites", "by_patient", "patientId"],
   ["joyConnectCodes", "by_patient", "patientId"],
   ["patientJoinLinks", "by_patient", "patientId"],
   ["patientPinLogins", "by_user", "userId"],

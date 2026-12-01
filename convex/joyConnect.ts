@@ -28,13 +28,13 @@ import { insertNotification, pushNewMessage } from "./helpers/pushNotify";
 import { senderIdentity } from "./helpers/displayIdentity";
 
 const DAY = 86_400_000;
-const CONNECT_CODE_DAYS = 30;
+export const CONNECT_CODE_DAYS = 30;
 const WATCH_LINK_DAYS = 30;
 const CONNECT_ATTEMPTS_PER_HOUR = 10;
 // No 0/O or 1/I/L: the code is read off a phone screen
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-function connectCode(length = 8) {
+export function connectCode(length = 8) {
   const limit = Math.floor(256 / CODE_ALPHABET.length) * CODE_ALPHABET.length;
   const buf = new Uint8Array(1);
   let out = "";
@@ -89,9 +89,10 @@ export const prepareConnect = internalQuery({
 export const insertConnectCode = internalMutation({
   args: { patientId: v.id("users"), createdBy: v.id("users"), codeHash: v.string(), expiresAt: v.number() },
   handler: async (ctx, args) => {
-    // One live code per patient: an older unused one stops working
+    // One live code per patient: an older unused one stops working. Joy's own invite to their
+    // number (joyAutoInvite.ts) keeps working, so replying YES to it still connects them.
     for (const old of await ctx.db.query("joyConnectCodes").withIndex("by_patient", (q) => q.eq("patientId", args.patientId)).collect()) {
-      if (!old.usedAt && old.expiresAt > Date.now()) await ctx.db.patch(old._id, { expiresAt: Date.now() });
+      if (!old.sentToPhone && !old.usedAt && old.expiresAt > Date.now()) await ctx.db.patch(old._id, { expiresAt: Date.now() });
     }
     await ctx.db.insert("joyConnectCodes", { ...args, createdAt: Date.now() });
   },
@@ -172,6 +173,8 @@ export async function connectWithCode(
   const codeHash = await sha256Hex(code);
   const row = await ctx.db.query("joyConnectCodes").withIndex("by_code_hash", (q) => q.eq("codeHash", codeHash)).first();
   if (!row) return { connected: false, reason: "invalid" };
+  // Joy's own invite (joyAutoInvite.ts) only works from the number it was sent to
+  if (row.sentToPhone && row.sentToPhone !== args.phone) return { connected: false, reason: "invalid" };
   if (row.usedAt) {
     // Sending the same code again from the same number is fine
     if (row.usedByPhone === args.phone) {
@@ -187,7 +190,7 @@ export async function connectWithCode(
     }
     return { connected: false, reason: "used" };
   }
-  if (row.expiresAt < now) return { connected: false, reason: "expired" };
+  if (row.expiresAt < now || row.declinedAt) return { connected: false, reason: "expired" };
   const patient = await ctx.db.get(row.patientId);
   if (!patient || patient.role !== "patient") return { connected: false, reason: "invalid" };
 
@@ -201,6 +204,10 @@ export async function connectWithCode(
     ...(patient.phoneNumber ? {} : { phoneNumber: args.phone }),
   });
   await ctx.db.patch(row._id, { usedAt: now, usedByPhone: args.phone, joyRecordId: args.joyRecordId });
+  if (row.autoInviteId) {
+    const invite = await ctx.db.get(row.autoInviteId);
+    if (invite) await ctx.db.patch(invite._id, { status: "connected", answeredAt: now, updatedAt: now });
+  }
   const care = await currentCare(ctx, patient._id);
   return {
     connected: true,

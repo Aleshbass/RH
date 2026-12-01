@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useAction, useMutation } from 'convex/react'
+import { makeFunctionReference } from 'convex/server'
 import { AnimatePresence, motion } from 'framer-motion'
-import { api } from '@/convex/_generated/api'
 import type { Id } from '@/convex/_generated/dataModel'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/clinic/drawerDialog'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ import { StepDots, StepSlide } from '@/components/patient-join/StepDrawerBody'
 import { DuplicateHint, formatLocalPhone, useDuplicateCheck } from '@/components/patient-join/useDuplicateCheck'
 import { getInviteLink } from '@/components/patient-join/inviteLinkCache'
 import { joinRefs } from '@/components/patient-join/refs'
+import { JoyInviteNote } from '@/components/joy/JoyInviteChip'
 
 interface AddPatientModalProps {
   isOpen: boolean
@@ -47,6 +48,25 @@ const EMPTY = {
 
 const field = 'h-10 text-sm bg-pt-surface border-pt-line'
 
+// By name: the generated `api` type is at TypeScript's depth limit (TS2589)
+const addClinicPatientRef = makeFunctionReference<
+  'mutation',
+  {
+    firstName: string
+    lastName: string
+    email?: string
+    phoneNumber?: string
+    dateOfBirth?: string
+    gender?: 'male' | 'female' | 'other' | 'prefer_not_to_say'
+    address?: string
+    city?: string
+    medicalHistorySummary?: string
+    assignedClinicianId?: Id<'users'>
+    initialDiagnosis?: string
+  },
+  { patientId: Id<'users'>; clinicianId: Id<'users'>; existingAccount: boolean; joyInviteAt: number | null }
+>('clinicTools:addClinicPatient')
+
 /**
  * Add a clinic patient in two quick steps: WhatsApp number (checked against the clinic's patients
  * as it's typed), name and clinician; then their link on WhatsApp or a QR code at reception, with
@@ -58,7 +78,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
   const [invite, setInvite] = useState<{ patientId: string; name: string } | null>(null)
   const [more, setMore] = useState(false)
   const [formData, setFormData] = useState(EMPTY)
-  const addPatient = useMutation(api.clinicTools.addClinicPatient)
+  const addPatient = useMutation(addClinicPatientRef)
   const createLink = useAction(joinRefs.createInviteLink)
   const clinicianOptions = useClinicianOptions()
   const duplicate = useDuplicateCheck(formData.phoneNumber)
@@ -171,12 +191,15 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
 
         <StepSlide stepKey={invite ? `invite-${invite.patientId}` : 'details'} direction={invite ? 1 : -1}>
           {invite ? (
-            <InviteStep
-              patientId={invite.patientId}
-              firstName={first}
-              onDone={close}
-              onAddAnother={reset}
-            />
+            <div className="space-y-3">
+              <JoyInviteNote patientId={invite.patientId} firstName={first} />
+              <InviteStep
+                patientId={invite.patientId}
+                firstName={first}
+                onDone={close}
+                onAddAnother={reset}
+              />
+            </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">

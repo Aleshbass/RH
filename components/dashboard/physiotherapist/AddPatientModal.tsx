@@ -9,6 +9,7 @@ import { InviteStep } from '@/components/patient-join/InviteStep'
 import { StepDots, StepSlide } from '@/components/patient-join/StepDrawerBody'
 import { getInviteLink } from '@/components/patient-join/inviteLinkCache'
 import { joinRefs } from '@/components/patient-join/refs'
+import { JoyInviteNote } from '@/components/joy/JoyInviteChip'
 import AddPatientDirectForm, { type AddedPatient } from './AddPatientDirectForm'
 
 interface AddPatientModalProps {
@@ -54,15 +55,19 @@ export default function AddPatientModal({ trigger, onSuccess }: AddPatientModalP
         <StepDots step={added ? 2 : 1} />
         <StepSlide stepKey={added ? `invite-${added.patientId}` : `details-${round}`} direction={added ? 1 : -1}>
           {added ? (
-            <InviteStep
-              patientId={added.patientId}
-              firstName={first}
-              onDone={close}
-              onAddAnother={() => {
-                setAdded(null)
-                setRound((n) => n + 1)
-              }}
-            />
+            <div className="space-y-3">
+              {/* A clinic's patient: Joy says hello on WhatsApp too */}
+              <JoyInviteNote patientId={added.patientId} firstName={first} />
+              <InviteStep
+                patientId={added.patientId}
+                firstName={first}
+                onDone={close}
+                onAddAnother={() => {
+                  setAdded(null)
+                  setRound((n) => n + 1)
+                }}
+              />
+            </div>
           ) : (
             <AddPatientDirectForm
               key={round}

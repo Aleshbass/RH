@@ -31,6 +31,7 @@ import { accountKind, patientJoinStatus, pinLoginOf } from "./helpers/patientJoi
 import { PATIENT_CONSENT_POLICIES } from "../lib/policies";
 import { countryCodeFromName, DEFAULT_COUNTRY_CODE } from "../lib/practiceCountries";
 import { celebrateFirstPatient } from "./physioFirsts";
+import { scheduleJoyAutoInvite } from "./joyAutoInvite";
 
 /** The physio's country (lib/practiceCountries.ts), so the join page gives local numbers its dialling code. */
 async function practiceCountryCode(ctx: QueryCtx | MutationCtx, physioId?: Id<"users">) {
@@ -587,6 +588,9 @@ export const finishPhysioLinkJoin = internalMutation({
     if (!result.ok) return result;
     const joined = await ctx.db.get(patient._id);
     if (joined) await tellPhysioJoined(ctx, physioId, joined, "link");
+    // Joined from a clinic physio's link: Joy says hello on WhatsApp too (joyAutoInvite.ts)
+    const physio = await ctx.db.get(physioId);
+    if (joined && physio?.clinicId) await scheduleJoyAutoInvite(ctx, { patientId: joined._id, clinicId: physio.clinicId, createdBy: physioId });
     return { ok: true as const };
   },
 });

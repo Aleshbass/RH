@@ -63,6 +63,7 @@ import { SOURCE_LABELS, WorkspaceReadOnly, fullName, type Workspace } from '@/co
 import { MedicalHistoryLine, PatientFacts } from '@/components/physio/workspace/PatientGlance'
 import { RehabifyId } from '@/components/shared/RehabifyId'
 import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
+import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
 import { useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
@@ -337,6 +338,7 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
                   </StatusBadge>
                   <StatusBadge>Since {format(workspace.relationship.startDate, 'MMM yyyy')}</StatusBadge>
                   <JoinStatusChip join={joinStatus} />
+                  <JoyInviteChip patientId={patientId} />
                 </div>
               </div>
             </div>

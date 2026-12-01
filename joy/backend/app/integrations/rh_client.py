@@ -438,6 +438,15 @@ class RHClient:
             idempotency_key=f"joy-connect-{uuid4()}",
         )
 
+    def decline_invite(self, *, code: str, actor: RHActor) -> dict[str, Any]:
+        """"Not me" to Joy's own invite (RH convex/joyAutoInvite.ts): the code stops working and the
+        clinic is told to check the number. Sent from the number the invite went to; the sender
+        needs no Rehabify record. Returns {declined} or {declined: False, reason}."""
+        return self.operational_mutation(
+            "patient_invite_declined", actor=actor, data={"code": code},
+            idempotency_key=f"joy-invite-declined-{uuid4()}",
+        )
+
     def care_summary(self, *, patient_id: str, actor: RHActor) -> dict[str, Any]:
         """Who looks after the patient, today's programme and the next visit."""
         return self.operational_query("patient_care_summary", actor=actor, data={"patient_id": patient_id})

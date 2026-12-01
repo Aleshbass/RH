@@ -34,6 +34,7 @@ import { queueJoyAppointmentScheduled } from "./helpers/joyEvents";
 import { publicAppUrl } from "./helpers/appUrl";
 import { normalizePhone } from "./helpers/partnerShared";
 import { PAST_VISIT_CHOICES, careTeamLinks, leadLink, pastVisitDaysOf } from "./helpers/careTeam";
+import { afterPatientPhoneChanged, scheduleJoyAutoInvite } from "./joyAutoInvite";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -726,6 +727,8 @@ export const addClinicPatient = mutation({
 
     // Let the patient know, with their invitation link (it names the clinic and their clinician)
     const emailSent = alreadyInCare ? false : await schedulePatientInviteEmail(ctx, clinic, patientUser, targetClinicianId);
+    // Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
+    const joyInvite = alreadyInCare ? null : await scheduleJoyAutoInvite(ctx, { patientId, clinicId: clinic._id, createdBy: user._id });
 
     return {
       success: true,
@@ -733,6 +736,7 @@ export const addClinicPatient = mutation({
       patientNumber,
       existingAccount,
       emailSent,
+      joyInviteAt: joyInvite?.sendAt ?? null,
       // The clinician they were put with, so a booking form can pick them straight away
       clinicianId: targetClinicianId,
       message: `Patient ${args.firstName} ${args.lastName} enrolled successfully.`,
@@ -1153,6 +1157,8 @@ export const updateClinicPatientDetails = mutation({
       phoneNumber: args.phoneNumber?.trim() || undefined,
       ...(email && { email }),
     });
+    // A corrected number: Joy's invite moves to it (the old one stops working)
+    await afterPatientPhoneChanged(ctx, args.patientId, patient.phoneNumber, member.user._id);
 
     const profileFields = {
       dateOfBirth: args.dateOfBirth || undefined,

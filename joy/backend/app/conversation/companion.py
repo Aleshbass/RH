@@ -218,17 +218,36 @@ def connect_turn(session: Session, patient: Patient, conversation: Conversation 
     code = connect_code(user_text)
     if code is None:
         return None
+    _connected, text, buttons = connect_with_code(session, patient, conversation, code)
+    return text, buttons
+
+
+UNREACHABLE = "I can't reach Rehabify right now. Please send the message again in a few minutes."
+
+
+def connect_with_code(
+    session: Session,
+    patient: Patient,
+    conversation: Conversation | None,
+    code: str,
+    *,
+    failures: dict[str, str] | None = None,
+) -> tuple[bool, str, dict | None]:
+    """Connects this WhatsApp number to the Rehabify record the code was made for (RH
+    patient_connect): (connected?, reply, buttons). Used by the code in the "Connect to Joy" link
+    and by a YES to Joy's own invite (app/conversation/invites.py)."""
     from app.booking.booking_flow import _rh_patient_id
 
     rh_patient_id = _rh_patient_id(session, patient)
     if not rh_patient_id:
-        return "I can't reach Rehabify right now. Please send the message again in a few minutes.", None
+        return False, UNREACHABLE, None
     try:
         result = configured_rh_client().connect_patient(patient_id=rh_patient_id, code=code, actor=_actor(patient, rh_patient_id))
     except RHIntegrationError:
-        return "I can't reach Rehabify right now. Please send the message again in a few minutes.", None
+        return False, UNREACHABLE, None
     if result.get("connected") is not True or not isinstance(result.get("patient_id"), str):
-        return _CONNECT_FAILURES.get(str(result.get("reason")), _CONNECT_FAILURES["invalid"]), None
+        texts = failures or _CONNECT_FAILURES
+        return False, texts.get(str(result.get("reason")), texts["invalid"]), None
 
     repoint_patient_mapping(session, patient, result["patient_id"])
     first = result.get("first_name")
@@ -247,7 +266,8 @@ def connect_turn(session: Session, patient: Patient, conversation: Conversation 
         "physio_name": result.get("physio_name"),
         "clinic_name": result.get("clinic_name"),
     }
-    return companion_greeting(patient, summary, connected=True)
+    text, buttons = companion_greeting(patient, summary, connected=True)
+    return True, text, buttons
 
 
 def _set_pending(conversation: Conversation | None, pending: str | None, stash: str | None = None) -> None:

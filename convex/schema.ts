@@ -143,10 +143,45 @@ export default defineSchema({
     usedByPhone: v.optional(v.string()),
     // Joy's WhatsApp-only record for the sender at the time (left as it was)
     joyRecordId: v.optional(v.id("users")),
+    // Joy's own invite (joyAutoInvite.ts): the number it went to (the code works only from there),
+    // the invite, and when that number said "not me"
+    sentToPhone: v.optional(v.string()),
+    autoInviteId: v.optional(v.id("joyAutoInvites")),
+    declinedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_code_hash", ["codeHash"])
     .index("by_patient", ["patientId"]),
+
+  // Joy says hello on WhatsApp to a patient a clinic just added (joyAutoInvite.ts): planned a few
+  // minutes after adding, sent by Joy, then answered YES (connected) or NO (declined).
+  joyAutoInvites: defineTable({
+    patientId: v.id("users"),
+    clinicId: v.id("clinics"),
+    createdBy: v.id("users"),
+    // E.164; the number on the record when it's sent
+    phone: v.string(),
+    status: v.union(
+      v.literal("scheduled"),
+      v.literal("sent"),
+      v.literal("connected"),
+      v.literal("declined"),
+      v.literal("skipped"),
+      v.literal("cancelled")
+    ),
+    // Why it was skipped, moved or cancelled: "number_in_use", "declined_before", "night", ...
+    reason: v.optional(v.string()),
+    sendAt: v.number(),
+    scheduledFnId: v.optional(v.id("_scheduled_functions")),
+    sentAt: v.optional(v.number()),
+    codeId: v.optional(v.id("joyConnectCodes")),
+    answeredAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_patient", ["patientId"])
+    .index("by_phone", ["phone", "createdAt"])
+    .index("by_sent_at", ["sentAt"]),
 
   // Connect attempts per WhatsApp number, to slow down guessing (10 an hour)
   joyConnectAttempts: defineTable({
@@ -749,6 +784,8 @@ export default defineSchema({
     // How many days back the clinic's clinicians may add a visit that already happened, to write
     // its notes (Team page). Not set: a year. 0: only the clinic can (clinicTools.pastVisitDaysOf)
     pastVisitDays: v.optional(v.number()),
+    // Joy messages new patients on WhatsApp by itself (joyAutoInvite.ts). Not set: on.
+    joyAutoInvite: v.optional(v.boolean()),
   })
     .index("by_owner_id", ["ownerId"])
     .index("by_status", ["status"])

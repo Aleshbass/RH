@@ -19,6 +19,7 @@ import { requireClinicCareAccess, requirePhysio } from "./helpers/careAccess";
 import { ensureUserNumbers } from "./helpers/rehabifyIds";
 import { publicAppUrl } from "./helpers/appUrl";
 import { schedulePatientInviteEmail } from "./clinicTools";
+import { scheduleJoyAutoInvite } from "./joyAutoInvite";
 import { normalizePhone } from "./helpers/partnerShared";
 
 const INVITE_DAYS = 7;
@@ -188,6 +189,9 @@ export const addPatientRecord = mutation({
       }
     }
 
-    return { mode: "added" as const, patientId, name, invited, patientNumber };
+    // A clinic's patient: Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
+    const joyInvite = clinicId ? await scheduleJoyAutoInvite(ctx, { patientId, clinicId, createdBy: physio._id }) : null;
+
+    return { mode: "added" as const, patientId, name, invited, patientNumber, joyInviteAt: joyInvite?.sendAt ?? null };
   },
 });
