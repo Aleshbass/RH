@@ -134,17 +134,25 @@ export async function signIn(page: Page, clerkUserId: string) {
 /**
  * The welcome tours count as already seen on this phone, the physio setup reminder as already
  * shown this visit (prompts take turns with them), and the cookie question as answered
- * ("Essential only"): the banner sits over the bottom of the screen.
+ * ("Essential only"): the banner sits over the bottom of the screen. The one-time "works without
+ * internet" news counts as seen too (components/offline/OfflineAnnouncement.tsx), unless a test is
+ * about it.
  */
-export async function skipTours(page: Page) {
+export async function skipTours(page: Page, { offlineNews = false }: { offlineNews?: boolean } = {}) {
   await page.context().addCookies([
     { name: "rh_consent", value: `v1.offline-tests-${Date.now().toString(36)}.a0.${Date.now().toString(36)}.R`, url: `http://localhost:${PORT}` },
   ]);
-  await page.addInitScript(() => {
+  await page.addInitScript((showNews) => {
     localStorage.setItem('rehabify:physio-tour-version', '99');
     localStorage.setItem('rehabify:clinic-tour-version', '99');
     sessionStorage.setItem('rehabify:physio-setup-reminder', '1');
-  });
+    if (!showNews) localStorage.setItem('rh_offline_news_seen', '1');
+  }, offlineNews);
+}
+
+/** Forgets that a test user has seen the "works without internet" news (local helper convex/testOnlyOffline.ts). */
+export function resetOfflineNews(clerkUserId: string) {
+  convexCli(['run', 'testOnlyOffline:resetIntro', JSON.stringify({ clerkId: clerkUserId, key: 'offline_launch_2026_12' })]);
 }
 
 /**

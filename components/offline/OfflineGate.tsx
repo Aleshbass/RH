@@ -2,7 +2,8 @@
 
 /**
  * Wraps each portal (physio, clinic, patient).
- * - Online and signed in: offline use sets itself up on this phone, silently (no PIN, no prompt).
+ * - Online and signed in: offline use sets itself up on this phone, silently (no PIN, no prompt),
+ *   and the "works without internet" news shows once (components/offline/OfflineAnnouncement.tsx).
  * - Offline: what's saved on this phone opens straight away. With a PIN (optional, Settings) a
  *   locked copy asks for it first; without one, a copy not checked in for 14 days waits for internet.
  */
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Loader2, Lock, WifiOff } from '@/components/icons';
 import { primaryButtonClass, secondaryButtonClass } from '@/components/patient/ui';
 import { unlockDeviceRef } from '@/components/offline/OfflineBridge';
+import { OfflineAnnouncement } from '@/components/offline/OfflineAnnouncement';
 import { SyncStatus } from '@/components/offline/SyncStatus';
 import { useOfflineMode } from '@/lib/pwa';
 import { lastSignedInUser, useOfflineSession, useOnline } from '@/lib/offline/session';
@@ -44,7 +46,13 @@ export function OfflineGate({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {session.mode === 'online' && session.userId ? <OfflineAutoSetup userId={session.userId} /> : null}
+      {session.mode === 'online' && session.userId ? (
+        <>
+          <OfflineAutoSetup userId={session.userId} />
+          {/* "Rehabify now works without internet", once per account */}
+          <OfflineAnnouncement />
+        </>
+      ) : null}
       {/* Offline use is set up and open: being offline, and changes waiting to be sent */}
       {vault.status === 'unlocked' ? <SyncStatus /> : null}
     </>

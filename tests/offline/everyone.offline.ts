@@ -2,7 +2,8 @@
  * Offline mode "on" (everyone): no PIN and no prompt, ever; offline use sets itself up on the first
  * online visit. Turned off on one phone, that phone keeps nothing and a save made offline is refused
  * at once, with the banner. A phone switched off on Rehabify's side wipes its copy at its next
- * check-in and gets ready again as a new phone.
+ * check-in and gets ready again as a new phone. The "works without internet" news shows once per
+ * account, with its picture.
  * Runs only against a build with NEXT_PUBLIC_OFFLINE_MODE=on (pilot.offline.ts covers "pilot").
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -15,6 +16,7 @@ import {
   noOfflinePrompt,
   offlineReady,
   offlineWrites,
+  resetOfflineNews,
   seedTestPatient,
   signIn,
   skipTours,
@@ -45,6 +47,32 @@ test('first visit: no PIN and no prompt; offline use sets itself up', async ({ p
   }
   await offlineReady(page);
   await expect(page.getByText(/without internet/i).filter({ visible: true })).toHaveCount(0);
+});
+
+test('the "works without internet" news: once per account, with its picture, then never again', async ({ page }) => {
+  resetOfflineNews(PHYSIO_ID);
+  await skipTours(page, { offlineNews: true });
+  await page.addInitScript(() => localStorage.setItem('rh_app_setup_snoozed_until', String(Date.now() + 86_400_000)));
+  await signIn(page, PHYSIO_ID);
+  await page.goto('/dashboard/physiotherapist');
+  const news = page.getByRole('dialog', { name: 'Rehabify now works without internet' });
+  await expect(news).toBeVisible({ timeout: 60_000 });
+  // Its picture is drawn (not a broken image), above the physio's own words
+  const picture = news.locator('svg[viewBox="0 0 480 270"]');
+  await expect(picture).toBeVisible();
+  expect((await picture.boundingBox())?.height ?? 0).toBeGreaterThan(100);
+  await expect(news.getByText('Your 30 most recent patients are ready before you lose signal')).toBeVisible();
+  await news.getByRole('button', { name: 'Got it' }).click();
+  await expect(news).toBeHidden();
+
+  // Remembered for the account (any device), not just this phone
+  await expect
+    .poll(() => convexRunAs(PHYSIO_ID, 'featureIntros:hasSeen', { key: 'offline_launch_2026_12' }).trim(), { timeout: 30_000 })
+    .toBe('true');
+  await page.evaluate(() => localStorage.removeItem('rh_offline_news_seen'));
+  await page.reload();
+  await page.waitForTimeout(8_000);
+  await expect(news).toHaveCount(0);
 });
 
 test('turned off on this phone: nothing kept, offline shows the offline page', async ({ page, context }) => {

@@ -30,8 +30,16 @@ export function whenNoTourOpen(callback: () => void): () => void {
   return () => window.removeEventListener(TOUR_CLOSED_EVENT, onClosed);
 }
 
+/**
+ * A modal on screen: a Radix dialog (data-state), or one of our own pop-ups that draw themselves
+ * (aria-modal, e.g. the physio plans announcement), which only exist in the page while open.
+ */
 function dialogOnScreen() {
-  return Boolean(document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'));
+  return Boolean(
+    document.querySelector(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'
+    )
+  );
 }
 
 /**
