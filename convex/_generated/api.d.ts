@@ -67,6 +67,7 @@ import type * as actions_patients_simpleCompleteOnboarding from "../actions/pati
 import type * as actions_push from "../actions/push.js";
 import type * as admin from "../admin.js";
 import type * as adminAccess from "../adminAccess.js";
+import type * as adminAccountSuspend from "../adminAccountSuspend.js";
 import type * as adminBankTransfers from "../adminBankTransfers.js";
 import type * as adminCleanup from "../adminCleanup.js";
 import type * as adminClinicRepair from "../adminClinicRepair.js";
@@ -156,6 +157,7 @@ import type * as flexRenewal from "../flexRenewal.js";
 import type * as guidedSessions from "../guidedSessions.js";
 import type * as health from "../health.js";
 import type * as helpers_accessAwards from "../helpers/accessAwards.js";
+import type * as helpers_accountSuspension from "../helpers/accountSuspension.js";
 import type * as helpers_adminAccess from "../helpers/adminAccess.js";
 import type * as helpers_adminFunctionPages from "../helpers/adminFunctionPages.js";
 import type * as helpers_adminPaymentAlerts from "../helpers/adminPaymentAlerts.js";
@@ -462,6 +464,7 @@ declare const fullApi: ApiFromModules<{
   "actions/push": typeof actions_push;
   admin: typeof admin;
   adminAccess: typeof adminAccess;
+  adminAccountSuspend: typeof adminAccountSuspend;
   adminBankTransfers: typeof adminBankTransfers;
   adminCleanup: typeof adminCleanup;
   adminClinicRepair: typeof adminClinicRepair;
@@ -551,6 +554,7 @@ declare const fullApi: ApiFromModules<{
   guidedSessions: typeof guidedSessions;
   health: typeof health;
   "helpers/accessAwards": typeof helpers_accessAwards;
+  "helpers/accountSuspension": typeof helpers_accountSuspension;
   "helpers/adminAccess": typeof helpers_adminAccess;
   "helpers/adminFunctionPages": typeof helpers_adminFunctionPages;
   "helpers/adminPaymentAlerts": typeof helpers_adminPaymentAlerts;
