@@ -36,6 +36,11 @@ export default defineSchema({
       v.literal("suspended"),
       v.literal("terminated")
     )),
+    // Suspended by Rehabify (Admin › user › Suspend; convex/adminAccountSuspend.ts): can't sign in,
+    // nothing erased, undone by Reinstate. Separate from `status`, the clinic owner's switch for staff
+    adminSuspendedAt: v.optional(v.number()),
+    adminSuspendedBy: v.optional(v.id("users")),
+    adminSuspendedReason: v.optional(v.string()),
     // Set when the person deleted their account; their personal data has been erased (users.ts)
     deletedAt: v.optional(v.number()),
     // Physios, clinic owners and clinic teams: their birthday "MM-DD" and year, so Rehabify and
@@ -779,6 +784,9 @@ export default defineSchema({
     suspendedReason: v.optional(v.string()),
     suspendedAt: v.optional(v.number()),
     suspendedBy: v.optional(v.id("users")),
+    // Suspended because Rehabify suspended its owner's account: reactivated when the owner is
+    // reinstated (convex/adminAccountSuspend.ts)
+    suspendedWithOwner: v.optional(v.boolean()),
     // Permanent Rehabify clinic ID, "RH-CL-100001". Assigned once, never changed or reused.
     clinicNumber: v.optional(v.string()),
     // How many days back the clinic's clinicians may add a visit that already happened, to write

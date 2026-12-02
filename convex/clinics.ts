@@ -1702,6 +1702,10 @@ export const updateStaffStatus = mutation({
     ) {
       throw new ConvexError("This person isn't on your team");
     }
+    // Rehabify suspended this account (convex/adminAccountSuspend.ts): only Rehabify can reinstate it
+    if (args.newStatus === "active" && staffMember.adminSuspendedAt) {
+      throw new ConvexError("Rehabify has suspended this person's account. Contact Rehabify support to reinstate it.");
+    }
 
     // Reactivating a clinician takes a seat on the clinic's plan again
     const reactivating = args.newStatus === "active" && Boolean(staffMember.status) && staffMember.status !== "active";

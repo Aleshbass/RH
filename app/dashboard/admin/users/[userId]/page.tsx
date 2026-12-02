@@ -35,7 +35,9 @@ import {
   Stethoscope,
   Trash2,
   User,
+  UserCheck,
   UserCog,
+  UserX,
   Users,
   Video,
   Wallet,
@@ -78,6 +80,7 @@ import { NETWORK_TERMS_VERSION } from '@/lib/rehabify-network-terms'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { DeleteAccountDialog } from '@/components/admin/DeleteAccountDialog'
+import { SuspendAccountDialog } from '@/components/admin/SuspendAccountDialog'
 import { ViewAsButton } from '@/components/admin/ViewAsButton'
 
 /** Row shapes returned by api.admin.getAdminUserDetails. */
@@ -286,6 +289,7 @@ export default function AdminUserDetailPage() {
   const [copiedField, setCopiedField] = useState<string | null>(null)
   const [roleOpen, setRoleOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [suspendOpen, setSuspendOpen] = useState(false)
 
   const details = useQueryUntyped(adminUserDetailsRef, userId ? { userId: userId as Id<'users'> } : 'skip') as
     | QueryResult<typeof getAdminUserDetails>
@@ -388,6 +392,17 @@ export default function AdminUserDetailPage() {
               <UserCog className="mr-2 h-4 w-4" />
               Change role
             </Button>
+            {/* Pause the account, reversibly (convex/adminAccountSuspend.ts); Delete is for good */}
+            {!isMe && user.role !== 'admin' && !user.deletedAt && (
+              <Button
+                onClick={() => setSuspendOpen(true)}
+                className={user.adminSuspendedAt ? primaryButtonClass : softButtonClass}
+                aria-label={user.adminSuspendedAt ? 'Reinstate account' : 'Suspend account'}
+              >
+                {user.adminSuspendedAt ? <UserCheck className="h-4 w-4 sm:mr-2" /> : <UserX className="h-4 w-4 sm:mr-2" />}
+                <span className="hidden sm:inline">{user.adminSuspendedAt ? 'Reinstate' : 'Suspend'}</span>
+              </Button>
+            )}
             {!isMe && (
               <Button onClick={() => setDeleteOpen(true)} className={dangerButtonClass} aria-label="Delete user">
                 <Trash2 className="h-4 w-4 sm:mr-2" />
@@ -397,6 +412,22 @@ export default function AdminUserDetailPage() {
           </>
         }
       />
+
+      {user.adminSuspendedAt && (
+        <div
+          role="status"
+          className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:bg-rose-500/10 dark:text-rose-200"
+        >
+          <UserX className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            Suspended by Rehabify on {format(user.adminSuspendedAt, 'd MMM yyyy, HH:mm')}. They can’t sign in
+            {user.adminSuspendedReason ? `. Reason: ${user.adminSuspendedReason}` : ''}.
+          </span>
+          <Button size="sm" onClick={() => setSuspendOpen(true)} className={primaryButtonClass}>
+            Reinstate
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* ── Left: identity ── */}
@@ -434,6 +465,7 @@ export default function AdminUserDetailPage() {
               <h2 className="text-lg font-semibold tracking-tight text-rh-ink dark:text-white">{displayName(user)}</h2>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <RoleBadge role={user.role} />
+                {user.adminSuspendedAt && <StatusBadge tone="red">Suspended</StatusBadge>}
                 <StatusBadge tone={user.onboarded ? 'teal' : 'neutral'}>{user.onboarded ? 'Onboarded' : 'Onboarding'}</StatusBadge>
                 {approvalStatus && (
                   <StatusBadge tone={approvalTone(approvalStatus.status)} className="gap-1 capitalize">
@@ -917,6 +949,7 @@ export default function AdminUserDetailPage() {
       </div>
 
       <RoleChangeDialog user={user} open={roleOpen} onOpenChange={setRoleOpen} />
+      <SuspendAccountDialog userId={user._id} open={suspendOpen} onOpenChange={setSuspendOpen} />
 
       {['physiotherapist', 'clinic_owner', 'clinic_staff'].includes(user.role ?? '') ? (
         // Clinicians and clinic owners: their patients' records stay (convex/users.ts adminCloseAccount)

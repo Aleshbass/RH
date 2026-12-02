@@ -24,6 +24,7 @@ import { zoneForArea } from "./helpers/rehabifyPricing";
 import { controlledTags } from "./joyIntegration";
 import { speaksLanguage } from "./joyMatching";
 import { bookingLine } from "./careQueue";
+import { isAccountSuspended } from "./helpers/accountSuspension";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -351,7 +352,7 @@ export const candidatePool = internalQuery({
     const candidates: Candidate[] = [];
     for (const profile of profiles) {
       const physio = await ctx.db.get(profile.userId);
-      if (!physio || physio.deletedAt || physio.role !== "physiotherapist" || physio.status === "suspended" || physio.status === "terminated") continue;
+      if (!physio || physio.deletedAt || physio.role !== "physiotherapist" || isAccountSuspended(physio)) continue;
       if (!(await isJoyProviderEligible(ctx, profile))) continue;
 
       const formats =
@@ -529,7 +530,7 @@ export const pairWithPhysio = mutation({
     const physio = await ctx.db.get(args.physiotherapistId);
     if (!patient || patient.role !== "patient" || patient.deletedAt) throw new ConvexError("Patient not found.");
     if (!physio || physio.role !== "physiotherapist" || physio.deletedAt) throw new ConvexError("Physiotherapist not found.");
-    if (physio.status === "suspended" || physio.status === "terminated") throw new ConvexError("This physiotherapist's account is suspended.");
+    if (isAccountSuspended(physio)) throw new ConvexError("This physiotherapist's account is suspended.");
 
     const facts = await patientFacts(ctx, patient);
     const note = args.note?.trim().slice(0, 300);

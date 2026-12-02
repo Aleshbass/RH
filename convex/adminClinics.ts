@@ -517,7 +517,7 @@ export const setClinicStatus = mutation({
     if (args.status === "suspended") {
       await ctx.db.patch(clinic._id, { status: "suspended", suspendedReason: reason, suspendedAt: now, suspendedBy: admin._id });
     } else {
-      await ctx.db.patch(clinic._id, { status: "active", suspendedReason: undefined, suspendedAt: undefined, suspendedBy: undefined });
+      await ctx.db.patch(clinic._id, { status: "active", suspendedReason: undefined, suspendedAt: undefined, suspendedBy: undefined, suspendedWithOwner: undefined });
     }
 
     await ctx.db.insert("auditLogs", {

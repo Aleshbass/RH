@@ -111,6 +111,10 @@ export function DeleteAccountDialog({
         <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{blocker}</p>
       ) : (
         <div className="space-y-3 text-sm">
+          <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+            Only want to pause them? Close this and use <span className="font-semibold">Suspend</span> instead: nothing is erased, and you can
+            reinstate them any time.
+          </p>
           <div>
             <p className="font-semibold text-rh-ink dark:text-white">What happens</p>
             <ul className="mt-1.5 list-disc space-y-1 pl-5 text-neutral-600 dark:text-white/70">

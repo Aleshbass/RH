@@ -11,6 +11,7 @@ import { physioAgreementStates } from "./agreements";
 import { normalizeAvailabilitySchedule } from "./calendar/availability";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isRehabifyCareInvoice } from "./helpers/marketplaceInvoices";
+import { isAccountSuspended } from "./helpers/accountSuspension";
 
 /**
  * Admin console backend: home overview, platform status, analytics, activity log,
@@ -973,7 +974,7 @@ export const deliverAnnouncementBatch = internalMutation({
     const now = Date.now();
     let delivered = 0;
     for (const user of result.page) {
-      if (user.status === "suspended" || user.status === "terminated") continue;
+      if (isAccountSuspended(user)) continue;
       await insertNotification(ctx, {
         userId: user._id,
         type: "announcement",
@@ -1380,7 +1381,7 @@ function directoryMode(profile: Doc<"physiotherapistProfiles"> | null, clinicId:
 
 /** Suspended or removed: the same test marketplace search uses. */
 function isSuspendedAccount(user: Doc<"users">) {
-  return user.status === "suspended" || user.status === "terminated";
+  return isAccountSuspended(user);
 }
 
 function physioLocation(profile: Doc<"physiotherapistProfiles"> | null, clinic: Doc<"clinics"> | null): string | null {

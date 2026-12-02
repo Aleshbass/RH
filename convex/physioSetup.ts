@@ -19,6 +19,7 @@ import { adminDisplayName, requireAdmin } from "./helpers/partnerAccess";
 import { currentUser, isApproved } from "./helpers/careAccess";
 import { IMAGEKIT_URL, imagekitUploadAuth, signedImagekitUrl } from "./helpers/imagekit";
 import { physioAgreementsStatus } from "./agreements";
+import { isAccountSuspended } from "./helpers/accountSuspension";
 
 export type PhysioSetupItemId = "profile" | "availability" | "coverage" | "network_terms" | "agreement" | "payout" | "documents";
 
@@ -221,7 +222,7 @@ export async function computePhysioSetup(
  */
 export async function isPhysioBookable(ctx: QueryCtx, physioUserId: Id<"users">): Promise<boolean> {
   const user = await ctx.db.get(physioUserId);
-  if (!user || user.role !== "physiotherapist" || user.status === "suspended" || user.status === "terminated") {
+  if (!user || user.role !== "physiotherapist" || isAccountSuspended(user)) {
     return false;
   }
 
@@ -534,7 +535,7 @@ export const getMarketplaceListingHealth = query({
         const setup = await computePhysioSetup(ctx, user, profile);
 
         const reasons: string[] = [];
-        if (user.status === "suspended" || user.status === "terminated") reasons.push("Account suspended");
+        if (isAccountSuspended(user)) reasons.push(user.adminSuspendedAt ? "Account suspended by Rehabify" : "Account suspended");
         if (!profile) reasons.push("Hasn't finished the application");
         if (approval?.status !== "approved") {
           reasons.push(approval?.status === "declined" ? "Application declined" : "Awaiting approval");

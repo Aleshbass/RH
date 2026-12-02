@@ -23,7 +23,13 @@ export async function getAuthenticatedUser(ctx: QueryCtx | MutationCtx) {
   if (!user) {
     throw new ConvexError("User not found. Please complete registration");
   }
-  
+
+  // Suspended by Rehabify (convex/adminAccountSuspend.ts): their login is blocked too; this covers
+  // the moment before their session ends
+  if (user.adminSuspendedAt) {
+    throw new ConvexError("This account is suspended. Please contact Rehabify support.");
+  }
+
   return user;
 }
 

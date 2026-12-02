@@ -26,6 +26,9 @@ const FULL_ONLY = [
   'users:setUserRole',
   'users:adminDeleteUser',
   'users:adminCloseAccount',
+  // Suspending or reinstating someone's account (adminAccountSuspend.ts): like deleting, full admins only
+  'adminAccountSuspend:adminSuspendAccount',
+  'adminAccountSuspend:adminReinstateAccount',
   'teamAccess:adminGrantTeamRole',
   'teamAccess:adminInviteLink',
   'teamAccess:adminRemoveTeamAccess',
