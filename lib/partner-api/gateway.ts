@@ -40,22 +40,30 @@ export class PartnerGatewayError extends Error {
   }
 }
 
+/** Env values can carry a stray trailing newline (Vercel's NEXT_PUBLIC_CONVEX_URL did, on 2 Dec 2026). */
+function env(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+}
+
 function gatewayBaseUrl(): string {
-  const explicit = process.env.CONVEX_PARTNER_GATEWAY_URL || process.env.CONVEX_SITE_URL;
+  const explicit = env("CONVEX_PARTNER_GATEWAY_URL") || env("CONVEX_SITE_URL");
   if (explicit) return explicit.replace(/\/$/, "");
-  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  // http actions live on .convex.site, not on the .convex.cloud client URL
+  const convexUrl = env("NEXT_PUBLIC_CONVEX_URL");
   if (convexUrl) return convexUrl.replace(/\/$/, "").replace(/\.convex\.cloud$/, ".convex.site");
-  const joy = process.env.CONVEX_JOY_GATEWAY_URL;
+  const joy = env("CONVEX_JOY_GATEWAY_URL");
   if (joy) return joy.replace(/\/$/, "");
   throw new PartnerGatewayError("Partner gateway URL is not configured");
 }
 
 export function isPartnerGatewayConfigured(): boolean {
-  return Boolean(process.env.CONVEX_PARTNER_GATEWAY_SECRET && process.env.CONVEX_PARTNER_GATEWAY_SECRET.length >= 32);
+  const secret = env("CONVEX_PARTNER_GATEWAY_SECRET");
+  return Boolean(secret && secret.length >= 32);
 }
 
 export async function callPartnerGateway<T = any>(op: PartnerGatewayOp, args: Record<string, unknown>): Promise<T> {
-  const secret = process.env.CONVEX_PARTNER_GATEWAY_SECRET;
+  const secret = env("CONVEX_PARTNER_GATEWAY_SECRET");
   if (!secret || secret.length < 32) throw new PartnerGatewayError("CONVEX_PARTNER_GATEWAY_SECRET is not configured");
   const body = JSON.stringify({ op, args: stripUndefined(args) });
   const timestamp = Math.floor(Date.now() / 1000).toString();
