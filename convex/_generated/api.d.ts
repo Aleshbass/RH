@@ -69,6 +69,7 @@ import type * as admin from "../admin.js";
 import type * as adminAccess from "../adminAccess.js";
 import type * as adminBankTransfers from "../adminBankTransfers.js";
 import type * as adminCleanup from "../adminCleanup.js";
+import type * as adminClinicRepair from "../adminClinicRepair.js";
 import type * as adminClinicWipe from "../adminClinicWipe.js";
 import type * as adminClinics from "../adminClinics.js";
 import type * as adminConsole from "../adminConsole.js";
@@ -463,6 +464,7 @@ declare const fullApi: ApiFromModules<{
   adminAccess: typeof adminAccess;
   adminBankTransfers: typeof adminBankTransfers;
   adminCleanup: typeof adminCleanup;
+  adminClinicRepair: typeof adminClinicRepair;
   adminClinicWipe: typeof adminClinicWipe;
   adminClinics: typeof adminClinics;
   adminConsole: typeof adminConsole;
