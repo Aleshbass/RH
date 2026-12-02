@@ -40,6 +40,9 @@ export const API_CHANGELOG: ChangelogEntry[] = [
       { kind: "added", text: "Postman collection and environment, generated from the OpenAPI document. See [Postman & OpenAPI](/docs/api-reference/postman)." },
       { kind: "added", text: "This changelog, its [RSS feed](https://docs.physioaroundme.com/changelog.xml), and the [versioning and deprecation policy](/docs/getting-started/versioning)." },
       { kind: "fixed", text: "The OpenAPI document now describes every public endpoint, including `GET /partners/providers/search` and `POST /public/referral-links/{public_code}/click`." },
+      { kind: "fixed", text: "Requests to `api.physioaroundme.com` lost their query string, so `limit`, `cursor` and list filters were ignored there (they worked on `physioaroundme.com/api/v1`). They now work on both hosts." },
+      { kind: "fixed", text: "Authenticated requests could fail with `503 service_unavailable` because of a configuration error between our API and its database. Fixed; `GET /v1/health` now watches for it." },
+      { kind: "fixed", text: "`Idempotency-Key` is now honoured on `POST /partners/eligibility` and both sandbox endpoints, and `GET /partners/commissions` with a `status` filter no longer skips entries between pages." },
     ],
   },
   {

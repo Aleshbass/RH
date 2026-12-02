@@ -114,7 +114,7 @@ export default clerkMiddleware(async (auth, req) => {
         : url.pathname.startsWith("/docs")
           ? url.pathname
           : `/docs${url.pathname}`;
-    return NextResponse.rewrite(new URL(pathname, req.url), {
+    return NextResponse.rewrite(new URL(`${pathname}${url.search}`, req.url), {
       request: { headers: requestHeaders },
     });
   }
@@ -154,7 +154,7 @@ export default clerkMiddleware(async (auth, req) => {
         : url.pathname.startsWith("/partners/portal")
           ? url.pathname
           : `/partners/portal${url.pathname}`;
-    return NextResponse.rewrite(new URL(pathname, req.url), {
+    return NextResponse.rewrite(new URL(`${pathname}${url.search}`, req.url), {
       request: { headers: requestHeaders },
     });
   }
@@ -188,7 +188,8 @@ export default clerkMiddleware(async (auth, req) => {
     if (!pathname.startsWith("/api")) {
       pathname = pathname === "/" ? "/api" : `/api${pathname}`;
     }
-    const response = NextResponse.rewrite(new URL(pathname, req.url), {
+    // Keep the query string: list filters, limit and pagination cursors live there
+    const response = NextResponse.rewrite(new URL(`${pathname}${url.search}`, req.url), {
       request: { headers: requestHeaders },
     });
     for (const [key, value] of Object.entries(corsHeaders)) response.headers.set(key, value);
@@ -240,7 +241,7 @@ export default clerkMiddleware(async (auth, req) => {
       return NextResponse.rewrite(new URL("/api/v1/status/feed", req.url), { request: { headers: requestHeaders } });
     }
     if (url.pathname === "/" || url.pathname.startsWith("/incidents/")) {
-      return NextResponse.rewrite(new URL(`/status${url.pathname === "/" ? "" : url.pathname}`, req.url), {
+      return NextResponse.rewrite(new URL(`/status${url.pathname === "/" ? "" : url.pathname}${url.search}`, req.url), {
         request: { headers: requestHeaders },
       });
     }
