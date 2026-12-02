@@ -24,6 +24,7 @@ const REFERRAL_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 const REFERRAL_PATH = /^\/r\/([A-Za-z0-9_-]{3,64})\/?$/;
 // Browser-callable API paths (no secret key): public lead capture, the widget (publishable keys,
 // origins checked server-side), health, status, changelog and the OpenAPI document.
+const API_PATH = /^\/api(?:\/|$)/;
 const PUBLIC_API_PATH = /^\/(?:api\/)?v1\/(?:public\/|widget\/|health$|status(?:\/|$)|changelog(?:\/|$)|openapi\.json$)/;
 
 /** ".physioaroundme.com" for any physioaroundme.com host; undefined elsewhere (localhost, previews). */
@@ -80,8 +81,9 @@ export default clerkMiddleware(async (auth, req) => {
   if (currentHost.startsWith("docs.")) {
     requestHeaders.set("x-is-b2b-subdomain", "true");
     requestHeaders.set("x-subdomain-type", "docs");
-    // robots.txt is answered per host by app/robots.ts
-    if (url.pathname.startsWith("/api") || url.pathname === "/robots.txt") {
+    // robots.txt is answered per host by app/robots.ts. Only /api and /api/… are API calls:
+    // /api-reference/… is a docs page.
+    if (API_PATH.test(url.pathname) || url.pathname === "/robots.txt") {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
     // Symmetrical redirect for partner portal
@@ -231,7 +233,7 @@ export default clerkMiddleware(async (auth, req) => {
   // Subdomain: status.physioaroundme.com (or status.localhost) serves the public status page.
   if (currentHost.startsWith("status.")) {
     requestHeaders.set("x-subdomain-type", "status");
-    if (url.pathname.startsWith("/api") || url.pathname === "/robots.txt" || url.pathname.startsWith("/status")) {
+    if (API_PATH.test(url.pathname) || url.pathname === "/robots.txt" || url.pathname.startsWith("/status")) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
     if (url.pathname === "/feed.xml") {

@@ -73,6 +73,10 @@ console.log("\nPlatform endpoints");
   check("GET /changelog lists entries", changelog.status === 200 && changelog.data?.data?.length > 0);
   const spec = await call("GET", "/openapi.json", { key: null });
   check("GET /openapi.json is OpenAPI 3.1", spec.status === 200 && String(spec.data?.openapi).startsWith("3.1"));
+  if (BASE.startsWith("https://api.physioaroundme.com")) {
+    const docs = await fetch("https://docs.physioaroundme.com/api-reference/referrals");
+    check("docs.physioaroundme.com/api-reference pages load", docs.status === 200, String(docs.status));
+  }
 }
 
 console.log("\nWidget (publishable keys)");
