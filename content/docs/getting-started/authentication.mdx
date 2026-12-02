@@ -1,15 +1,15 @@
 ---
 title: Authentication
-description: Secret API keys, sandbox and live environments, key rotation and revocation, and how to get production access.
+description: Secret and publishable keys, sandbox and live environments, key rotation and revocation, and how to get production access.
 ---
 
-The Rehabify Partner API authenticates every request with a **secret API key**. Your key also decides which environment a request runs in.
+The Rehabify Partner API authenticates every request with a **secret API key**. Your key also decides which environment a request runs in. Code that runs in a browser uses a [publishable key](#publishable-keys) instead.
 
 ## API keys and environments
 
 | Key prefix | Environment | What happens |
 | :--- | :--- | :--- |
-| `sk_test_…` | Sandbox | Test data only. No real patient is contacted, no emails or WhatsApp messages are sent to patients, no commissions are earned, and providers are simulated. |
+| `sk_test_…` | Sandbox | Test data only. No real patient is contacted, no emails or WhatsApp messages are sent to patients, no commissions are earned, and matched providers are simulated (the provider directory is the real, public one). |
 | `sk_live_…` | Live | Real referrals. Rehabify's care team and Joy contact your patients. |
 
 Both environments use the same base URL, `https://api.physioaroundme.com/v1`. Every response includes an `X-Rehabify-Environment` header (`sandbox` or `live`), and every referral has an `environment` field, so you can always tell which environment you're in.
@@ -19,6 +19,8 @@ Data never crosses environments. A sandbox key can't see live referrals, and a l
 ## Creating keys
 
 Create keys in the [Partner Portal](https://partners.physioaroundme.com) under **Developers → API keys**. A key is the prefix followed by 40 alphanumeric characters, for example `sk_test_` + 40 characters.
+
+**Sandbox keys are self-serve.** You can create `sk_test_` keys as soon as you sign up, while Rehabify reviews your application. Live keys need an approved organisation and approved production access (see [Production access](#production-access-going-live)).
 
 - **Shown once.** The full key is displayed only when you create it. Rehabify stores only a hash, so we can't show it again or recover it. If you lose a key, create a new one and revoke the old one.
 - **Multiple named keys.** You can have up to 10 active keys in each environment, for example one per service or per deployment. Give each key a descriptive name.
@@ -88,7 +90,18 @@ print(resp.status_code, resp.headers.get("X-Rehabify-Environment"))
 - Don't log keys or full `Authorization` headers. Log the `X-Request-Id` response header instead.
 - Use separate keys for separate services, so you can revoke one without touching the others.
 
-The only endpoint you can call from a browser is the public, unauthenticated [lead capture endpoint](/docs/api-reference/referral-links#public-lead-capture) used by no-code referral link forms. It needs no key.
+From a browser, use a [publishable key](#publishable-keys) with the website widget, or the public [lead capture endpoint](/docs/api-reference/referral-links#public-lead-capture) of a no-code referral link (no key needed).
+
+## Publishable keys
+
+Publishable keys (`pk_test_…` and `pk_live_…`) are made for web pages. They're safe to expose because they can do only one thing: send a patient's request for care, with consent the patient gives themselves, to your organisation in that key's environment. They can't read referrals, sessions, reports or commissions.
+
+- **Where:** create them in **Developers → Website widget**. Unlike secret keys, you can see and copy them at any time.
+- **Allowed origins:** each key lists the websites that may use it, such as `https://www.example.com` or `https://*.example.com`. Requests from other sites fail with `403 origin_not_allowed`. Live keys need at least one https origin and never allow `localhost`. Sandbox keys with no origins work from any site, including `localhost`.
+- **What uses them:** the [embed widget](/docs/sdks-widgets/embed-widget), [@rehabify/react](/docs/sdks-widgets/react-component), and your own form if you post to [`POST /widget/leads`](/docs/sdks-widgets/embed-widget#endpoints).
+- **Limits:** 5 submissions per 10 minutes per visitor IP address, and 60 a minute per key. Up to 5 active publishable keys per environment.
+
+If a secret `sk_` key is ever sent to a widget endpoint, the request fails with `401 secret_key_in_browser`. Revoke that key straight away.
 
 ## Rotating and revoking keys
 
@@ -107,9 +120,9 @@ Webhook signing secrets are separate from API keys. Each environment has its own
 
 Live keys are available only after Rehabify approves your organisation for production.
 
-1. **Apply** in the Partner Portal. Once Rehabify approves your organisation, you get sandbox access: test keys and sandbox webhooks.
+1. **Sign up** in the Partner Portal. Your sandbox opens immediately: test keys, publishable keys and sandbox webhooks. Rehabify reviews your organisation meanwhile.
 2. **Build and test** against the sandbox.
-3. **Request production access** in the portal. This opens the go-live checklist. Our [Go-live checklist](/docs/api-reference/partner-integration-v1) explains each item.
+3. **Request production access** in the portal once your organisation is approved. This opens the go-live checklist. Our [Go-live checklist](/docs/api-reference/partner-integration-v1) explains each item.
 4. **Rehabify reviews and approves** your request. You can then create `sk_live_` keys and set your live webhook endpoint.
 
 You can't create live keys before approval. If your production access is later suspended, live keys stop working and requests fail with `403 production_access_required`.
@@ -120,9 +133,12 @@ You can't create live keys before approval. If your production access is later s
 | :--- | :--- | :--- | :--- |
 | 401 | [`missing_api_key`](/docs/getting-started/errors#missing_api_key) | No key supplied | Send `Authorization: Bearer <key>` or `X-API-Key: <key>`. |
 | 401 | [`invalid_api_key`](/docs/getting-started/errors#invalid_api_key) | Key unknown or revoked | Check for copy errors. Create a new key if it was revoked or lost. |
-| 403 | [`partner_inactive`](/docs/getting-started/errors#partner_inactive) | Organisation not approved, or suspended | Contact Rehabify. |
+| 403 | [`partner_inactive`](/docs/getting-started/errors#partner_inactive) | Live key used before approval, application declined, or organisation suspended | Use a sandbox key while you wait, or contact Rehabify. |
 | 403 | [`production_access_required`](/docs/getting-started/errors#production_access_required) | Live key used, but production access isn't approved | Request production access, or use a sandbox key. |
 | 403 | [`sandbox_only`](/docs/getting-started/errors#sandbox_only) | A sandbox-only endpoint was called with a live key | Use a `sk_test_` key for `/sandbox/*` endpoints. |
+| 401 | [`invalid_publishable_key`](/docs/getting-started/errors#invalid_publishable_key) | Publishable key unknown or revoked | Copy it again from **Developers → Website widget**. |
+| 401 | [`secret_key_in_browser`](/docs/getting-started/errors#secret_key_in_browser) | A secret key was sent from a web page | Revoke it now and use a `pk_` key. |
+| 403 | [`origin_not_allowed`](/docs/getting-started/errors#origin_not_allowed) | The page isn't in the publishable key's allowed origins | Add the origin in the portal. |
 
 ## Not available yet
 
@@ -130,6 +146,5 @@ These features don't exist today. Don't build against them.
 
 | Feature | Status |
 | :--- | :--- |
-| Publishable (client-side) keys | Coming soon. All keys are secret, server-side keys. |
 | IP allow-listing | Coming soon |
 | Per-key permission scopes | Coming soon. Every key has full access to its environment. |

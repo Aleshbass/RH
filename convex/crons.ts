@@ -131,6 +131,10 @@ crons.interval(
   {}
 );
 
+// Public status page: synthetic checks every 5 minutes, 95 days of daily rollups kept.
+crons.interval("status-page-checks", { minutes: 5 }, internal.statusPage.runChecks, {});
+crons.daily("status-page-purge", { hourUTC: 3, minuteUTC: 40 }, internal.statusPage.purgeOldDaily, {});
+
 // Rehabify IDs: number any patient, clinician or clinic a creation path missed.
 crons.interval(
   "assign-missing-rehabify-ids",

@@ -25,13 +25,11 @@ Keys starting with `sk_test_` hit the sandbox, and keys starting with `sk_live_`
 
 A complete OpenAPI 3.1 document describes every endpoint, schema, error and webhook:
 
-**https://physioaroundme.com/openapi.json**
+**https://api.physioaroundme.com/v1/openapi.json** (also at https://physioaroundme.com/openapi.json)
 
-You can import it into your API client:
-
-- **Postman:** choose **Import**, paste the URL, and Postman creates a collection. Set the collection's authorization to *Bearer Token* with your `sk_test_` key.
-- **Insomnia:** choose **Import**, then **From URL**, and paste the URL.
-- **Code generators:** any OpenAPI 3.1-compatible generator can build a typed client from the document.
+- **Postman:** import the ready-made [collection and sandbox environment](/docs/api-reference/postman). Ids from create calls are saved for you, and every `POST` gets an `Idempotency-Key`.
+- **Insomnia, Bruno or Hoppscotch:** import the OpenAPI URL.
+- **Code:** use the [Node.js or Python SDK](/docs/sdks-widgets), or generate a client in any language from the document.
 
 ## Endpoints
 
@@ -44,6 +42,7 @@ You can import it into your API client:
 | `GET` | [`/partners/reports/{id}`](/docs/api-reference/clinical-reports#retrieve-a-progress-report) | Progress report (JSON, no clinical notes) |
 | `GET` | [`/partners/reports/{id}/pdf`](/docs/api-reference/clinical-reports#download-the-pdf) | Progress report as a PDF |
 | `GET` | [`/partners/providers`](/docs/api-reference/providers) | Verified physiotherapist directory |
+| `GET` | [`/partners/providers/search`](/docs/api-reference/providers#deprecated-search-alias) | **Deprecated** alias of `/partners/providers` |
 | `POST` | [`/partners/referral-links`](/docs/api-reference/referral-links#create-a-referral-link) | Create a no-code referral link |
 | `GET` | [`/partners/referral-links`](/docs/api-reference/referral-links#list-referral-links) | List your referral links |
 | `PATCH` | [`/partners/referral-links/{id}`](/docs/api-reference/referral-links#update-a-referral-link) | Activate or deactivate a link |
@@ -60,18 +59,39 @@ These work only with `sk_test_` keys. With a live key, they return `403 sandbox_
 | `POST` | [`/sandbox/referrals/{id}/advance`](/docs/sandbox/testing#advance-a-referral) | Move a sandbox referral to a new status, firing the matching webhooks |
 | `POST` | [`/sandbox/trigger-webhook`](/docs/sandbox/testing#trigger-a-test-webhook) | Send a test event to your sandbox webhook endpoint |
 
-### Public endpoint (no API key)
+### Public endpoints (no API key)
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `POST` | [`/public/referral-links/{public_code}/leads`](/docs/api-reference/referral-links#public-lead-capture) | Submit a patient lead through a referral link. CORS-enabled and rate limited per IP. |
+| `POST` | [`/public/referral-links/{public_code}/click`](/docs/api-reference/referral-links#record-a-visit) | Count a visit to your own landing page for a link. Always `204`. |
+
+### Widget endpoints (publishable key)
+
+Browser-safe, CORS-enabled, and limited to the key's allowed origins. See [Embed widget](/docs/sdks-widgets/embed-widget#endpoints).
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | [`/widget/config`](/docs/sdks-widgets/embed-widget#endpoints) | Your name, logo and care modes for the form |
+| `POST` | [`/widget/leads`](/docs/sdks-widgets/embed-widget#endpoints) | A patient asks for care from your website |
+
+### Platform endpoints (no key)
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | [`/health`](/docs/getting-started/status#health-endpoint) | Health check for your uptime monitor |
+| `GET` | [`/status`](/docs/getting-started/status#status-endpoint) | The status page as JSON |
+| `GET` | [`/changelog`](/docs/changelog) | The API changelog as JSON |
+| `GET` | [`/openapi.json`](/docs/api-reference/postman#openapi) | This API as OpenAPI 3.1 |
 
 ## Response headers
 
 | Header | When | Meaning |
 | :--- | :--- | :--- |
 | `X-Request-Id` | Every response | Unique request ID, such as `req_5f2c9a1b7d3e4f60a1b2c3d4`. Quote it to support. |
-| `X-Rehabify-Environment` | Every response | `sandbox` or `live` |
+| `X-Rehabify-Api-Version` | Every response | `v1`. See [Versioning](/docs/getting-started/versioning). |
+| `X-Rehabify-Environment` | Every response that used a key | `sandbox` or `live` |
+| `Deprecation`, `Sunset`, `Link` | Deprecated endpoints | When it was deprecated, when it may be removed, and what replaces it |
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` | Every authenticated response | See [Rate limits](/docs/getting-started/conventions#rate-limits). |
 | `Retry-After` | `429` responses | Seconds to wait before retrying |
 | `Idempotent-Replayed` | Replayed `POST` responses | `true` when the response was replayed for a repeated `Idempotency-Key` |

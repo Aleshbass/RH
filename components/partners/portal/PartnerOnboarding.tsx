@@ -1156,7 +1156,7 @@ export function PartnerPendingScreen({ partner }: { partner: PartnerSummaryLite 
               {pendingPartner?.name || "Your Organization"}
             </h1>
             <p className="text-sm text-rh-ink/70 max-w-md mx-auto leading-relaxed">
-              Your partner registration is being reviewed by the Rehabify Health Clinical and Compliance team. Once approved you get sandbox access straight away — test API keys, webhooks and referral links — and can request production (live) access when your integration is ready.
+              Your partner registration is being reviewed by the Rehabify Health Clinical and Compliance team. Your sandbox is already open: test API keys, webhooks and referral links. Once you're approved you can request production (live) access.
             </p>
           </div>
 

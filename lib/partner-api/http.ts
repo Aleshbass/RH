@@ -41,6 +41,7 @@ export type ResponseContext = {
 function baseHeaders(ctx: ResponseContext): Record<string, string> {
   return {
     "X-Request-Id": ctx.requestId,
+    "X-Rehabify-Api-Version": "v1",
     "Cache-Control": "no-store",
     ...(ctx.environment ? { "X-Rehabify-Environment": ctx.environment } : {}),
     ...(ctx.headers ?? {}),

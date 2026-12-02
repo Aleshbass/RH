@@ -1,0 +1,965 @@
+{
+  "info": {
+    "_postman_id": "61d3c94c-aac6-4a30-aa82-147fe102ba3f",
+    "name": "Rehabify Partner API",
+    "description": "Generated from https://api.physioaroundme.com/v1/openapi.json. Import the sandbox environment too, then set `secret_key` (sk_test_…) and, for the Widget folder, `publishable_key` (pk_test_…). POST requests get a fresh Idempotency-Key automatically. Create referral saves `referral_id`; Create referral link saves `link_id` and `public_code`.",
+    "version": "1.1.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{secret_key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// A new Idempotency-Key for every authenticated POST (safe retries; see Conventions)",
+          "if (pm.request.method === 'POST' && pm.request.auth && pm.request.auth.type !== 'noauth' && !pm.request.headers.has('Idempotency-Key')) {",
+          "  pm.request.headers.add({ key: 'Idempotency-Key', value: pm.variables.replaceIn('{{$guid}}') });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.physioaroundme.com/v1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "33bd8a39-f87d-4a4d-a809-a2a2b991f621",
+      "name": "Referrals",
+      "description": "Create, list and retrieve patient referrals.",
+      "item": [
+        {
+          "id": "448af72f-2e00-4c7d-a120-15255f27bbb0",
+          "name": "Create a referral",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/partners/referrals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "referrals"
+              ]
+            },
+            "description": "Creates a referral with status `received`. In live, Rehabify's care team and Joy (WhatsApp assistant) then contact the patient; give the patient `links.whatsapp_intake_url` so they can start immediately. Status changes are pushed by webhooks. In sandbox, magic phone numbers simulate journeys (`+2348000000004` returns 422 `patient_ineligible`).\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_reference\": \"HMO-REF-2026-0091\",\n  \"patient\": {\n    \"first_name\": \"Adeola\",\n    \"last_name\": \"Balogun\",\n    \"phone\": \"+2348012345678\",\n    \"email\": \"adeola@example.com\",\n    \"city\": \"Lagos\",\n    \"state\": \"Lagos\",\n    \"area\": \"Ikeja\",\n    \"preferred_language\": \"en\"\n  },\n  \"clinical\": {\n    \"condition\": \"Lower back pain\",\n    \"notes\": \"L4-L5 disc bulge on MRI. No red flags.\",\n    \"priority\": \"standard\",\n    \"recommended_sessions\": 6,\n    \"referring_clinician\": \"Dr. Okafor\"\n  },\n  \"care\": {\n    \"preferred_mode\": \"patient_choice\",\n    \"preferred_contact_channel\": \"whatsapp\"\n  },\n  \"billing_mode\": \"hmo_direct_billing\",\n  \"consent\": {\n    \"granted\": true,\n    \"method\": \"electronic\",\n    \"captured_at\": \"2026-10-13T09:00:00.000Z\",\n    \"privacy_notice_version\": \"2026-09-01\"\n  },\n  \"metadata\": {\n    \"member_plan\": \"gold\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) { const r = pm.response.json(); pm.environment.set('referral_id', r.tracking_code || r.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "18109310-7d09-4b9b-a0a2-2e9fa601c403",
+          "name": "List referrals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/referrals?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "referrals"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": false,
+                  "description": "Number of items to return (1–100)."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "The `next_cursor` value from the previous page. Opaque."
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Only referrals in this public status."
+                },
+                {
+                  "key": "partner_reference",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Only the referral with this partner_reference."
+                },
+                {
+                  "key": "created_after",
+                  "value": "",
+                  "disabled": true,
+                  "description": "ISO-8601 timestamp. Only referrals created after this time."
+                },
+                {
+                  "key": "created_before",
+                  "value": "",
+                  "disabled": true,
+                  "description": "ISO-8601 timestamp. Only referrals created before this time."
+                }
+              ]
+            },
+            "description": "Returns referrals in the API key's environment, newest first.\n\nDocs: https://docs.physioaroundme.com"
+          }
+        },
+        {
+          "id": "7631b726-e459-4e68-a153-8ff741238011",
+          "name": "Retrieve a referral",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/referrals/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "referrals",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{referral_id}}",
+                  "description": "The referral `id`, its `tracking_code` (case-insensitive), or your `partner_reference` (URL-encoded)."
+                }
+              ]
+            },
+            "description": "`{id}` is the referral `id`, its `tracking_code` (case-insensitive) or your `partner_reference` (URL-encoded). Returns 404 `referral_not_found` when nothing matches in this environment, including referrals that belong to another partner or the other environment.\n\nDocs: https://docs.physioaroundme.com"
+          }
+        }
+      ]
+    },
+    {
+      "id": "f354a553-db1e-4eb3-a1dc-0c9668aee100",
+      "name": "Sessions",
+      "description": "Appointments for your referrals.",
+      "item": [
+        {
+          "id": "ccc862d2-1447-4ea7-aeb0-98cdbec16d82",
+          "name": "List sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/sessions?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "sessions"
+              ],
+              "query": [
+                {
+                  "key": "referral_id",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Any referral identifier: `id`, `tracking_code` or `partner_reference`."
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "ISO-8601 timestamp. Start of the range, applied to `scheduled_start`."
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "ISO-8601 timestamp. End of the range, applied to `scheduled_start`."
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": false,
+                  "description": "Number of items to return (1–100)."
+                }
+              ]
+            },
+            "description": "Appointments for your referrals, newest first. Session notes are never returned. This endpoint has no cursor: `next_cursor` is always null; narrow the filters when `has_more` is true. In sandbox, sessions are simulated from the referral's sandbox status (`simulated: true`).\n\nDocs: https://docs.physioaroundme.com"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6a2579b9-631b-4c6c-a4fa-d706e2e60cfd",
+      "name": "Reports",
+      "description": "Non-clinical progress reports (JSON and PDF).",
+      "item": [
+        {
+          "id": "34d0accc-57ea-466b-a95a-6f7575aa936b",
+          "name": "Retrieve a progress report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/reports/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "reports",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{referral_id}}",
+                  "description": "The referral `id`, its `tracking_code` (case-insensitive), or your `partner_reference` (URL-encoded)."
+                }
+              ]
+            },
+            "description": "A non-clinical progress report for the referral: provider, session counts and milestones. Never contains clinical notes. `{id}` is any referral identifier.\n\nDocs: https://docs.physioaroundme.com"
+          }
+        },
+        {
+          "id": "88b8a4c2-a7cb-41b4-affa-412f958faffe",
+          "name": "Download a progress report as PDF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/reports/:id/pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "reports",
+                ":id",
+                "pdf"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{referral_id}}",
+                  "description": "The referral `id`, its `tracking_code` (case-insensitive), or your `partner_reference` (URL-encoded)."
+                }
+              ]
+            },
+            "description": "The same report as a PDF document, sent as an attachment. Requires the same API key (server-to-server download).\n\nDocs: https://docs.physioaroundme.com"
+          }
+        }
+      ]
+    },
+    {
+      "id": "95984a10-c46b-4ac2-aa50-611dc8464964",
+      "name": "Providers",
+      "description": "Directory of verified physiotherapists.",
+      "item": [
+        {
+          "id": "898b7ee9-02d4-4c53-a203-029925bcfaa1",
+          "name": "List verified physiotherapists",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/providers?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "providers"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "state",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "specialty",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "mode",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": false,
+                  "description": "Number of items to return (1–100)."
+                }
+              ]
+            },
+            "description": "Approved physiotherapists who are accepting patients. Unknown values are null (never invented). Single page: no cursor; `next_cursor` is null and `has_more` is true when more providers match than `limit`.\n\nDocs: https://docs.physioaroundme.com"
+          }
+        },
+        {
+          "id": "a129d136-6ab3-4ffa-a332-9e28324c39d3",
+          "name": "Search providers (deprecated alias) (deprecated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/providers/search?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "providers",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "state",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "specialty",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "mode",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": false,
+                  "description": "Number of items to return (1–100)."
+                }
+              ]
+            },
+            "description": "Same as `GET /partners/providers`, kept for early integrations. Use `GET /partners/providers` instead. This alias stays until at least 1 December 2027 (see the versioning policy).\n\n**Deprecated.**\n\nDocs: https://docs.physioaroundme.com"
+          }
+        }
+      ]
+    },
+    {
+      "id": "e19f5bae-9986-4130-a63c-92189a3af7ec",
+      "name": "Referral links",
+      "description": "No-code referral links and their stats.",
+      "item": [
+        {
+          "id": "111fb7a3-ebb9-4a29-a0ab-c64855fe8ca4",
+          "name": "Create a referral link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/partners/referral-links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "referral-links"
+              ]
+            },
+            "description": "Creates a no-code referral link (`https://physioaroundme.com/r/<public_code>`). All fields are optional. The link inherits the API key's environment.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"campaign_name\": \"Staff wellness Q4\",\n  \"service_scope\": \"all_rehabilitation\",\n  \"default_care_mode\": \"patient_choice\",\n  \"expires_at\": \"2027-01-31T23:59:59.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) { const l = pm.response.json(); pm.environment.set('link_id', l.id); pm.environment.set('public_code', l.public_code); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "dd0a49c1-edb9-4f19-a027-15b7cf8b9687",
+          "name": "List referral links",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/referral-links?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "referral-links"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": false,
+                  "description": "Number of items to return (1–100)."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "The `next_cursor` value from the previous page. Opaque."
+                }
+              ]
+            },
+            "description": "\n\nDocs: https://docs.physioaroundme.com"
+          }
+        },
+        {
+          "id": "879a3944-ab2b-497f-a8cf-57927722315d",
+          "name": "Activate or deactivate a referral link",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/partners/referral-links/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "referral-links",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{link_id}}",
+                  "description": "The referral link `id`."
+                }
+              ]
+            },
+            "description": "An inactive (or expired) link shows an \"unavailable\" page, accepts no leads and does not attribute.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"inactive\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "631cea14-950e-4305-a5b1-2eae25b528fb",
+      "name": "Commercial",
+      "description": "Commercial terms, earnings and the commission ledger.",
+      "item": [
+        {
+          "id": "7b913762-d817-481f-aeed-010ebc3eefd4",
+          "name": "Retrieve commercial terms and earnings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/commercial",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "commercial"
+              ]
+            },
+            "description": "If no signed contract exists, `contract.is_default` is true and the platform default partner share applies (`revenue_share_percent` = platform partner percent, currently 10). In sandbox, `earnings` are always zero.\n\nDocs: https://docs.physioaroundme.com"
+          }
+        },
+        {
+          "id": "f805f0dc-498d-4227-a074-9b3cb13572c8",
+          "name": "List commissions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/partners/commissions?limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "commissions"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "billing_period",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Month in `YYYY-MM` format."
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "disabled": false,
+                  "description": "Number of items to return (1–100)."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "disabled": true,
+                  "description": "The `next_cursor` value from the previous page. Opaque."
+                }
+              ]
+            },
+            "description": "Commission ledger. Live only; sandbox returns an empty list. Commissions are earned only on verified paid bookings by patients attributed to you (API referral, referral link or WhatsApp referral code). Refunds reverse the commission (status `reversed`, or a negative adjustment if already paid out). Paid out monthly to your verified bank account.\n\nDocs: https://docs.physioaroundme.com"
+          }
+        }
+      ]
+    },
+    {
+      "id": "73c168d7-914a-427b-a55b-0b665222b129",
+      "name": "Eligibility",
+      "description": "Coming soon. Live returns 501 feature_not_available; sandbox returns a simulated preview.",
+      "item": [
+        {
+          "id": "34097e4e-62a2-48ab-a7bd-d6562387b757",
+          "name": "Check eligibility (coming soon)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/partners/eligibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "partners",
+                "eligibility"
+              ]
+            },
+            "description": "COMING SOON. With a live key this returns 501 `feature_not_available`. With a sandbox key it returns a simulated preview: any `member_id` containing `EXPIRED` returns `eligible: false` with `reason: \"policy_inactive\"`.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"WH-123\",\n  \"hmo_code\": \"wellahealth\",\n  \"requested_sessions\": 6\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "c8423a3a-a719-42f6-afc9-5aee0910f712",
+      "name": "Sandbox",
+      "description": "Sandbox-only endpoints. Live keys receive 403 sandbox_only.",
+      "item": [
+        {
+          "id": "343d05de-bba0-471e-a4e6-ccd6804ea100",
+          "name": "Advance a sandbox referral",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sandbox/referrals/:id/advance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sandbox",
+                "referrals",
+                ":id",
+                "advance"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{referral_id}}",
+                  "description": "The sandbox referral's `id` or `tracking_code`."
+                }
+              ]
+            },
+            "description": "Moves a sandbox referral to a new status and fires the same webhooks a real transition fires (`booked` also fires `referral.provider_matched` first if no provider is matched yet). Moving backwards or out of a terminal status returns 422 `invalid_status_transition`. Live keys receive 403 `sandbox_only`.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"booked\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "03a01d52-8713-4b31-aab9-0cb9818b15a1",
+          "name": "Send a test webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sandbox/trigger-webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sandbox",
+                "trigger-webhook"
+              ]
+            },
+            "description": "Queues a test event to your configured SANDBOX webhook endpoint, signed with your SANDBOX secret, in the same format as real events. Allowed types: every event type plus `ping`. Without `referral_id`, a sample sandbox referral is used (`id` `ref_sample_000000000000000000000000`, `tracking_code` `RHB-1234567890`). Test events for referral types carry `data.previous_status: null`, `data.sequence: 0` and `data.test: true`. Returns 409 `webhook_endpoint_not_configured` if no sandbox endpoint is set. Live keys receive 403 `sandbox_only`.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"referral.booked\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "eef40057-9c25-455a-a9d9-2bca5dfa90c6",
+      "name": "Public",
+      "description": "Unauthenticated, CORS-enabled endpoints used by referral-link landing pages.",
+      "item": [
+        {
+          "id": "5cac125d-b154-4439-a620-f7bcf8b8cd03",
+          "name": "Submit a lead through a referral link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/referral-links/:public_code/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "referral-links",
+                ":public_code",
+                "leads"
+              ],
+              "variable": [
+                {
+                  "key": "public_code",
+                  "value": "{{public_code}}",
+                  "description": "The referral link's `public_code`."
+                }
+              ]
+            },
+            "description": "Public, unauthenticated and CORS-enabled. Rate limited per IP address (5 requests per 10 minutes). Creates a referral in the link's environment (fires `referral.created`). `patient.first_name` is required, `patient.phone` or `patient.email` is required, and `consent.granted` must be true. If the same phone was submitted for this partner in the last 24 hours, returns 200 with `duplicate: true` and `tracking_code: null`.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient\": {\n    \"first_name\": \"Ngozi\",\n    \"last_name\": \"Eze\",\n    \"phone\": \"+2348031234567\",\n    \"email\": \"ngozi@example.com\",\n    \"city\": \"Abuja\",\n    \"state\": \"FCT\",\n    \"preferred_language\": \"en\"\n  },\n  \"need\": {\n    \"reason\": \"knee_injury\",\n    \"preferred_care_mode\": \"patient_choice\"\n  },\n  \"contact\": {\n    \"preferred_channel\": \"whatsapp\"\n  },\n  \"consent\": {\n    \"granted\": true,\n    \"privacy_notice_version\": \"2026-09-01\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "id": "2e8d6eac-e1ef-47b1-a707-8f5efbfed29a",
+          "name": "Record a referral link visit",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/public/referral-links/:public_code/click",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "referral-links",
+                ":public_code",
+                "click"
+              ],
+              "variable": [
+                {
+                  "key": "public_code",
+                  "value": "{{public_code}}",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Counts a landing-page visit for a referral link's `stats.clicks`. Called by Rehabify's own landing page; call it from your own landing page if you host one. Counted once per visitor per 30 minutes; bots and link-preview crawlers are ignored. Always returns 204, even for unknown codes, so it never breaks a page.\n\nDocs: https://docs.physioaroundme.com",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "5864685d-6f63-45be-a08e-43ea7ddc8772",
+      "name": "Widget",
+      "description": "Browser-side lead capture with a publishable key. Used by the embeddable widget (https://physioaroundme.com/widget/v1.js) and @rehabify/react.",
+      "item": [
+        {
+          "id": "9b372fc8-3012-4f7b-af71-4d97f0a69450",
+          "name": "Widget configuration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/widget/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "widget",
+                "config"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "{{publishable_key}}",
+                  "disabled": true,
+                  "description": "Publishable key, if you don't send the Authorization header."
+                }
+              ]
+            },
+            "description": "What the widget shows: your organisation's name and logo, the environment and the care modes you offer. CORS-enabled. The request's `Origin` must be one of the key's allowed origins (sandbox keys with no origins allow any).\n\nDocs: https://docs.physioaroundme.com",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{publishable_key}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "801b6477-8e6e-4185-a644-6bf39e6e6956",
+          "name": "Create a lead from your website",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/widget/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "widget",
+                "leads"
+              ]
+            },
+            "description": "A patient asks for care on your website and ticks consent themselves. Creates a referral with `source: widget` in the key's environment and fires `referral.created`. CORS-enabled; the `Origin` must be allowed for the key. Rate limited to 5 submissions per 10 minutes per IP address and 60 a minute per key. A repeat from the same phone or email within 24 hours returns `duplicate: true` and never reveals the existing tracking code. No `Idempotency-Key` needed.\n\nDocs: https://docs.physioaroundme.com",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient\": {\n    \"first_name\": \"Ada\",\n    \"last_name\": \"Okafor\",\n    \"phone\": \"+2348000000003\",\n    \"city\": \"Lagos\"\n  },\n  \"need\": {\n    \"reason\": \"Lower back pain\",\n    \"preferred_care_mode\": \"in_person\"\n  },\n  \"consent\": {\n    \"granted\": true,\n    \"privacy_notice_version\": \"2026-09-01\"\n  },\n  \"partner_reference\": \"member-1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{publishable_key}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "aa345c51-345c-46a1-a70c-0378f8bba7c5",
+      "name": "Platform",
+      "description": "Health, status and changelog. No key needed.",
+      "item": [
+        {
+          "id": "12d00a94-1ec5-47d3-ab0d-cce7e1e6ce3e",
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "No key needed. 200 when the API, its gateway and the database answer; 503 with `status: degraded` otherwise. Safe for uptime monitors.\n\nDocs: https://docs.physioaroundme.com",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "id": "674ad8fb-8ad9-40b3-a2a3-52bbf210dc7e",
+          "name": "Platform status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "status"
+              ]
+            },
+            "description": "The status page as JSON: each component's current status and 90-day uptime, open incidents and scheduled maintenance. No key needed. Cached for 30 seconds.\n\nDocs: https://docs.physioaroundme.com",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "id": "26c382ad-47e4-474b-add2-2bcd984b79cc",
+          "name": "API changelog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/changelog",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "changelog"
+              ]
+            },
+            "description": "Every partner-visible change, newest first. Also as RSS at https://docs.physioaroundme.com/changelog.xml.\n\nDocs: https://docs.physioaroundme.com",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

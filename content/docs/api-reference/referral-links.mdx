@@ -42,7 +42,7 @@ The [No-code referral links guide](/docs/guides/no-code-referral-links) explains
 | `campaign_name` | string or null | Your label for the link. |
 | `service_scope` | string | The services the link covers, for example `all_rehabilitation`. |
 | `default_care_mode` | string | `remote`, `in_person` or `patient_choice`. |
-| `status` | string | `active` or `inactive`. |
+| `status` | string | `active`, `inactive` or `expired` (past `expires_at`). Only `active` links accept leads. You can set `active` or `inactive`; Rehabify sets `expired`. |
 | `environment` | string | `sandbox` or `live`. Links inherit the environment of the key that created them. |
 | `expires_at` | string or null | After this time the link behaves as inactive. |
 | `stats` | object | Performance counters (see below). |
@@ -377,7 +377,7 @@ async function submitLead(form) {
   "status": "received",
   "duplicate": false,
   "tracking_url": "https://physioaroundme.com/track/RHB-7302918465",
-  "whatsapp_intake_url": "https://wa.me/2348061525811?text=START%20RHB-7302918465"
+  "whatsapp_intake_url": "https://wa.me/2348122615453?text=START%20RHB-7302918465"
 }
 ```
 
@@ -402,3 +402,20 @@ If the same phone number was already submitted for your organisation in the last
 | 410 | `link_inactive` | The link is inactive or expired. |
 | 422 | `validation_error`, `consent_required` | A field is invalid, or `consent.granted` isn't `true`. |
 | 429 | `rate_limit_exceeded` | More than 5 requests in 10 minutes from this IP address. |
+
+## Record a visit
+
+```http
+POST /public/referral-links/{public_code}/click
+```
+
+Counts a visit for the link's `stats.clicks`. Rehabify's own landing page (`/r/{public_code}`) calls it for you. Call it only if you host your own landing page and post leads to the [public lead endpoint](#public-lead-capture).
+
+- No key and no body. CORS-enabled.
+- Counted once per visitor (IP address and browser) per 30 minutes. Bots and link-preview crawlers are ignored.
+- Always returns `204 No Content`, even for an unknown code, so it can never break your page.
+
+```js
+// On your landing page
+fetch(`https://api.physioaroundme.com/v1/public/referral-links/${publicCode}/click`, { method: "POST", keepalive: true });
+```

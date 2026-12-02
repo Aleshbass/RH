@@ -49,13 +49,25 @@ const TABS: Array<{ id: TabId; label: string; icon: typeof Activity }> = [
  * Referring doctors (partner type "doctor") get their own portal on the physio/patient design
  * system instead: components/partners/doctor/DoctorPortal.tsx.
  */
-export function PartnerDashboard({ ownCode, ownType, isAdmin }: { ownCode: string | null; ownType?: string | null; isAdmin: boolean }) {
+export function PartnerDashboard({
+  ownCode,
+  ownType,
+  isAdmin,
+  pending = false,
+}: {
+  ownCode: string | null;
+  ownType?: string | null;
+  isAdmin: boolean;
+  /** Application still under review: the self-serve sandbox is open, live is not. */
+  pending?: boolean;
+}) {
   const adminPartners = useQuery(api.partners.adminListPartners, isAdmin ? {} : "skip") as
     | Array<{ code: string; name: string; type: string; approvalStatus: string; productionStatus: string; isActive: boolean }>
     | undefined;
   const [selectedCode, setSelectedCode] = useState<string | null>(ownCode);
   const [environment, setEnvironment] = useState<Env>("sandbox");
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [activeTab, setActiveTab] = useState<TabId>(pending ? "developers" : "overview");
+  const tabs = pending ? TABS.filter((t) => t.id !== "commercial") : TABS;
 
   // Admins without their own organisation start on the first partner in the list.
   useEffect(() => {
@@ -145,8 +157,10 @@ export function PartnerDashboard({ ownCode, ownType, isAdmin }: { ownCode: strin
                   type="button"
                   role="tab"
                   aria-selected={environment === option}
+                  disabled={pending && option === "live"}
+                  title={pending && option === "live" ? "Live opens after Rehabify approves your application" : undefined}
                   onClick={() => setEnvironment(option)}
-                  className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-medium transition-all ${
+                  className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                     environment === option ? "bg-white text-rh-ink shadow-xs font-semibold" : "text-[#52706e] hover:text-[#0b1312]"
                   }`}
                 >
@@ -172,6 +186,20 @@ export function PartnerDashboard({ ownCode, ownType, isAdmin }: { ownCode: strin
       </header>
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 min-w-0 w-full overflow-x-clip">
+        {pending && (
+          <div className="rounded-2xl border border-rh-ink/15 bg-white p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Rocket className="w-5 h-5 text-rh-ink shrink-0 mt-0.5" />
+              <p className="text-xs text-[#52706e] leading-relaxed">
+                <strong className="text-rh-ink">Your sandbox is ready.</strong> Create a test key and start building now. Rehabify is reviewing your
+                application; once it&apos;s approved you can request live access from Go live.
+              </p>
+            </div>
+            <button type="button" onClick={() => setActiveTab("developers")} className="px-3.5 py-1.5 rounded-xl bg-rh-ink text-[#FAF6E7] text-xs font-semibold shrink-0">
+              Get a test key
+            </button>
+          </div>
+        )}
         {environment === "sandbox" ? (
           <div className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-950">
             <div className="flex items-start gap-3">
@@ -224,7 +252,9 @@ export function PartnerDashboard({ ownCode, ownType, isAdmin }: { ownCode: strin
               <div className="flex items-center gap-2 flex-wrap mb-1">
                 <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-rh-ink truncate">{info?.name ?? "Partner organisation"}</h1>
                 <EnvBadge env={environment} />
-                {info?.productionStatus === "approved" ? (
+                {pending ? (
+                  <Pill tone="amber">Application under review</Pill>
+                ) : info?.productionStatus === "approved" ? (
                   <Pill tone="green">Production approved</Pill>
                 ) : info?.productionStatus === "requested" ? (
                   <Pill tone="amber">Go-live under review</Pill>
@@ -250,7 +280,7 @@ export function PartnerDashboard({ ownCode, ownType, isAdmin }: { ownCode: strin
 
         <div className="border-b border-rh-ink/10 pb-px">
           <nav className="flex gap-1 sm:gap-2 overflow-x-auto no-scrollbar p-1 bg-rh-ink/5 rounded-2xl max-w-full" aria-label="Portal sections">
-            {TABS.map((tab) => {
+            {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               return (
@@ -281,7 +311,7 @@ export function PartnerDashboard({ ownCode, ownType, isAdmin }: { ownCode: strin
             {activeTab === "links" && <LinksTab ctx={ctx} />}
             {activeTab === "developers" && <DevelopersTab ctx={ctx} onNavigate={setActiveTab} />}
             {activeTab === "golive" && <GoLivePanel ctx={ctx} />}
-            {activeTab === "commercial" && <CommercialTab ctx={ctx} />}
+            {activeTab === "commercial" && !pending && <CommercialTab ctx={ctx} />}
             {activeTab === "settings" && <SettingsTab ctx={ctx} />}
           </>
         )}

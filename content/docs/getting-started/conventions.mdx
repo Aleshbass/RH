@@ -162,6 +162,8 @@ Best practices:
 - Retry `429`, `500` and `503` responses, and network timeouts, with the same key.
 - All authenticated `POST` endpoints accept `Idempotency-Key`. It's strongly recommended for `POST /partners/referrals`.
 
+A replayed response is exactly the stored one: its body (including any `error.request_id`) comes from the first request, while the `X-Request-Id` header is new. `Idempotent-Replayed: true` marks it. Every authenticated `POST` honours `Idempotency-Key`, including the sandbox endpoints and eligibility.
+
 ## Rate limits
 
 Limits depend on the environment of the API key:
@@ -171,6 +173,8 @@ Limits depend on the environment of the API key:
 | Sandbox (`sk_test_`) | 10 requests per second |
 | Live (`sk_live_`) | 20 requests per second |
 | Live, enterprise contracts | 100 requests per second |
+
+After 30 requests with a missing or invalid key from one IP address within 10 minutes, that IP gets `429 rate_limit_exceeded` with `Retry-After: 600` until the window ends. Successful requests never count towards this. The public and widget lead endpoints allow 5 submissions per 10 minutes per IP address.
 
 Every authenticated response includes these headers:
 

@@ -3,7 +3,7 @@ title: Sandbox & testing
 description: Magic phone numbers, the advance and trigger-webhook endpoints, and exactly how sandbox differs from live.
 ---
 
-The sandbox is a full copy of the Partner API for building and testing. It uses the same base URL, `https://api.physioaroundme.com/v1`, and you reach it with a `sk_test_` key. You get sandbox access once Rehabify approves your organisation. Create keys in the [Partner Portal](https://partners.physioaroundme.com) under **Developers → API keys**.
+The sandbox is a full copy of the Partner API for building and testing. It uses the same base URL, `https://api.physioaroundme.com/v1`, and you reach it with a `sk_test_` key. The sandbox is self-serve: create keys in the [Partner Portal](https://partners.physioaroundme.com) under **Developers → API keys** as soon as you sign up, before Rehabify has reviewed your application.
 
 There are no shared or public sandbox keys. Use your own.
 
@@ -11,7 +11,7 @@ There are no shared or public sandbox keys. Use your own.
 
 - It never contacts patients, and never sends emails or WhatsApp messages to them.
 - It never earns commissions. `GET /partners/commissions` returns an empty list, and `earnings` in `GET /partners/commercial` are always zero.
-- It never uses real providers. Matched providers are simulated as `{ "name": "Sandbox Physiotherapist", "license_number": "SANDBOX-0001" }`.
+- It never matches referrals to real providers. The matched provider is always simulated as `{ "name": "Sandbox Physiotherapist", "license_number": "SANDBOX-0001" }`. (`GET /partners/providers` lists the real, public directory in both environments.)
 - It never mixes with live. Sandbox referrals, links and webhooks are invisible to live keys, and sandbox events go only to your sandbox webhook endpoint.
 
 The sandbox rate limit is 10 requests per second.
@@ -121,7 +121,7 @@ Sends a signed test event to your **sandbox** webhook endpoint. It's signed with
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `type` | string | Yes | Any [event type](/docs/webhooks/event-catalog) (`referral.created` … `referral.closed`) or `ping`. |
+| `type` | string | No | Any [event type](/docs/webhooks/event-catalog) (`referral.created` … `referral.closed`) or `ping`. Defaults to `ping`. |
 | `referral_id` | string | No | The `id` or `tracking_code` of one of your sandbox referrals. Without it, a sample sandbox referral is used (`id` `ref_sample_000000000000000000000000`, `tracking_code` `RHB-1234567890`). |
 
 <Tabs items={["cURL", "Node.js", "Python"]}>

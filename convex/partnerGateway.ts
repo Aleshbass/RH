@@ -27,6 +27,8 @@ const QUERY_OPS = {
   listReferralLinks: internal.partnerApi.listReferralLinks,
   getCommercial: internal.partnerApi.getCommercial,
   listCommissions: internal.partnerApi.listCommissions,
+  ping: internal.partnerApi.ping,
+  widgetConfig: internal.partnerWidget.widgetConfig,
 } as const;
 
 const MUTATION_OPS = {
@@ -37,6 +39,7 @@ const MUTATION_OPS = {
   sandboxTriggerWebhook: internal.partnerApi.sandboxTriggerWebhook,
   submitLead: internal.partnerApi.submitLead,
   recordLinkClick: internal.partnerApi.recordLinkClick,
+  widgetSubmitLead: internal.partnerWidget.widgetSubmitLead,
   idempotencyBegin: internal.partnerApi.idempotencyBegin,
   idempotencyComplete: internal.partnerApi.idempotencyComplete,
   idempotencyRelease: internal.partnerApi.idempotencyRelease,

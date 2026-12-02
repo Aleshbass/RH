@@ -1,0 +1,257 @@
+---
+title: Python SDK
+description: The official Python library for the Partner API, with typed resources, automatic retries, idempotency keys, pagination and webhook verification.
+---
+
+The `rehabify` package wraps every partner endpoint in typed methods. It retries failed requests safely, adds an `Idempotency-Key` to every `POST`, walks paginated lists for you, and verifies webhook signatures.
+
+- Python 3.8 or later. Standard library only, no dependencies.
+- Type hints included (`py.typed`).
+- Version 1.x targets the v1 API.
+
+## Install
+
+```bash
+pip install https://physioaroundme.com/sdk/rehabify-1.0.0-py3-none-any.whl
+```
+
+<Callout type="info" title="Registry name">The package will be published to PyPI as `rehabify`. Until then, install it from the URL above. When it's on PyPI, switch to `pip install rehabify`. Your code doesn't change.</Callout>
+
+## Create a client
+
+Pass your secret key. The key decides the environment: `sk_test_` for sandbox, `sk_live_` for live.
+
+```python
+import os
+
+from rehabify import Rehabify
+
+client = Rehabify(os.environ["REHABIFY_API_KEY"])
+print(client.environment)  # "sandbox"
+```
+
+<Callout type="warn" title="Server-side only">Use the SDK on your server. Never ship a secret key to a browser or mobile app. The client refuses publishable `pk_` keys, which are for the [website widget](/docs/sdks-widgets/embed-widget).</Callout>
+
+## Create a referral
+
+`+2348000000003` is a sandbox [magic number](/docs/sandbox/testing#magic-phone-numbers). The referral moves through a full care journey in about 35 seconds, and each step fires a webhook.
+
+```python
+referral = client.referrals.create(
+    partner_reference="QUICKSTART-001",
+    patient={"first_name": "Adeola", "last_name": "Balogun", "phone": "+2348000000003"},
+    clinical={"condition": "Lower back pain", "recommended_sessions": 6},
+    consent={"granted": True, "method": "electronic"},
+)
+
+print(referral.tracking_code)  # "RHB-4829173655"
+print(referral.links.whatsapp_intake_url)
+```
+
+Results are `dict` objects that also allow attribute access, so `referral["tracking_code"]` and `json.dumps(referral)` work too. Field names match the API exactly. See [Create a referral](/docs/api-reference/referrals#create-a-referral) for every field and rule.
+
+## Retrieve and list
+
+```python
+# By id, tracking code or your partner_reference
+referral = client.referrals.retrieve("QUICKSTART-001")
+
+# One page
+page = client.referrals.list(status="in_treatment", limit=50)
+print(len(page.data), page.has_more, page.next_cursor)
+
+# Every page, fetched as you go
+for r in client.referrals.list_auto_paging(created_after="2026-10-01T00:00:00.000Z"):
+    print(r.tracking_code, r.status)
+```
+
+`page.auto_paging_iter()` does the same from any page. Referrals, referral links and commissions use cursors. Sessions and providers return one page. Timestamps can be strings or `datetime` objects. In `sessions.list`, use `from_=` for the `from` parameter.
+
+## Errors
+
+Every error derives from `rehabify.RehabifyError` and has `status`, `type`, `code`, `message`, `param`, `request_id`, `doc_url`, `headers`, `http_body` and `json_body`.
+
+| Class | HTTP |
+| :--- | :--- |
+| `InvalidRequestError` | 400, 410, 422 |
+| `AuthenticationError` | 401 |
+| `PermissionError` (alias `PermissionDeniedError`) | 403 |
+| `NotFoundError` | 404 |
+| `ConflictError` | 409, with `existing` on `duplicate_partner_reference` |
+| `RateLimitError` | 429, with `retry_after` in seconds |
+| `APIError` | 5xx, including 501 `feature_not_available` |
+| `APIConnectionError` | No response (network). `APITimeoutError` for timeouts |
+| `SignatureVerificationError` | A webhook signature didn't verify |
+
+```python
+import rehabify
+
+try:
+    client.referrals.create(**params)
+except rehabify.ConflictError as err:
+    if err.code == "duplicate_partner_reference":
+        print("Already referred:", err.existing["tracking_code"])
+except rehabify.RehabifyError as err:
+    print(err.code, err.message, err.request_id)
+    raise
+```
+
+Branch on `code`, not on `message`. The [error reference](/docs/getting-started/errors) lists every code.
+
+## Retries and idempotency
+
+The client retries network errors, timeouts, `409 idempotency_request_in_progress`, `429` and `500`, `502`, `503` and `504`, with exponential backoff and full jitter. On `429` it waits at least `Retry-After`. It never retries other `4xx` errors. The default is 2 retries.
+
+Every `POST` gets an `Idempotency-Key` (a UUID v4), and the same key is sent on every retry, so a retry never creates a duplicate. To stay safe across restarts, store your own key with the pending record and pass it in:
+
+```python
+referral = client.referrals.create(idempotency_key=pending.idempotency_key, **params)
+print(referral.last_response.idempotent_replayed)
+```
+
+See [Idempotency](/docs/getting-started/conventions#idempotency) for the rules.
+
+## Webhooks
+
+`rehabify.Webhook.construct_event(payload, sig_header, secret)` checks the `X-Rehabify-Signature` header against the **raw** body, rejects timestamps more than 300 seconds away, and returns the event. It raises `SignatureVerificationError` otherwise.
+
+<Tabs items={["Flask", "FastAPI", "Django"]}>
+<Tab>
+
+```python
+import os
+
+from flask import Flask, abort, request
+import rehabify
+
+app = Flask(__name__)
+SECRET = os.environ["REHABIFY_WEBHOOK_SECRET"]
+
+
+@app.post("/webhooks/rehabify")
+def rehabify_webhook():
+    try:
+        event = rehabify.Webhook.construct_event(request.get_data(), request.headers.get("X-Rehabify-Signature"), SECRET)
+    except rehabify.SignatureVerificationError:
+        abort(400)
+    if event.type == "referral.booked":
+        print("Booked", event.data.referral.tracking_code)
+    return "", 200
+```
+
+</Tab>
+<Tab>
+
+```python
+import os
+
+from fastapi import FastAPI, HTTPException, Request
+import rehabify
+
+app = FastAPI()
+SECRET = os.environ["REHABIFY_WEBHOOK_SECRET"]
+
+
+@app.post("/webhooks/rehabify")
+async def rehabify_webhook(request: Request):
+    raw_body = await request.body()  # raw bytes: don't declare a Pydantic body model here
+    try:
+        event = rehabify.Webhook.construct_event(raw_body, request.headers.get("x-rehabify-signature"), SECRET)
+    except rehabify.SignatureVerificationError:
+        raise HTTPException(status_code=400, detail="invalid signature")
+    print("Verified", event.id, event.type)
+    return {"received": True}
+```
+
+</Tab>
+<Tab>
+
+```python
+import os
+
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+import rehabify
+
+SECRET = os.environ["REHABIFY_WEBHOOK_SECRET"]
+
+
+@csrf_exempt
+@require_POST
+def rehabify_webhook(request):
+    try:
+        event = rehabify.Webhook.construct_event(request.body, request.headers.get("X-Rehabify-Signature"), SECRET)
+    except rehabify.SignatureVerificationError:
+        return HttpResponseBadRequest("invalid signature")
+    print("Verified", event.id, event.type)
+    return HttpResponse(status=200)
+```
+
+</Tab>
+</Tabs>
+
+While you rotate the secret, pass both secrets as a list. To test your handler, sign your own payload with `rehabify.Webhook.generate_test_header(payload, secret)`. Read [Signature verification](/docs/webhooks/signature-verification) for the algorithm.
+
+## Sandbox helpers
+
+These work with `sk_test_` keys only:
+
+```python
+client.sandbox.advance_referral(referral.id, "booked")
+client.sandbox.trigger_webhook("referral.booked", referral_id=referral.id)
+```
+
+## Response metadata
+
+Every result has a `last_response` attribute. It isn't a key, so `json.dumps` leaves it out:
+
+```python
+referral = client.referrals.retrieve("RHB-4829173655")
+referral.last_response.request_id   # quote it to support
+referral.last_response.environment  # "sandbox" or "live"
+referral.last_response.api_version  # "v1"
+referral.last_response.rate_limit.remaining
+```
+
+## Methods
+
+| Method | Endpoint |
+| :--- | :--- |
+| `referrals.create(...)` | `POST /partners/referrals` |
+| `referrals.list(...)`, `referrals.list_auto_paging(...)` | `GET /partners/referrals` |
+| `referrals.retrieve(id)` | `GET /partners/referrals/{id}` |
+| `sessions.list(...)` | `GET /partners/sessions` |
+| `reports.retrieve(id)` | `GET /partners/reports/{id}` |
+| `reports.pdf(id)` | `GET /partners/reports/{id}/pdf`, as `bytes` with `.save(path)` |
+| `providers.list(...)` | `GET /partners/providers` |
+| `providers.search(...)` | `GET /partners/providers/search` (deprecated, use `providers.list`) |
+| `referral_links.create(...)` | `POST /partners/referral-links` |
+| `referral_links.list(...)`, `referral_links.list_auto_paging(...)` | `GET /partners/referral-links` |
+| `referral_links.update(id, status=...)` | `PATCH /partners/referral-links/{id}` |
+| `commercial.retrieve()` | `GET /partners/commercial` |
+| `commissions.list(...)`, `commissions.list_auto_paging(...)` | `GET /partners/commissions` |
+| `eligibility.check(member_id=...)` | `POST /partners/eligibility` |
+| `sandbox.advance_referral(id, status)` | `POST /sandbox/referrals/{id}/advance` |
+| `sandbox.trigger_webhook(type, referral_id=...)` | `POST /sandbox/trigger-webhook` |
+| `health()` | `GET /health` (no key sent; returns `degraded` instead of raising) |
+
+Every method takes `request_options={"timeout": ..., "max_network_retries": ..., "headers": {...}}`. `POST` methods also take `idempotency_key=`.
+
+## Configuration
+
+```python
+client = Rehabify(
+    os.environ["REHABIFY_API_KEY"],
+    base_url="https://api.physioaroundme.com/v1",
+    timeout=30.0,  # seconds, per attempt
+    max_network_retries=2,
+    app_info={"name": "acme-hmo-portal", "version": "3.2.0"},  # added to the User-Agent
+)
+```
+
+You can also pass `default_headers` (sent with every request) and `http_client` (a custom transport). The client is synchronous and thread-safe. In async code, call it from a worker thread, for example with `asyncio.to_thread`.
+
+## Versioning
+
+The SDK follows semantic versioning. New API fields and endpoints arrive in minor releases, and a new major version is the only kind that changes how you call the SDK. See [Versioning & deprecation](/docs/getting-started/versioning) and the package's `CHANGELOG.md`.

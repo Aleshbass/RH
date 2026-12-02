@@ -5941,6 +5941,73 @@ export default defineSchema({
     .index("by_partner_and_env", ["partnerId", "environment"])
     .index("by_partner_env_status", ["partnerId", "environment", "status"]),
 
+  // ─── Partner publishable keys (embeddable widget) ─────
+  // pk_test_… / pk_live_… keys are public by design (they ship in a web page). They can only
+  // create patient-consented leads for their organisation, and only from the allowed origins.
+  partnerPublishableKeys: defineTable({
+    partnerId: v.string(), // partner code
+    name: v.string(),
+    key: v.string(), // full publishable key (not a secret)
+    environment: v.union(v.literal("sandbox"), v.literal("live")),
+    allowedOrigins: v.array(v.string()), // "https://www.example.com" or "https://*.example.com"
+    status: v.union(v.literal("active"), v.literal("revoked")),
+    createdAt: v.number(),
+    createdBy: v.optional(v.string()),
+    updatedAt: v.optional(v.number()),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    revokedBy: v.optional(v.string()),
+  })
+    .index("by_key", ["key"])
+    .index("by_partner_env", ["partnerId", "environment"]),
+
+  // ─── Public status page (status.physioaroundme.com) ─────
+  // Latest synthetic check per component (one row each).
+  statusComponents: defineTable({
+    component: v.string(), // "api" | "webhooks" | "portal" | "docs" | "website" | "joy"
+    status: v.union(v.literal("operational"), v.literal("degraded"), v.literal("outage")),
+    latencyMs: v.optional(v.number()),
+    detail: v.optional(v.string()), // short reason, never PII
+    checkedAt: v.number(),
+    changedAt: v.number(),
+    failStreak: v.optional(v.number()), // consecutive failed checks (outage only after 2)
+  }).index("by_component", ["component"]),
+  // Daily uptime per component (UTC days, 90 kept).
+  statusDaily: defineTable({
+    component: v.string(),
+    day: v.string(), // YYYY-MM-DD
+    checks: v.number(),
+    degraded: v.number(),
+    outages: v.number(),
+    latencyTotalMs: v.number(),
+  })
+    .index("by_component_day", ["component", "day"])
+    .index("by_day", ["day"]),
+  // Incidents and scheduled maintenance, written by admins (Admin › Status).
+  statusIncidents: defineTable({
+    title: v.string(),
+    impact: v.union(v.literal("maintenance"), v.literal("minor"), v.literal("major"), v.literal("critical")),
+    status: v.union(
+      v.literal("scheduled"),
+      v.literal("investigating"),
+      v.literal("identified"),
+      v.literal("monitoring"),
+      v.literal("resolved")
+    ),
+    components: v.array(v.string()),
+    updates: v.array(v.object({ at: v.number(), status: v.string(), body: v.string() })),
+    startedAt: v.number(),
+    scheduledFor: v.optional(v.number()),
+    scheduledUntil: v.optional(v.number()),
+    resolvedAt: v.optional(v.number()),
+    notifyPartners: v.optional(v.boolean()),
+    createdBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_started", ["startedAt"])
+    .index("by_status", ["status"]),
+
   // ─── Partner Webhook Outbox (durable, retried deliveries) ─────
   // One row per event. The event id and payload never change across retries.
   partnerWebhookDeliveries: defineTable({

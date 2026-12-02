@@ -1,21 +1,151 @@
 ---
-title: Embed widget (coming soon)
-description: An embeddable JavaScript booking widget is planned but not yet available. Here's what to use today.
+title: Embed widget
+description: Add a Rehabify referral form to your website with one script tag and a publishable key. Patients consent, get a reference, and continue on WhatsApp with Joy.
 ---
 
-<Callout type="warn" title="Coming soon">The embeddable JavaScript widget isn't available yet. There's no script URL to include, no widget API, and no publishable key to configure. Any snippet claiming otherwise is out of date.</Callout>
+The widget is a small form (or a button that opens it) that you drop into any web page. A patient enters their name, phone and what they need help with, ticks consent, and gets a tracking code and a one-tap WhatsApp link to Joy. The referral is attributed to your organisation, appears in your portal and API with `source: "widget"`, and fires the usual [webhooks](/docs/webhooks/event-catalog).
 
-## What it will do
+It works on any site: plain HTML, WordPress, Webflow, Wix custom code, React, Vue or Angular. It renders inside a shadow root, so your CSS and ours never clash.
 
-The widget will let partners add a Rehabify referral or booking flow to their own website, attributed to them, without building a form or exposing a secret key. It will rely on publishable keys, which are also coming soon.
+## 1. Create a publishable key
 
-## What to use today
+In the [Partner Portal](https://partners.physioaroundme.com), go to **Developers → Website widget** and choose **Create publishable key**.
 
-| Need | Use now |
-| :--- | :--- |
-| A "Book physiotherapy" button on your site | Link the button to your [referral link](/docs/guides/no-code-referral-links) (`https://physioaroundme.com/r/<public_code>`). It opens a co-branded landing page and attributes the patient to you. |
-| A form styled like your own site | Post it to the [public lead endpoint](/docs/api-reference/referral-links#public-lead-capture). It's CORS-enabled and needs no API key. |
-| Referrals created from your backend | The [REST API](/docs/api-reference/referrals#create-a-referral) with a secret key, server-side only. |
-| A one-tap WhatsApp start for a specific patient | The referral's [WhatsApp deep link](/docs/sdks-widgets/whatsapp-deep-links). |
+- **Sandbox** (`pk_test_…`): leave allowed origins empty to test from anywhere, including `localhost`. Submissions create test referrals; no one is contacted.
+- **Live** (`pk_live_…`): needs approved production access and at least one allowed origin, such as `https://www.example.com` or `https://*.example.com`.
 
-We'll document the widget here when it launches.
+Publishable keys are safe in a web page. They can only send patient-consented requests to your organisation, from your allowed origins. Never put a secret `sk_` key in a page. See [Publishable keys](/docs/getting-started/authentication#publishable-keys).
+
+## 2. Add the snippet
+
+<Tabs items={["Inline form", "Button + dialog", "JavaScript"]}>
+<Tab>
+
+```html
+<div id="rehabify-referral"></div>
+<script src="https://physioaroundme.com/widget/v1.js" async
+  data-rehabify-key="pk_test_…"
+  data-target="#rehabify-referral"></script>
+```
+
+</Tab>
+<Tab>
+
+```html
+<div data-rehabify-widget
+  data-key="pk_live_…"
+  data-mode="button"
+  data-button-text="Book physiotherapy"></div>
+<script src="https://physioaroundme.com/widget/v1.js" async></script>
+```
+
+</Tab>
+<Tab>
+
+```html
+<script src="https://physioaroundme.com/widget/v1.js"></script>
+<script>
+  // Inline
+  RehabifyWidget.mount("#rehabify-referral", {
+    publishableKey: "pk_test_…",
+    partnerReference: "member-1234",
+    prefill: { firstName: "Ada", phone: "+2348000000003" },
+    onSuccess: (lead) => console.log("Referral", lead.tracking_code),
+    onError: (err) => console.warn(err.code, err.message),
+  });
+
+  // Or open the dialog from your own button
+  document.querySelector("#book").addEventListener("click", () => {
+    RehabifyWidget.open({ publishableKey: "pk_test_…" });
+  });
+</script>
+```
+
+</Tab>
+</Tabs>
+
+That's it. In the portal, **Preview here** shows the form with your key before you publish.
+
+## Options
+
+Set these as `data-` attributes (kebab-case) or as options to `RehabifyWidget.mount(target, options)` and `RehabifyWidget.open(options)`.
+
+| Option | Attribute | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `publishableKey` | `data-key` / `data-rehabify-key` | | Required. `pk_test_…` or `pk_live_…`. |
+| `mode` | `data-mode` | `inline` | `inline` renders the form; `button` renders a button that opens it in a dialog. |
+| `buttonText` | `data-button-text` | `Book physiotherapy` | Button label in `button` mode. |
+| `submitText` | `data-submit-text` | `Request a call back` | Submit button label. |
+| `title` | `data-title` | `Get a physiotherapist` | Form heading. |
+| `partnerReference` | `data-reference` | | Your reference for this patient or campaign. Returned as `partner_reference`. |
+| `accentColor` | `data-color` | `#00cd0f` | Hex colour for buttons. Text colour is picked for contrast. |
+| `prefill` | | | `{ firstName, lastName, phone, email, city, reason }`. |
+| `onReady(info)` | | | Called with `{ environment, partner }` once the form loads. |
+| `onSuccess(lead)` | | | Called with the [lead](#endpoints) after a successful submission. |
+| `onError(error)` | | | Called with `{ code, message, status, requestId }`. |
+| `onClose()` | | | Dialog closed (`open()` and `button` mode). |
+
+`mount` returns `{ unmount() }`. `open` returns `{ close() }`. `RehabifyWidget.version` is the loaded version.
+
+## What patients see
+
+1. Your logo and name, with "and Rehabify Health".
+2. First name, phone (WhatsApp), and optional last name, email, city, visit type (home or video, from your organisation's care modes) and what they need help with.
+3. An unticked consent box linking to Rehabify's [privacy notice](https://physioaroundme.com/privacy-policy). The form won't submit without it.
+4. On success: their tracking code, **Continue on WhatsApp now** (opens Joy with the code) and **Track your request**.
+
+If the same phone or email was submitted to you in the last 24 hours, they see "We already have your request" and no duplicate referral is created. Sandbox keys show a **Test mode** badge.
+
+## Endpoints
+
+The widget calls two CORS-enabled endpoints. You can call them from your own form too, with the same publishable key.
+
+```http
+GET  /widget/config?key=pk_test_…
+POST /widget/leads
+```
+
+Send the key as `Authorization: Bearer pk_…`, or as `?key=` (config) and `publishable_key` in the body (leads). The page's `Origin` must be one of the key's allowed origins.
+
+```js title="Your own form"
+const res = await fetch("https://api.physioaroundme.com/v1/widget/leads", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: "Bearer pk_live_…" },
+  body: JSON.stringify({
+    patient: { first_name: "Ada", last_name: "Okafor", phone: "+2348012345678", city: "Lagos" },
+    need: { reason: "Lower back pain", preferred_care_mode: "in_person" },
+    consent: { granted: true, privacy_notice_version: "2026-09-01" }, // the patient ticked the box
+    partner_reference: "member-1234",
+  }),
+});
+const lead = await res.json();
+// 201 { object: "lead", tracking_code: "RHB-…", status: "received", duplicate: false, environment: "live",
+//       tracking_url: "https://physioaroundme.com/track/RHB-…", whatsapp_intake_url: "https://wa.me/…" }
+```
+
+The body is the same as the [public lead endpoint](/docs/api-reference/referral-links#public-lead-capture), plus optional `partner_reference` and `page_url`. A repeat within 24 hours returns `200` with `duplicate: true` and no tracking code.
+
+| HTTP | Code | When |
+| :--- | :--- | :--- |
+| 401 | [`missing_publishable_key`](/docs/getting-started/errors#missing_publishable_key), [`invalid_publishable_key`](/docs/getting-started/errors#invalid_publishable_key) | No key, or an unknown or revoked key |
+| 401 | [`secret_key_in_browser`](/docs/getting-started/errors#secret_key_in_browser) | A secret key was sent. Revoke it. |
+| 403 | [`origin_not_allowed`](/docs/getting-started/errors#origin_not_allowed) | The page isn't in the key's allowed origins |
+| 403 | [`partner_inactive`](/docs/getting-started/errors#partner_inactive), [`production_access_required`](/docs/getting-started/errors#production_access_required) | Your organisation can't use this environment |
+| 422 | `validation_error`, `consent_required` | A field is invalid, or consent is missing |
+| 429 | `rate_limit_exceeded` | More than 5 submissions in 10 minutes from one visitor, or 60 a minute for the key |
+
+Setup problems (the 401 and 403 errors) are logged to the browser console with the `request_id`; patients see a short "this form isn't available" message.
+
+## Content Security Policy
+
+If your site sends a CSP header, allow:
+
+```text
+script-src  https://physioaroundme.com
+connect-src https://api.physioaroundme.com
+img-src     https:   (your logo, served from Rehabify's storage)
+```
+
+## Testing
+
+With a `pk_test_` key, use the sandbox [magic phone numbers](/docs/sandbox/testing#magic-phone-numbers): `+2348000000003` walks the referral through every status in about 35 seconds, firing each webhook.

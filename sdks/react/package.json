@@ -1,0 +1,48 @@
+{
+  "name": "@rehabify/react",
+  "version": "1.0.0",
+  "description": "React components for the Rehabify referral widget (publishable keys).",
+  "license": "MIT",
+  "homepage": "https://docs.physioaroundme.com/sdks-widgets/react-component",
+  "keywords": [
+    "rehabify",
+    "physiotherapy",
+    "referral",
+    "widget",
+    "react"
+  ],
+  "type": "module",
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "peerDependencies": {
+    "react": ">=17"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "node build.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "typescript": "^5.6.0"
+  }
+}

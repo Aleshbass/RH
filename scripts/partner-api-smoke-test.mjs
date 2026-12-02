@@ -62,6 +62,34 @@ console.log("Authentication & errors");
   check("unknown endpoint → 404 resource_not_found", nf.status === 404 && nf.data?.error?.code === "resource_not_found");
 }
 
+console.log("\nPlatform endpoints");
+{
+  const health = await call("GET", "/health", { key: null });
+  check("GET /health → 200 ok", health.status === 200 && health.data?.status === "ok", JSON.stringify(health.data));
+  check("X-Rehabify-Api-Version: v1", health.headers.get("x-rehabify-api-version") === "v1");
+  const status = await call("GET", "/status", { key: null });
+  check("GET /status lists components", status.status === 200 && Array.isArray(status.data?.components), String(status.status));
+  const changelog = await call("GET", "/changelog", { key: null });
+  check("GET /changelog lists entries", changelog.status === 200 && changelog.data?.data?.length > 0);
+  const spec = await call("GET", "/openapi.json", { key: null });
+  check("GET /openapi.json is OpenAPI 3.1", spec.status === 200 && String(spec.data?.openapi).startsWith("3.1"));
+}
+
+console.log("\nWidget (publishable keys)");
+{
+  const noKey = await call("GET", "/widget/config", { key: null });
+  check("widget config without key → 401 missing_publishable_key", noKey.status === 401 && noKey.data?.error?.code === "missing_publishable_key");
+  const secret = await call("GET", `/widget/config?key=${encodeURIComponent(KEY)}`, { key: null });
+  check("secret key in widget → 401 secret_key_in_browser", secret.status === 401 && secret.data?.error?.code === "secret_key_in_browser");
+  const unknown = await call("GET", `/widget/config?key=pk_test_${"x".repeat(32)}`, { key: null });
+  check("unknown publishable key → 401 invalid_publishable_key", unknown.status === 401 && unknown.data?.error?.code === "invalid_publishable_key");
+  if (process.env.PARTNER_PUBLISHABLE_KEY) {
+    const pk = process.env.PARTNER_PUBLISHABLE_KEY;
+    const config = await call("GET", `/widget/config?key=${encodeURIComponent(pk)}`, { key: null });
+    check("widget config with pk_test_ → 200", config.status === 200 && config.data?.object === "widget_config", JSON.stringify(config.data));
+  }
+}
+
 console.log("\nReferrals");
 let referral;
 {

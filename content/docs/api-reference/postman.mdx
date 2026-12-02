@@ -1,0 +1,34 @@
+---
+title: Postman & OpenAPI
+description: Try every endpoint without writing code, and generate clients from the OpenAPI 3.1 document.
+---
+
+## Postman
+
+1. Download the [collection](https://physioaroundme.com/postman/rehabify-partner-api.postman_collection.json) and the [sandbox environment](https://physioaroundme.com/postman/rehabify-sandbox.postman_environment.json). In Postman, choose **Import** and drop both files in, or paste the links.
+2. Select the **Rehabify sandbox** environment and set:
+   - `secret_key` to your `sk_test_…` key (**Developers → API keys**).
+   - `publishable_key` to your `pk_test_…` key, for the **Widget** folder (**Developers → Website widget**).
+3. Send **Referrals → Create a referral**. It saves the new referral's tracking code as `referral_id`, so **Retrieve**, **Sessions**, **Reports** and **Sandbox → Advance** work straight after.
+
+Every `POST` gets a fresh `Idempotency-Key` automatically. **Create a referral link** saves `link_id` and `public_code` for the link and public lead requests.
+
+<Callout type="warn" title="Keep live keys out of shared workspaces">Use the sandbox environment for exploring. If you add a live environment, mark `secret_key` as a secret and don't share it in a team workspace.</Callout>
+
+## OpenAPI
+
+The full API is described in an OpenAPI 3.1 document:
+
+```text
+https://api.physioaroundme.com/v1/openapi.json
+```
+
+It covers every endpoint, request and response schema, error, header and webhook payload, with examples. Use it to:
+
+- Import into Insomnia, Bruno, Hoppscotch or Stoplight.
+- Generate a typed client in any language, for example with `openapi-generator-cli generate -i https://api.physioaroundme.com/v1/openapi.json -g go -o ./rehabify`.
+- Validate your mocks and contract tests.
+
+For Node.js and Python, the [official SDKs](/docs/sdks-widgets) are easier: they add retries, idempotency keys, pagination and webhook verification.
+
+The document's `info.version` changes with every release. See the [changelog](/docs/changelog) for what changed.

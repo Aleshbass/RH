@@ -5,6 +5,8 @@
     "quickstart",
     "authentication",
     "conventions",
-    "errors"
+    "errors",
+    "versioning",
+    "status"
   ]
 }

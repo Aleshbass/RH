@@ -15,6 +15,7 @@ import {
   PUBLIC_REFERRAL_STATUSES,
   findPartnerReferral,
   hasProductionAccess,
+  hasSandboxAccess,
   isPartnerApproved,
   iso,
   referralEnv,
@@ -40,6 +41,17 @@ import { DEFAULT_REVENUE_SETTINGS } from "./platformSettings";
 const envV = v.union(v.literal("sandbox"), v.literal("live"));
 const notFound = { ok: false as const, status: 404, code: "referral_not_found", message: "No referral with that id, tracking code or partner_reference exists in this environment." };
 
+// ─── Health ──────────────────────────────────────────────────────────────────
+
+/** GET /v1/health: proves the gateway, this deployment and the database answer (no data returned). */
+export const ping = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    await ctx.db.query("partnerGatewayNonces").withIndex("by_expires").first();
+    return { ok: true as const, time: Date.now() };
+  },
+});
+
 // ─── Authentication ──────────────────────────────────────────────────────────
 
 export const authenticate = internalQuery({
@@ -58,9 +70,12 @@ export const authenticate = internalQuery({
       .withIndex("by_code", (q) => q.eq("code", key.partnerId))
       .first();
     if (!partner) return { ok: false as const, code: "invalid_api_key" };
-    if (!isPartnerApproved(partner)) return { ok: false as const, code: "partner_inactive" };
-    if (key.environment === "live" && !hasProductionAccess(partner)) {
-      return { ok: false as const, code: "production_access_required" };
+    if (key.environment === "sandbox") {
+      // Sandbox is self-serve: pending applications can build and test before approval.
+      if (!hasSandboxAccess(partner)) return { ok: false as const, code: "partner_inactive" };
+    } else {
+      if (!isPartnerApproved(partner)) return { ok: false as const, code: "partner_inactive" };
+      if (!hasProductionAccess(partner)) return { ok: false as const, code: "production_access_required" };
     }
     return {
       ok: true as const,
@@ -583,21 +598,50 @@ export const listCommissions = internalQuery({
   handler: async (ctx, args) => {
     if (args.environment !== "live") return { ok: true as const, data: [], hasMore: false, nextCursor: null };
     const limit = Math.min(Math.max(Math.floor(args.limit), 1), 100);
-    let page;
-    try {
-      const base = args.billingPeriod
-        ? ctx.db
-            .query("partnerCommissions")
-            .withIndex("by_partner_and_period", (q) => q.eq("partnerId", args.partnerCode).eq("billingPeriod", args.billingPeriod))
-        : ctx.db.query("partnerCommissions").withIndex("by_partner_id", (q) => q.eq("partnerId", args.partnerCode));
-      page = await base.order("desc").paginate({ numItems: args.status ? 200 : limit, cursor: args.cursor ?? null });
-    } catch {
-      return { ok: false as const, status: 400, code: "invalid_parameter", message: "cursor is invalid or expired.", param: "cursor" };
+    // Cursor = "cm_<_creationTime of the last row returned or scanned>". Filters are applied while
+    // scanning, so no matching row is ever skipped between pages.
+    let before: number | null = null;
+    if (args.cursor) {
+      const m = /^cm_(\d+(?:\.\d+)?)$/.exec(args.cursor);
+      if (!m) return { ok: false as const, status: 400, code: "invalid_parameter", message: "cursor is invalid or expired.", param: "cursor" };
+      before = Number(m[1]);
     }
-    const rows = page.page
-      .filter((c) => c.environment !== "sandbox")
-      .filter((c) => !args.status || publicCommissionStatus(c) === args.status)
-      .slice(0, limit)
+    const scan = (
+      args.billingPeriod
+        ? ctx.db.query("partnerCommissions").withIndex("by_partner_and_period", (q) => {
+            const r = q.eq("partnerId", args.partnerCode).eq("billingPeriod", args.billingPeriod);
+            return before !== null ? r.lt("_creationTime", before) : r;
+          })
+        : ctx.db.query("partnerCommissions").withIndex("by_partner_id", (q) => {
+            const r = q.eq("partnerId", args.partnerCode);
+            return before !== null ? r.lt("_creationTime", before) : r;
+          })
+    ).order("desc");
+    const MAX_SCAN = 1000;
+    const matches: Doc<"partnerCommissions">[] = [];
+    let scanned = 0;
+    let lastScanned: number | null = null;
+    let hasMore = false;
+    for await (const c of scan) {
+      if (scanned >= MAX_SCAN) {
+        hasMore = true; // stop scanning; the next page continues from the last row looked at
+        break;
+      }
+      scanned++;
+      const wanted = c.environment !== "sandbox" && (!args.status || publicCommissionStatus(c) === args.status);
+      if (matches.length === limit) {
+        if (wanted) {
+          hasMore = true; // another matching row exists past this page
+          break;
+        }
+        continue;
+      }
+      lastScanned = c._creationTime;
+      if (wanted) matches.push(c);
+    }
+    const cursorAt = matches.length === limit ? matches[matches.length - 1]._creationTime : lastScanned;
+    const nextCursor = hasMore && cursorAt !== null ? `cm_${cursorAt}` : null;
+    const rows = matches
       .map((c) => ({
         object: "commission",
         id: c._id,
@@ -613,7 +657,7 @@ export const listCommissions = internalQuery({
         earned_at: iso(c.earnedAt),
         paid_at: iso(c.paidAt ?? c.settledAt),
       }));
-    return { ok: true as const, data: rows, hasMore: !page.isDone, nextCursor: page.isDone ? null : page.continueCursor };
+    return { ok: true as const, data: rows, hasMore: nextCursor !== null, nextCursor };
   },
 });
 

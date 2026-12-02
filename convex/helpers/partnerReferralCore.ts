@@ -13,6 +13,7 @@ import {
   generateTrackingCode,
   internalStatusFor,
   isForwardTransition,
+  hasSandboxAccess,
   isPartnerApproved,
   iso,
   joyWhatsAppNumber,
@@ -126,7 +127,12 @@ export async function findDuplicateReference(ctx: QueryCtx | MutationCtx, partne
     .first();
 }
 
-const CONVERSION_SOURCE = { api: "api", portal: "partner_portal", doctor: "doctor_referral" } as const;
+const CONVERSION_SOURCE = { api: "api", portal: "partner_portal", doctor: "doctor_referral", widget: "partner_widget" } as const;
+
+/** Sandbox is self-serve (pending organisations may test); live needs an approved organisation. */
+function partnerCanUse(partner: Doc<"partners">, env: PartnerEnv): boolean {
+  return env === "sandbox" ? hasSandboxAccess(partner) : isPartnerApproved(partner);
+}
 
 /**
  * Creates a partner referral (API, partner portal, or a referring doctor's portal).
@@ -139,12 +145,12 @@ export async function createReferralCore(
     partnerCode: string;
     environment: PartnerEnv;
     input: ReferralInput;
-    source: "api" | "portal" | "doctor";
+    source: "api" | "portal" | "doctor" | "widget";
     referringDoctorId?: Id<"users">;
   }
 ): Promise<{ ok: true; referral: Record<string, unknown> } | CoreError> {
   const partner = await partnerByCode(ctx, args.partnerCode);
-  if (!partner || !isPartnerApproved(partner)) return fail(403, "partner_inactive", "This partner organisation is not active.");
+  if (!partner || !partnerCanUse(partner, args.environment)) return fail(403, "partner_inactive", "This partner organisation is not active.");
   const { input } = args;
   if (!input.consent.granted) {
     return fail(422, "consent_required", "consent.granted must be true: confirm the patient agreed to be contacted by Rehabify.", { param: "consent.granted" });
@@ -404,7 +410,30 @@ export async function submitLeadCore(
     return fail(410, "link_inactive", "This referral link is no longer active.");
   }
   const partner = await partnerByCode(ctx, link.partnerId);
-  if (!partner || !isPartnerApproved(partner)) return fail(410, "link_inactive", "This referral link is no longer active.");
+  if (!partner || !partnerCanUse(partner, linkEnv(link))) return fail(410, "link_inactive", "This referral link is no longer active.");
+  return createPatientLead(ctx, partner, linkEnv(link), input, { kind: "link", link, publicCode });
+}
+
+/** Where a patient-submitted lead came from: a no-code referral link or the embeddable widget. */
+export type LeadSource =
+  | { kind: "link"; link: Doc<"partnerReferralLinks">; publicCode: string }
+  | { kind: "widget"; keyId: Id<"partnerPublishableKeys">; origin: string | null; partnerReference?: string; pageUrl?: string };
+
+/**
+ * A lead the PATIENT submitted (they ticked consent themselves): referral link landing pages and
+ * the embeddable widget. Same pipeline as the API from here on: tracking code, consent record,
+ * care-team outreach (live only), referral.created webhook. Repeats within 24 h are de-duplicated
+ * and never reveal the existing tracking code.
+ */
+export async function createPatientLead(
+  ctx: MutationCtx,
+  partner: Doc<"partners">,
+  env: PartnerEnv,
+  input: LeadInput,
+  source: LeadSource
+): Promise<{ ok: true; duplicate: boolean; trackingCode: string | null; environment: PartnerEnv } | CoreError> {
+  const now = Date.now();
+  const link = source.kind === "link" ? source.link : null;
   if (!input.consentGranted) return fail(422, "consent_required", "Please confirm that Rehabify may contact you.", { param: "consent.granted" });
 
   const phone = input.phone ? normalizePhone(input.phone) : null;
@@ -412,7 +441,6 @@ export async function submitLeadCore(
   const email = input.email?.trim().toLowerCase() || undefined;
   if (!phone && !email) return fail(422, "validation_error", "A phone number or email address is required.", { param: "patient.phone" });
 
-  const env = linkEnv(link);
   const dayAgo = now - 24 * 60 * 60 * 1000;
   if (phone) {
     const samePhone = await ctx.db
@@ -434,12 +462,21 @@ export async function submitLeadCore(
 
   const trackingCode = await generateTrackingCode(ctx);
   const privacyNoticeVersion = input.privacyNoticeVersion?.slice(0, 50) || "2026-09-01";
+  const consentMethod = source.kind === "link" ? "partner_landing" : "partner_widget";
+  const widgetMeta: Record<string, string> = {};
+  if (source.kind === "widget") {
+    widgetMeta.source = "widget";
+    if (source.origin) widgetMeta.origin = source.origin.slice(0, 200);
+    if (source.pageUrl) widgetMeta.page_url = source.pageUrl.slice(0, 300);
+  }
   const referralId = await ctx.db.insert("inboundReferrals", {
     partnerId: partner.code,
-    linkId: link._id,
-    campaignName: link.campaignName,
-    firstClickAt: now,
-    conversionSource: "partner_link",
+    linkId: link?._id,
+    campaignName: link?.campaignName,
+    firstClickAt: link ? now : undefined,
+    conversionSource: source.kind === "link" ? "partner_link" : "partner_widget",
+    partnerExternalId: source.kind === "widget" ? source.partnerReference : undefined,
+    partnerMetadata: source.kind === "widget" ? widgetMeta : undefined,
     trackingCode,
     patientFirstName: input.firstName.trim(),
     patientLastName: (input.lastName ?? "").trim(),
@@ -451,12 +488,12 @@ export async function submitLeadCore(
     preferredLanguage: input.preferredLanguage || "en",
     reason: input.reason?.trim() || undefined,
     condition: input.reason?.trim() || undefined,
-    preferredCareMode: internalCareMode(input.preferredCareMode ?? link.defaultCareMode),
+    preferredCareMode: internalCareMode(input.preferredCareMode ?? link?.defaultCareMode),
     preferredContactChannel: input.preferredContactChannel || "whatsapp",
     nextStep: "contact_me",
     consentGranted: true,
     consentCapturedAt: now,
-    consentMethod: "partner_landing",
+    consentMethod,
     consentPrivacyNoticeVersion: privacyNoticeVersion,
     status: "received",
     environment: env,
@@ -469,7 +506,7 @@ export async function submitLeadCore(
     patientEmail: email,
     granted: true,
     capturedAt: now,
-    method: "partner_landing",
+    method: consentMethod,
     privacyNoticeVersion,
   });
   await ctx.db.insert("referralEvents", {
@@ -477,9 +514,12 @@ export async function submitLeadCore(
     eventName: "lead.submitted",
     occurredAt: now,
     actorType: "patient",
-    metadata: { publicCode, campaignName: link.campaignName, environment: env },
+    metadata:
+      source.kind === "link"
+        ? { publicCode: source.publicCode, campaignName: link?.campaignName, environment: env }
+        : { source: "widget", origin: source.origin, environment: env },
   });
-  await bumpLinkCounter(ctx, link._id, "leads");
+  if (link) await bumpLinkCounter(ctx, link._id, "leads");
 
   if (env === "live") {
     const channel = input.preferredContactChannel;
@@ -491,11 +531,12 @@ export async function submitLeadCore(
       createdAt: now,
       updatedAt: now,
     });
-    await notifyAdmins(ctx, "New Partner Referral Lead", `${partner.name} link ${publicCode}: ${input.firstName} (${trackingCode})`, {
+    const via = source.kind === "link" ? `link ${source.publicCode}` : "website widget";
+    await notifyAdmins(ctx, "New Partner Referral Lead", `${partner.name} ${via}: ${input.firstName} (${trackingCode})`, {
       referralId,
       trackingCode,
       partnerCode: partner.code,
-      publicCode,
+      ...(source.kind === "link" ? { publicCode: source.publicCode } : { source: "widget" }),
     });
     // A referring doctor hears straight away that their link worked
     if (partner.type === "doctor") await notifyDoctorOfLinkLead(ctx, referralId);

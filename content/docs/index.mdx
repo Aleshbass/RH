@@ -7,7 +7,7 @@ Rehabify Health connects patients with MRTBN-licensed physiotherapists across Ni
 
 The **Rehabify Partner Platform** lets HMOs, hospitals and clinics, employers, gyms and digital health products send patients to Rehabify, follow each referral's progress, and reconcile commissions on the care they generate.
 
-## Three ways to integrate
+## Ways to integrate
 
 You can use any combination of these options.
 
@@ -16,6 +16,8 @@ You can use any combination of these options.
 | **[REST API](/docs/api-reference)** | Create referrals from your own system and read their status, sessions and progress reports. | HMOs, EHRs, telemedicine and health apps |
 | **[No-code referral links](/docs/guides/no-code-referral-links)** | Share a co-branded link or QR code. Patients refer themselves through a short form on physioaroundme.com. | Clinics, employers, gyms and campaigns that have no engineering capacity |
 | **[Webhooks](/docs/webhooks)** | Get a signed, real-time event every time a referral changes status. | Anyone who needs to keep their own records in sync automatically |
+| **[Website widget](/docs/sdks-widgets/embed-widget)** | Paste one script tag to add a referral form to your site. | Any partner with a website |
+| **[SDKs](/docs/sdks-widgets)** | Node.js and Python libraries with retries, pagination and webhook checks built in. | Backend teams |
 
 ## The referral journey
 
@@ -40,7 +42,7 @@ Sandbox and live share one base URL. The API key you send decides which environm
 | Patients | Test data only. Nobody is contacted, and no emails or WhatsApp messages are sent. | Real patients are contacted by Rehabify's care team and Joy. |
 | Providers | Simulated | Verified physiotherapists |
 | Commissions | Never earned | Earned on verified paid bookings |
-| Available | Once Rehabify approves your organisation | Once Rehabify approves your production access |
+| Available | As soon as you sign up (self-serve) | Once Rehabify approves your organisation and production access |
 
 See [Authentication](/docs/getting-started/authentication) for keys and the go-live process, and [Sandbox & testing](/docs/sandbox/testing) for magic phone numbers and test endpoints.
 
@@ -75,9 +77,12 @@ See [Authentication](/docs/getting-started/authentication) for keys and the go-l
 | API base URL | `https://api.physioaroundme.com/v1` |
 | Partner Portal (keys, webhooks, referral links, go-live) | https://partners.physioaroundme.com |
 | Documentation | https://docs.physioaroundme.com |
-| OpenAPI spec | https://physioaroundme.com/openapi.json |
+| OpenAPI spec | https://api.physioaroundme.com/v1/openapi.json |
+| Postman collection | [Postman & OpenAPI](/docs/api-reference/postman) |
+| Status page | https://status.physioaroundme.com |
+| Changelog (RSS) | https://docs.physioaroundme.com/changelog.xml |
 | Patient site | https://physioaroundme.com |
-| Joy on WhatsApp | +234 806 152 5811 (`https://wa.me/2348061525811`) |
+| Joy on WhatsApp | +234 812 261 5453 (`https://wa.me/2348122615453`) |
 
 ## Need help?
 

@@ -6,9 +6,9 @@ description: The path from partner application to live referrals, and which inte
 ## From application to live referrals
 
 <Steps>
-<Step title="1. Apply for partner access">
+<Step title="1. Sign up">
 
-Apply in the [Partner Portal](https://partners.physioaroundme.com). Rehabify reviews your organisation. Once it's approved, you get sandbox access, which includes test API keys and a sandbox webhook endpoint.
+Sign up in the [Partner Portal](https://partners.physioaroundme.com) and tell us about your organisation. Your **sandbox opens straight away**: test API keys, publishable keys for the website widget, a sandbox webhook endpoint and test referral links. Rehabify reviews your application in the background.
 
 </Step>
 <Step title="2. Create a sandbox API key">
@@ -23,7 +23,7 @@ Follow the [Quickstart](/docs/getting-started/quickstart). Then use the [magic p
 </Step>
 <Step title="4. Request production access">
 
-In the Partner Portal, choose **Request production access** and complete the go-live checklist. Our [Go-live checklist](/docs/api-reference/partner-integration-v1) lists what we look for.
+Once your organisation is approved, choose **Request production access** in the Partner Portal and complete the go-live checklist. Our [Go-live checklist](/docs/api-reference/partner-integration-v1) lists what we look for.
 
 </Step>
 <Step title="5. Go live">
@@ -39,6 +39,9 @@ Once Rehabify approves production access, create a `sk_live_` key, set your live
 | :--- | :--- | :--- |
 | Refer patients from your own product or EHR | REST API | [Create a referral](/docs/api-reference/referrals#create-a-referral) |
 | Refer patients without any engineering work | No-code referral links | [No-code referral links guide](/docs/guides/no-code-referral-links) |
+| Add a referral form to your website | Embeddable widget (publishable key) | [Embed widget](/docs/sdks-widgets/embed-widget) |
+| Call the API from Node.js or Python | Official SDKs | [Node.js](/docs/sdks-widgets/node) and [Python](/docs/sdks-widgets/python) |
+| Explore the API without writing code | Postman collection | [Postman & OpenAPI](/docs/api-reference/postman) |
 | Keep your records in sync automatically | Webhooks | [Webhooks overview](/docs/webhooks) |
 | Let patients start a chat with Joy from SMS, email or a QR code | WhatsApp deep links | [WhatsApp deep links](/docs/sdks-widgets/whatsapp-deep-links) |
 | Follow treatment progress | Sessions and progress reports | [Sessions](/docs/api-reference/sessions) and [Progress reports](/docs/api-reference/clinical-reports) |
@@ -62,6 +65,7 @@ Every response tells you which environment handled the request and gives you an 
 HTTP/1.1 201 Created
 Content-Type: application/json
 X-Request-Id: req_5f2c9a1b7d3e4f60a1b2c3d4
+X-Rehabify-Api-Version: v1
 X-Rehabify-Environment: sandbox
 X-RateLimit-Limit: 10
 X-RateLimit-Remaining: 9
@@ -78,5 +82,11 @@ X-RateLimit-Reset: 1791883801
   </Card>
   <Card title="Authentication" href="/docs/getting-started/authentication">
     How keys work, and how to rotate and revoke them.
+  </Card>
+  <Card title="Changelog" href="/docs/changelog">
+    What changed in the API, and when. Subscribe by RSS.
+  </Card>
+  <Card title="Status" href="/docs/getting-started/status">
+    Live uptime, incidents and the health endpoint.
   </Card>
 </Cards>

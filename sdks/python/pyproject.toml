@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rehabify"
+version = "1.0.0"
+description = "Official Python SDK for the Rehabify Partner API: referrals, sessions, progress reports, providers, referral links, commissions and signed webhooks."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Rehabify Health", email = "partners@physioaroundme.com" }]
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["rehabify", "physiotherapy", "referrals", "partner-api", "webhooks", "sdk"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://physioaroundme.com"
+Documentation = "https://docs.physioaroundme.com/sdks-widgets/python"
+Changelog = "https://github.com/Aleshbass/RH/blob/main/sdks/python/CHANGELOG.md"
+Source = "https://github.com/Aleshbass/RH/tree/main/sdks/python"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rehabify"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/rehabify", "tests", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]

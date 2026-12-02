@@ -1,0 +1,88 @@
+---
+title: Status & uptime
+description: The public status page, the health and status endpoints, incident emails, and what to do when something fails.
+---
+
+## Status page
+
+**[status.physioaroundme.com](https://status.physioaroundme.com)** (also at [physioaroundme.com/status](https://physioaroundme.com/status)) shows the live state and 90-day uptime of:
+
+| Component | What it covers |
+| :--- | :--- |
+| Partner API | `api.physioaroundme.com`: referrals, sessions, reports and links |
+| Webhook delivery | Our queue of signed referral events. A failing endpoint of yours doesn't count against it. |
+| Partner Portal | `partners.physioaroundme.com` |
+| Website and patient app | `physioaroundme.com`, bookings and video visits |
+| Joy on WhatsApp | Patient intake and booking on WhatsApp |
+| Developer docs | `docs.physioaroundme.com` |
+
+Each component is checked from outside our servers every 5 minutes. One failed check shows **Degraded**; two in a row show **Outage**. When our team posts an incident or maintenance, it overrides the automatic status of the components it names.
+
+Subscribe with the [RSS feed](https://status.physioaroundme.com/feed.xml). Approved organisations also get incident and maintenance emails at their technical contact address.
+
+## Health endpoint
+
+```http
+GET /health
+```
+
+No key needed, and it never counts against your rate limit. Use it for your own uptime monitor.
+
+```json title="200 OK"
+{
+  "object": "health",
+  "status": "ok",
+  "time": "2026-12-02T09:30:00.000Z",
+  "version": "v1",
+  "latency_ms": 41
+}
+```
+
+It returns `503` with `"status": "degraded"` when the API can't reach its database.
+
+## Status endpoint
+
+```http
+GET /status
+```
+
+The status page as JSON, also without a key: overall `status` (`operational`, `degraded`, `partial_outage`, `major_outage` or `maintenance`), each component with `status`, `latency_ms` and `uptime_90d`, plus `active_incidents` and `scheduled_maintenance`. It's cached for 30 seconds.
+
+<Tabs items={["cURL", "Node.js", "Python"]}>
+<Tab>
+
+```bash
+curl https://api.physioaroundme.com/v1/status
+```
+
+</Tab>
+<Tab>
+
+```js
+const res = await fetch("https://api.physioaroundme.com/v1/status");
+const status = await res.json();
+const api = status.components.find((c) => c.id === "api");
+console.log(status.status, api.status, api.uptime_90d);
+```
+
+</Tab>
+<Tab>
+
+```python
+import requests
+
+status = requests.get("https://api.physioaroundme.com/v1/status", timeout=10).json()
+api = next(c for c in status["components"] if c["id"] == "api")
+print(status["status"], api["status"], api["uptime_90d"])
+```
+
+</Tab>
+</Tabs>
+
+## When a request fails
+
+1. Retry `429`, `500`, `502`, `503` and `504` with exponential backoff. Reuse the same `Idempotency-Key` for `POST` requests, so a retry never creates a duplicate. The [SDKs](/docs/sdks-widgets) do this for you.
+2. Check the status page.
+3. If the problem isn't listed, email [partners@physioaroundme.com](mailto:partners@physioaroundme.com) with the `request_id` from the error (or the `X-Request-Id` header), the time and the endpoint.
+
+Webhooks that fail during an incident are retried for about 2 days (see [Retry policy](/docs/webhooks/retry-policy)), and you can resend any event from **Developers → Webhooks**.

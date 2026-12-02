@@ -1,0 +1,234 @@
+name: SDKs
+
+# Tests the Node.js and Python SDKs on every change to sdks/**, and publishes them on tags:
+#   sdk-node-v1.2.3    → npm   (@rehabify/node), needs the NPM_TOKEN secret
+#   sdk-python-v1.2.3  → PyPI  (rehabify), via trusted publishing (no token)
+#   sdk-react-v1.2.3   → npm   (@rehabify/react), needs the NPM_TOKEN secret
+#
+# One-time PyPI setup: on pypi.org add a trusted publisher for project "rehabify" with
+# owner/repo of this repository, workflow "sdk-release.yml" and environment "pypi".
+# One-time GitHub setup: create the "pypi" and "npm" environments (optionally with required reviewers).
+
+on:
+  pull_request:
+    paths:
+      - "sdks/**"
+      - ".github/workflows/sdk-release.yml"
+  push:
+    branches: [main]
+    paths:
+      - "sdks/**"
+      - ".github/workflows/sdk-release.yml"
+    tags:
+      - "sdk-node-v*"
+      - "sdk-python-v*"
+      - "sdk-react-v*"
+  workflow_dispatch:
+
+concurrency:
+  group: sdks-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  node-test:
+    name: Node.js ${{ matrix.node }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/sdk-python-v') && !startsWith(github.ref, 'refs/tags/sdk-react-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22, 24]
+    defaults:
+      run:
+        working-directory: sdks/node
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - name: Pack and import the tarball
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          echo '{"name":"consumer","private":true}' > package.json
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/rehabify-node-*.tgz
+          node --input-type=module -e 'import Rehabify from "@rehabify/node"; console.log("esm", Rehabify.VERSION)'
+          node -e 'const { Rehabify } = require("@rehabify/node"); console.log("cjs", Rehabify.VERSION)'
+
+  react-test:
+    name: React package
+    if: ${{ !startsWith(github.ref, 'refs/tags/sdk-node-v') && !startsWith(github.ref, 'refs/tags/sdk-python-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdks/react
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+
+  publish-react:
+    name: Publish @rehabify/react to npm
+    if: startsWith(github.ref, 'refs/tags/sdk-react-v')
+    needs: react-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    defaults:
+      run:
+        working-directory: sdks/react
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#sdk-react-v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $PKG_VERSION" >&2
+            exit 1
+          fi
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  python-test:
+    name: Python ${{ matrix.python }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/sdk-node-v') && !startsWith(github.ref, 'refs/tags/sdk-react-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Python ${{ matrix.python }}
+        run: |
+          uv python install ${{ matrix.python }}
+          uv venv --python ${{ matrix.python }} "$RUNNER_TEMP/venv"
+      - name: Unit tests (source tree)
+        run: '"$RUNNER_TEMP/venv/bin/python" -I -W error::DeprecationWarning -m unittest discover -s tests -v'
+      - name: Build, install the wheel and test it
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/dist"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP"/dist/rehabify-*-py3-none-any.whl
+          REHABIFY_TEST_INSTALLED=1 "$RUNNER_TEMP/venv/bin/python" -I -m unittest discover -s tests
+
+  python-typecheck:
+    name: Python type check
+    if: ${{ !startsWith(github.ref, 'refs/tags/sdk-node-v') && !startsWith(github.ref, 'refs/tags/sdk-react-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uvx mypy --strict sdks/python/src/rehabify
+
+  publish-node:
+    name: Publish @rehabify/node to npm
+    if: startsWith(github.ref, 'refs/tags/sdk-node-v')
+    needs: node-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    defaults:
+      run:
+        working-directory: sdks/node
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#sdk-node-v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $PKG_VERSION" >&2
+            exit 1
+          fi
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  build-python:
+    name: Build rehabify for PyPI
+    if: startsWith(github.ref, 'refs/tags/sdk-python-v')
+    needs: [python-test, python-typecheck]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag matches pyproject.toml
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#sdk-python-v}"
+          PKG_VERSION="$(python -c "import re;print(re.search(r'^version = \"([^\"]+)\"', open('pyproject.toml').read(), re.M).group(1))")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match pyproject.toml version $PKG_VERSION" >&2
+            exit 1
+          fi
+      - run: python -m pip install --upgrade build
+      - run: python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: sdks/python/dist/
+          if-no-files-found: error
+
+  publish-python:
+    name: Publish rehabify to PyPI
+    if: startsWith(github.ref, 'refs/tags/sdk-python-v')
+    needs: build-python
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/rehabify
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

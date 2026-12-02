@@ -37,6 +37,7 @@ Returns your contract terms and an earnings summary.
     "model": "percentage_revenue_share",
     "revenue_share_percent": 10,
     "base_fee_per_booking_kobo": null,
+    "activation_bonus_kobo": null,
     "withholding_tax_percent": 5,
     "payment_terms_days": 30,
     "currency": "NGN",
@@ -59,6 +60,7 @@ Returns your contract terms and an earnings summary.
 | `contract.model` | string | `fixed_per_patient`, `percentage_revenue_share`, `hybrid` or `tiered_volume`. |
 | `contract.revenue_share_percent` | number or null | Your share of revenue, as a percentage. |
 | `contract.base_fee_per_booking_kobo` | integer or null | A fixed amount per booking, for models that use one. |
+| `contract.activation_bonus_kobo` | integer or null | A one-off amount for each newly activated patient, if your contract has one. |
 | `contract.withholding_tax_percent` | number or null | The withholding tax rate deducted from commissions. |
 | `contract.payment_terms_days` | integer or null | The payment terms in days. |
 | `contract.currency` | string | `NGN`. |
@@ -156,15 +158,15 @@ Returns your commission ledger as a [paginated list](/docs/getting-started/conve
 | :--- | :--- | :--- |
 | `object` | string | Always `commission`. |
 | `id` | string | Commission entry ID. |
-| `referral_id`, `tracking_code` | string | The referral the commission relates to. |
+| `referral_id`, `tracking_code` | string or null | The referral the commission relates to. Null for entries not tied to one referral. |
 | `event_type` | string | What generated the entry, for example `payment` for a verified paid booking. |
 | `gross_amount_kobo` | integer | The amount the patient paid. |
 | `commission_amount_kobo` | integer | Your commission before withholding tax. |
 | `net_payable_kobo` | integer | Your commission after withholding tax. |
 | `currency` | string | `NGN`. |
 | `status` | string | See the table below. |
-| `billing_period` | string | The month the entry belongs to (`YYYY-MM`). |
-| `earned_at` | string | When the commission was earned. |
+| `billing_period` | string or null | The month the entry belongs to (`YYYY-MM`). |
+| `earned_at` | string or null | When the commission was earned. |
 | `paid_at` | string or null | When it was paid out. |
 
 In this example, the patient paid ₦15,000.00. A 10% share gives ₦1,500.00, and 5% withholding tax leaves ₦1,425.00 net payable.

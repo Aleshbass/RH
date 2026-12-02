@@ -1,0 +1,53 @@
+---
+title: Versioning & deprecation
+description: What can change in v1 without notice, what counts as breaking, and how much warning you get before anything is removed.
+---
+
+The API version is part of the URL: `https://api.physioaroundme.com/v1`. Every response says which version served it in the `X-Rehabify-Api-Version` header. Webhook payloads carry their own `api_version` (currently `2026-10-01`), which identifies the payload format.
+
+## What we change without notice
+
+These changes are backwards compatible. They can ship at any time and are listed in the [changelog](/docs/changelog):
+
+- New endpoints.
+- New optional request fields and query parameters.
+- New fields in responses and webhook payloads. Ignore fields you don't recognise.
+- New values in string enums, such as a new referral `status`, error `code`, webhook event type or `source`. Handle unknown values with a sensible default.
+- New HTTP response headers.
+- Longer IDs, tracking codes or error messages. Don't assume fixed lengths, and branch on `code`, never on `message`.
+- Rate limits going up.
+
+<Callout type="info" title="Build tolerant readers">Parse only the fields you use, treat unknown enum values as "other", and keep webhook handlers working when new event types arrive. Then additive changes never break you.</Callout>
+
+## What counts as breaking
+
+- Removing or renaming an endpoint, field, query parameter or enum value.
+- Changing a field's type or meaning.
+- Making an optional request field required, or adding a new required field.
+- Changing authentication, signature verification or the error format.
+- Lowering rate limits for an existing contract.
+
+## How breaking changes happen
+
+1. **Deprecation.** We mark the endpoint or field as deprecated in the [OpenAPI document](/docs/api-reference/postman) (`deprecated: true`) and these docs, add a changelog entry marked *Breaking* or *Deprecated*, and email your organisation's technical contact.
+2. **Notice.** You get at least **6 months** before anything is removed, and at least **12 months** for anything that needs a new major version (`/v2`).
+3. **Signals in the API.** Deprecated endpoints send a `Deprecation` header (RFC 9745) and, once the removal date is set, a `Sunset` header (RFC 8594) with that date. Your logs can alert on them.
+4. **Overlap.** When there's a `/v2`, `/v1` keeps working, unchanged, for at least 12 months after `/v2` is generally available.
+
+Security fixes are the only exception. If a change is needed to protect patients or partners, we may make it sooner and tell you as soon as we can, as we did when keys were rotated in [October 2026](/docs/changelog#2026-10-13-v1-ga).
+
+## Currently deprecated
+
+| What | Use instead | Removed no earlier than |
+| :--- | :--- | :--- |
+| `GET /partners/providers/search` | [`GET /partners/providers`](/docs/api-reference/providers) (same parameters and response) | 1 December 2027 |
+
+## SDK versions
+
+The [Node.js](/docs/sdks-widgets/node), [Python](/docs/sdks-widgets/python) and [React](/docs/sdks-widgets/react-component) packages follow semantic versioning. A major SDK release is the only kind that can change how your code calls the SDK. Each package has its own `CHANGELOG.md`.
+
+## Staying informed
+
+- [Changelog](/docs/changelog) and its [RSS feed](https://docs.physioaroundme.com/changelog.xml).
+- Email to the technical contact on your organisation (**Partner Portal → Organisation**). Keep it current.
+- The [status page](/docs/getting-started/status) for incidents and maintenance.

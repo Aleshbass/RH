@@ -9,7 +9,7 @@ import { ConvexError } from "convex/values";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import type { UserIdentity } from "convex/server";
-import { hasProductionAccess, isPartnerApproved } from "./partnerShared";
+import { hasProductionAccess, hasSandboxAccess, isPartnerApproved } from "./partnerShared";
 import { adminPageGate } from "./adminAccess";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -83,7 +83,7 @@ export type PartnerAccess = {
 export async function requirePartnerAccess(
   ctx: Ctx,
   partnerCode: string,
-  options: { requireApproved?: boolean; requireProduction?: boolean } = {}
+  options: { requireApproved?: boolean; requireProduction?: boolean; requireSandbox?: boolean } = {}
 ): Promise<PartnerAccess> {
   const viewer = await requireViewer(ctx);
   const partner = await ctx.db
@@ -98,6 +98,9 @@ export async function requirePartnerAccess(
   }
   if (options.requireApproved && !viewer.isAdmin && !isPartnerApproved(partner)) {
     throw new ConvexError("Your organisation must be approved by Rehabify before using this feature.");
+  }
+  if (options.requireSandbox && !viewer.isAdmin && !hasSandboxAccess(partner)) {
+    throw new ConvexError("The sandbox isn't available for this organisation. Contact partners@physioaroundme.com.");
   }
   if (options.requireProduction && !hasProductionAccess(partner)) {
     throw new ConvexError("Production access has not been approved yet. Request go-live from the Partner Portal.");
@@ -133,15 +136,19 @@ export async function findPartnerAccess(ctx: Ctx, partnerCode: string): Promise<
   return { partner, viewer, isAdmin: viewer.isAdmin, actor: actorFor(viewer, isOwner) };
 }
 
-/** Environment-aware access: live requires production approval. */
+/**
+ * Environment-aware access. Sandbox is self-serve (open from sign-up, see hasSandboxAccess);
+ * live needs an approved organisation, and writes need approved production access.
+ */
 export async function requirePartnerEnvAccess(
   ctx: Ctx,
   partnerCode: string,
   env: "sandbox" | "live",
   options: { forWrite?: boolean } = {}
 ): Promise<PartnerAccess> {
+  if (env === "sandbox") return requirePartnerAccess(ctx, partnerCode, { requireSandbox: true });
   return requirePartnerAccess(ctx, partnerCode, {
     requireApproved: true,
-    requireProduction: env === "live" && Boolean(options.forWrite),
+    requireProduction: Boolean(options.forWrite),
   });
 }

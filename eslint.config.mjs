@@ -35,7 +35,7 @@ const eslintConfig = [
   },
   {
     // Generated: Next's route types and the fumadocs .source output
-    ignores: ['dist', 'node_modules', '.next', '.source', 'next-env.d.ts', 'convex/_generated', 'public', 'scripts/exercise-3d/out', 'test-results', 'playwright-report'],
+    ignores: ['dist', 'node_modules', '.next', '.source', 'next-env.d.ts', 'convex/_generated', 'public', 'scripts/exercise-3d/out', 'test-results', 'playwright-report', 'sdks'],
   },
 ];
 

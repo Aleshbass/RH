@@ -220,9 +220,10 @@ export const listWebhookDeliveries = query({
 export const resendWebhookDelivery = mutation({
   args: { partnerCode: v.string(), deliveryId: v.id("partnerWebhookDeliveries") },
   handler: async (ctx, args) => {
-    const { partner } = await requirePartnerAccess(ctx, args.partnerCode, { requireApproved: true });
+    const { partner } = await requirePartnerAccess(ctx, args.partnerCode);
     const delivery = await ctx.db.get(args.deliveryId);
     if (!delivery || delivery.partnerId !== partner.code) throw new ConvexError("Delivery not found.");
+    await requirePartnerEnvAccess(ctx, args.partnerCode, delivery.environment, { forWrite: true });
     if (delivery.status === "delivering") throw new ConvexError("This event is being delivered right now.");
     const target = webhookTargetFor(partner, delivery.environment);
     if (!target.url || !target.secret) {

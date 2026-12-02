@@ -140,3 +140,15 @@ for p in resp.json()["data"]:
 ```
 
 **Errors:** `400 invalid_parameter` for an invalid `mode` or `limit`, plus the standard [authentication errors](/docs/getting-started/authentication#authentication-errors).
+
+## Deprecated search alias
+
+`GET /partners/providers/search` is an older alias of [`GET /partners/providers`](#list-providers). It takes the same query parameters and returns the same response, plus these headers:
+
+```http
+Deprecation: @1796169600
+Sunset: Wed, 01 Dec 2027 00:00:00 GMT
+Link: <https://api.physioaroundme.com/v1/partners/providers>; rel="successor-version"
+```
+
+Switch to `GET /partners/providers`. The alias stays until at least 1 December 2027 (see [Versioning & deprecation](/docs/getting-started/versioning)).

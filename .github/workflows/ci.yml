@@ -38,6 +38,8 @@ jobs:
         run: pnpm typecheck:convex
       - name: Lint (errors only)
         run: pnpm lint
+      - name: Partner API contract (routes, OpenAPI, docs, Postman, error codes, changelog)
+        run: pnpm test:api
 
   smoke:
     name: Production smoke tests
@@ -48,6 +50,9 @@ jobs:
        github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Optional repo secret: a sk_test_ key for the partner API smoke test below
+      PARTNER_SANDBOX_KEY: ${{ secrets.PARTNER_SANDBOX_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -61,6 +66,10 @@ jobs:
       - run: pnpm test
         env:
           PLAYWRIGHT_BASE_URL: https://physioaroundme.com
+      # Partner API end to end against production, sandbox key only (skipped until the secret exists)
+      - name: Partner API sandbox smoke test
+        if: env.PARTNER_SANDBOX_KEY != ''
+        run: node scripts/partner-api-smoke-test.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

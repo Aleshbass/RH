@@ -369,7 +369,7 @@ export default function PartnerReferralLandingPage({ params }: PageProps) {
         <form onSubmit={handleSubmit} className="space-y-6">
           {linkData.environment === "sandbox" && (
             <div className="p-3 rounded-2xl bg-pt-sunken border border-transparent text-xs text-pt-ink font-medium">
-              Sandbox test link — submissions create test referrals only. No one will contact you.
+              Test page for developers. Don&apos;t enter real patient details. Submissions create test referrals only, and no one will contact you.
             </div>
           )}
           <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>

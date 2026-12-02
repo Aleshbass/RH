@@ -11,6 +11,7 @@ import type { Doc } from "./_generated/dataModel";
 import { requirePartnerAccess, requirePartnerEnvAccess, requireViewer } from "./helpers/partnerAccess";
 import {
   generateLinkPublicCode,
+  hasSandboxAccess,
   isPartnerApproved,
   linkEnv,
   normalizeTrackingCode,
@@ -90,9 +91,10 @@ export const listReferralLinks = query({
 export const updateLinkStatus = mutation({
   args: { partnerCode: v.string(), linkId: v.id("partnerReferralLinks"), status: v.union(v.literal("active"), v.literal("inactive")) },
   handler: async (ctx, args) => {
-    const { partner } = await requirePartnerAccess(ctx, args.partnerCode, { requireApproved: true });
+    const { partner } = await requirePartnerAccess(ctx, args.partnerCode);
     const link = await ctx.db.get(args.linkId);
     if (!link || link.partnerId !== partner.code) throw new ConvexError("Referral link not found.");
+    await requirePartnerEnvAccess(ctx, args.partnerCode, linkEnv(link), { forWrite: true });
     if (args.status === "active" && link.expiresAt && link.expiresAt <= Date.now()) {
       throw new ConvexError("This link has expired. Create a new link instead.");
     }
@@ -141,7 +143,9 @@ export const resolveReferralLink = query({
       .withIndex("by_code", (q) => q.eq("code", link.partnerId))
       .first();
     const expired = Boolean(link.expiresAt && link.expiresAt <= Date.now());
-    const usable = link.status === "active" && !expired && Boolean(partner && isPartnerApproved(partner));
+    // Sandbox links of a pending (self-serve) organisation work too; the page marks them as test-only.
+    const partnerOk = Boolean(partner && (linkEnv(link) === "sandbox" ? hasSandboxAccess(partner) : isPartnerApproved(partner)));
+    const usable = link.status === "active" && !expired && partnerOk;
     return {
       publicCode: link.publicCode,
       status: usable ? ("active" as const) : expired || link.status === "expired" ? ("expired" as const) : ("inactive" as const),

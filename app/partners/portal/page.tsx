@@ -66,8 +66,12 @@ export default function PartnerPortalPage() {
   if (me.isAdmin) return <PartnerDashboard ownCode={me.partner?.code ?? null} ownType={me.partner?.type ?? null} isAdmin />;
 
   if (me.status === "no_partner" || !me.partner) return <PartnerApplicationForm />;
-  // Doctors get their own pending / declined screens (components/partners/doctor/DoctorStatusScreens.tsx)
-  if (me.status === "pending") return <PartnerPendingScreen partner={me.partner} />;
+  // Doctors get their own pending / declined screens (components/partners/doctor/DoctorStatusScreens.tsx).
+  // Organisations get a self-serve sandbox straight away while Rehabify reviews the application.
+  if (me.status === "pending") {
+    if (me.partner.type === "doctor") return <PartnerPendingScreen partner={me.partner} />;
+    return <PartnerDashboard ownCode={me.partner.code} ownType={me.partner.type} isAdmin={false} pending />;
+  }
   if (me.status === "rejected") return <PartnerRejectedScreen rejectionReason={me.partner.rejectionReason} partnerType={me.partner.type} />;
 
   return <PartnerDashboard ownCode={me.partner.code} ownType={me.partner.type} isAdmin={false} />;

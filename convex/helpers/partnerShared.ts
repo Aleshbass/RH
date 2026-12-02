@@ -230,6 +230,22 @@ export function hasProductionAccess(partner: Doc<"partners">): boolean {
   return isPartnerApproved(partner) && partner.productionStatus === "approved";
 }
 
+/**
+ * The sandbox is self-serve: it opens the moment an organisation signs up (while its
+ * application is pending) and stays open after approval. It closes when the application
+ * is rejected or an approved organisation is deactivated. Sandbox never contacts anyone.
+ */
+export function hasSandboxAccess(partner: Doc<"partners">): boolean {
+  const status = partnerApprovalStatus(partner);
+  if (status === "approved") return partner.isActive;
+  return status === "pending";
+}
+
+/** Whether the organisation may use an environment right now (live = approved + go-live). */
+export function hasEnvAccess(partner: Doc<"partners">, env: PartnerEnv): boolean {
+  return env === "live" ? hasProductionAccess(partner) : hasSandboxAccess(partner);
+}
+
 export function webhookTargetFor(partner: Doc<"partners">, env: PartnerEnv): { url?: string; secret?: string } {
   // Sandbox never falls back to live settings, so test events can never reach a
   // production endpoint or be signed with the production secret.
@@ -503,6 +519,23 @@ export function summarizeSessions(sessions: SessionView[]) {
 
 export type ReferralView = Record<string, unknown> & { id: string; tracking_code: string; status: PublicReferralStatus };
 
+/** How a referral reached Rehabify, as the documented `source` field. */
+export type PublicReferralSource = "api" | "portal" | "referral_link" | "widget" | "doctor";
+export function publicReferralSource(conversionSource: string | undefined): PublicReferralSource {
+  switch (conversionSource) {
+    case "partner_portal":
+      return "portal";
+    case "partner_link":
+      return "referral_link";
+    case "partner_widget":
+      return "widget";
+    case "doctor_referral":
+      return "doctor";
+    default:
+      return "api";
+  }
+}
+
 /**
  * The documented Referral object. `includePatient: false` produces the webhook form
  * (no personal data). Clinical notes are never included.
@@ -529,6 +562,7 @@ export async function serializeReferral(
     partner_reference: referral.partnerExternalId ?? null,
     environment: referralEnv(referral),
     status: toPublicStatus(referral.status),
+    source: publicReferralSource(referral.conversionSource),
     clinical: {
       condition: referral.condition ?? null,
       priority: referral.priority === "urgent" || referral.priority === "high" ? "urgent" : "standard",

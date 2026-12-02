@@ -213,6 +213,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Contracts', href: a('/partner-contracts'), icon: FileSignature, keywords: ['commercial terms', 'pricing'] },
       { title: 'Partner payouts', href: a('/partnerships?tab=bulk_payouts'), icon: Banknote, keywords: ['settlements', 'monthly'] },
       { title: 'AwaDoc', href: a('/awadoc'), icon: Globe, keywords: ['integration', 'webhooks'] },
+      { title: 'Status page', href: a('/status'), icon: Activity, keywords: ['uptime', 'incident', 'outage', 'maintenance', 'status.physioaroundme.com', 'downtime'] },
     ],
   },
   {

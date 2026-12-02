@@ -24,6 +24,7 @@ import {
   Pre,
   Blockquote,
 } from "@/components/docs/DocsMdxComponents";
+import { ApiChangelog } from "@/components/docs/ApiChangelog";
 
 interface PageProps {
   params: Promise<{ slug?: string[] }>;
@@ -146,6 +147,7 @@ export default async function Page(props: PageProps) {
     Accordion,
     Accordions,
     TypeTable,
+    ApiChangelog,
   };
 
   return (

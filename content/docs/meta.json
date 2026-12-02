@@ -12,7 +12,9 @@
     "sandbox",
     "---Guides---",
     "guides",
-    "---Widgets & Deep Links---",
-    "sdks-widgets"
+    "---SDKs & Widgets---",
+    "sdks-widgets",
+    "---Changelog---",
+    "changelog"
   ]
 }

@@ -230,6 +230,7 @@ export function sampleReferralView(env: PartnerEnv) {
     partner_reference: "SAMPLE-REF-0001",
     environment: env,
     status: "booked",
+    source: "api",
     clinical: { condition: "Lower back pain", priority: "standard", recommended_sessions: 6, referring_clinician: null },
     care: { preferred_mode: "patient_choice", preferred_contact_channel: "whatsapp" },
     billing_mode: "patient_self_pay",

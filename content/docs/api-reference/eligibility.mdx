@@ -113,3 +113,10 @@ With a live key:
 - Session allowances, co-payments or policy details.
 
 We'll announce the live endpoint in these docs when it's ready.
+
+## Sandbox preview details
+
+- `approved_sessions` equals `requested_sessions`, or defaults to 6 when you leave it out (0 when not eligible).
+- `hmo_code` is accepted but not used yet.
+- Any `member_id` containing `EXPIRED` returns `eligible: false` with `reason: "policy_inactive"`.
+- `Idempotency-Key` is honoured, like every authenticated `POST`.

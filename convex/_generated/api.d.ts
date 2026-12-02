@@ -37,6 +37,7 @@ import type * as actions_emails_sendGoogleMeetLinkEmail from "../actions/emails/
 import type * as actions_emails_sendInvitationEmail from "../actions/emails/sendInvitationEmail.js";
 import type * as actions_emails_sendOnboardingNotificationEmail from "../actions/emails/sendOnboardingNotificationEmail.js";
 import type * as actions_emails_sendPartnerApplicationEmails from "../actions/emails/sendPartnerApplicationEmails.js";
+import type * as actions_emails_sendPartnerStatusEmails from "../actions/emails/sendPartnerStatusEmails.js";
 import type * as actions_emails_sendPartnershipInquiryEmail from "../actions/emails/sendPartnershipInquiryEmail.js";
 import type * as actions_emails_sendPatientCareEmail from "../actions/emails/sendPatientCareEmail.js";
 import type * as actions_emails_sendPatientOnboardedProviderEmail from "../actions/emails/sendPatientOnboardedProviderEmail.js";
@@ -313,6 +314,7 @@ import type * as partnerGateway from "../partnerGateway.js";
 import type * as partnerLinks from "../partnerLinks.js";
 import type * as partnerMigrations from "../partnerMigrations.js";
 import type * as partnerWebhooks from "../partnerWebhooks.js";
+import type * as partnerWidget from "../partnerWidget.js";
 import type * as partners from "../partners.js";
 import type * as patientInvitations from "../patientInvitations.js";
 import type * as patientJoin from "../patientJoin.js";
@@ -377,6 +379,7 @@ import type * as serviceTariffs from "../serviceTariffs.js";
 import type * as sessionLogs from "../sessionLogs.js";
 import type * as settings from "../settings.js";
 import type * as settings_service from "../settings/service.js";
+import type * as statusPage from "../statusPage.js";
 import type * as stream from "../stream.js";
 import type * as stream_mutations from "../stream_mutations.js";
 import type * as stream_queries from "../stream_queries.js";
@@ -428,6 +431,7 @@ declare const fullApi: ApiFromModules<{
   "actions/emails/sendInvitationEmail": typeof actions_emails_sendInvitationEmail;
   "actions/emails/sendOnboardingNotificationEmail": typeof actions_emails_sendOnboardingNotificationEmail;
   "actions/emails/sendPartnerApplicationEmails": typeof actions_emails_sendPartnerApplicationEmails;
+  "actions/emails/sendPartnerStatusEmails": typeof actions_emails_sendPartnerStatusEmails;
   "actions/emails/sendPartnershipInquiryEmail": typeof actions_emails_sendPartnershipInquiryEmail;
   "actions/emails/sendPatientCareEmail": typeof actions_emails_sendPatientCareEmail;
   "actions/emails/sendPatientOnboardedProviderEmail": typeof actions_emails_sendPatientOnboardedProviderEmail;
@@ -704,6 +708,7 @@ declare const fullApi: ApiFromModules<{
   partnerLinks: typeof partnerLinks;
   partnerMigrations: typeof partnerMigrations;
   partnerWebhooks: typeof partnerWebhooks;
+  partnerWidget: typeof partnerWidget;
   partners: typeof partners;
   patientInvitations: typeof patientInvitations;
   patientJoin: typeof patientJoin;
@@ -768,6 +773,7 @@ declare const fullApi: ApiFromModules<{
   sessionLogs: typeof sessionLogs;
   settings: typeof settings;
   "settings/service": typeof settings_service;
+  statusPage: typeof statusPage;
   stream: typeof stream;
   stream_mutations: typeof stream_mutations;
   stream_queries: typeof stream_queries;

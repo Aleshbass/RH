@@ -555,7 +555,7 @@ export const createSandboxReferral = mutation({
     preferredMode: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { partner } = await requirePartnerAccess(ctx, args.partnerCode, { requireApproved: true });
+    const { partner } = await requirePartnerAccess(ctx, args.partnerCode, { requireSandbox: true });
     if (!args.firstName.trim()) throw new ConvexError("First name is required.");
     const result = await createReferralCore(ctx, {
       partnerCode: partner.code,
@@ -700,7 +700,7 @@ export const advanceSandboxReferral = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const { partner, actor } = await requirePartnerAccess(ctx, args.partnerCode, { requireApproved: true });
+    const { partner, actor } = await requirePartnerAccess(ctx, args.partnerCode, { requireSandbox: true });
     const referral = await findPartnerReferral(ctx, partner.code, "sandbox", args.referralId);
     if (!referral) throw new ConvexError("Sandbox referral not found.");
     const result = await sandboxAdvanceCore(ctx, referral, args.status as SandboxStep, actor);
@@ -839,9 +839,10 @@ export const rotatePartnerApiKey = action({
 export const getKeyForRotation = internalQuery({
   args: { partnerCode: v.string(), keyId: v.id("partnerApiKeys") },
   handler: async (ctx, args) => {
-    const { partner } = await requirePartnerAccess(ctx, args.partnerCode, { requireApproved: true });
+    const { partner } = await requirePartnerAccess(ctx, args.partnerCode);
     const key = await ctx.db.get(args.keyId);
     if (!key || key.partnerId !== partner.code || key.status === "revoked") return null;
+    // mintKey re-checks environment access (sandbox self-serve, live go-live) before inserting.
     return { environment: key.environment, name: key.name };
   },
 });
@@ -955,7 +956,7 @@ export const rotateWebhookSecret = action({
 export const revealWebhookSecret = mutation({
   args: { partnerCode: v.string(), environment: envV },
   handler: async (ctx, args) => {
-    const { partner } = await requirePartnerAccess(ctx, args.partnerCode, { requireApproved: true });
+    const { partner } = await requirePartnerEnvAccess(ctx, args.partnerCode, args.environment);
     const secret = webhookTargetFor(partner, args.environment).secret;
     if (!secret) throw new ConvexError(`No ${args.environment} signing secret yet — save your webhook endpoint first.`);
     await logPortalActivity(ctx, partner, args.environment, "webhook.secret_revealed");

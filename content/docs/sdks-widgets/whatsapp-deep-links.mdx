@@ -3,21 +3,21 @@ title: WhatsApp deep links
 description: One-tap links that open a WhatsApp chat with Joy, already linked to a referral through its tracking code.
 ---
 
-Joy is Rehabify's WhatsApp care assistant, on **+234 806 152 5811**. A WhatsApp deep link opens a chat with Joy that's pre-filled with a referral's tracking code. When the patient sends the message, Joy links the conversation to that referral, and intake starts straight away.
+Joy is Rehabify's WhatsApp care assistant, on **+234 812 261 5453**. A WhatsApp deep link opens a chat with Joy that's pre-filled with a referral's tracking code. When the patient sends the message, Joy links the conversation to that referral, and intake starts straight away.
 
 ## Format
 
 ```text
-https://wa.me/2348061525811?text=START%20RHB-XXXXXXXXXX
+https://wa.me/2348122615453?text=START%20RHB-XXXXXXXXXX
 ```
 
-- `2348061525811` is Joy's WhatsApp number.
+- `2348122615453` is Joy's WhatsApp number.
 - `text=START%20RHB-XXXXXXXXXX` pre-fills the message `START RHB-XXXXXXXXXX`. `%20` is the URL-encoded space, and `RHB-XXXXXXXXXX` is the referral's tracking code (`RHB-` followed by 10 digits).
 
 Example:
 
 ```text
-https://wa.me/2348061525811?text=START%20RHB-4829173655
+https://wa.me/2348122615453?text=START%20RHB-4829173655
 ```
 
 ## Where to get the link
@@ -36,8 +36,8 @@ If you do need to build one from a stored tracking code, URL-encode the message:
 
 ```js
 const trackingCode = "RHB-4829173655";
-const url = `https://wa.me/2348061525811?text=${encodeURIComponent(`START ${trackingCode}`)}`;
-console.log(url); // https://wa.me/2348061525811?text=START%20RHB-4829173655
+const url = `https://wa.me/2348122615453?text=${encodeURIComponent(`START ${trackingCode}`)}`;
+console.log(url); // https://wa.me/2348122615453?text=START%20RHB-4829173655
 ```
 
 </Tab>
@@ -47,8 +47,8 @@ console.log(url); // https://wa.me/2348061525811?text=START%20RHB-4829173655
 from urllib.parse import quote
 
 tracking_code = "RHB-4829173655"
-url = f"https://wa.me/2348061525811?text={quote(f'START {tracking_code}')}"
-print(url)  # https://wa.me/2348061525811?text=START%20RHB-4829173655
+url = f"https://wa.me/2348122615453?text={quote(f'START {tracking_code}')}"
+print(url)  # https://wa.me/2348122615453?text=START%20RHB-4829173655
 ```
 
 </Tab>
@@ -61,11 +61,11 @@ print(url)  # https://wa.me/2348061525811?text=START%20RHB-4829173655
 3. Joy matches the tracking code to your referral (tracking codes are case-insensitive). If the referral is still `received`, it moves to `contacted`, and `referral.contacted` fires to your webhook endpoint.
 4. The patient is attributed to you, so their verified paid bookings earn you commission under your [commercial terms](/docs/api-reference/commercial-and-commissions).
 
-A plain `https://wa.me/2348061525811` link, with no tracking code, opens a chat with Joy but isn't linked to any referral or partner.
+A plain `https://wa.me/2348122615453` link, with no tracking code, opens a chat with Joy but isn't linked to any referral or partner.
 
 ## Sharing the link
 
-- **SMS or email:** send it right after you create the referral, for example: *"Tap to start your physiotherapy with Rehabify on WhatsApp: https://wa.me/2348061525811?text=START%20RHB-4829173655"*.
+- **SMS or email:** send it right after you create the referral, for example: *"Tap to start your physiotherapy with Rehabify on WhatsApp: https://wa.me/2348122615453?text=START%20RHB-4829173655"*.
 - **In your app:** show it as a "Chat with Joy on WhatsApp" button.
 - **QR code:** encode the full URL with any QR generator, for example on a printed referral slip for that patient. Each code belongs to one referral, so don't reuse one patient's QR code for another patient. For posters and shared QR codes, use a [referral link](/docs/guides/no-code-referral-links) instead.
 

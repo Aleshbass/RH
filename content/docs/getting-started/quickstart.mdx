@@ -7,7 +7,7 @@ This guide takes you through the whole integration in the sandbox, from first re
 
 **You need:**
 
-- An approved partner account. Apply at https://partners.physioaroundme.com if you don't have one yet.
+- A partner account. Sign up at https://partners.physioaroundme.com: the sandbox is ready as soon as you do.
 - `curl`, Node.js 18 or later, or Python 3.8 or later with `requests` (`pip install requests`).
 
 ## 1. Get a sandbox API key
@@ -17,6 +17,8 @@ This guide takes you through the whole integration in the sandbox, from first re
 3. Copy the key immediately. It's shown **only once**, because Rehabify stores only a hash of it. If you lose it, create a new key and revoke the old one.
 
 Store the key in an environment variable. The examples below read it from `REHABIFY_API_KEY`:
+
+<Callout type="tip" title="Prefer an SDK?">The [Node.js](/docs/sdks-widgets/node) and [Python](/docs/sdks-widgets/python) SDKs wrap every call below with retries and idempotency keys. To click through instead, import the [Postman collection](/docs/api-reference/postman).</Callout>
 
 ```bash
 export REHABIFY_API_KEY="sk_test_xxx"   # replace with your own sandbox key
@@ -193,6 +195,7 @@ A successful call returns `201 Created` with the full [referral object](/docs/ap
   "partner_reference": "QUICKSTART-001",
   "environment": "sandbox",
   "status": "received",
+  "source": "api",
   "patient": {
     "first_name": "Adeola",
     "last_name": "Balogun",
@@ -215,7 +218,7 @@ A successful call returns `201 Created` with the full [referral object](/docs/ap
   "sessions": { "completed": 0, "total": 6, "last_session_at": null, "next_session_at": null },
   "links": {
     "tracking_url": "https://physioaroundme.com/track/RHB-4829173655",
-    "whatsapp_intake_url": "https://wa.me/2348061525811?text=START%20RHB-4829173655"
+    "whatsapp_intake_url": "https://wa.me/2348122615453?text=START%20RHB-4829173655"
   },
   "metadata": { "source": "quickstart" },
   "created_at": "2026-10-13T09:30:00.000Z",

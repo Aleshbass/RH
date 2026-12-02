@@ -6,3 +6,6 @@ scripts/exercise-3d/out
 # Joy (Python WhatsApp agent) deploys from here to Railway, not Vercel.
 # Anchored with / so app/api/v1/joy (the website's Joy API) is still deployed.
 /joy
+
+# SDK sources build separately; their artifacts are in public/sdk
+/sdks

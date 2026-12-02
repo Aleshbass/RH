@@ -22,16 +22,18 @@ const LEARN_PAGES = /^\/(?:register|confirmation|course|courses|programs|welcome
 const REFERRAL_COOKIE = "rhb_partner_ref";
 const REFERRAL_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 const REFERRAL_PATH = /^\/r\/([A-Za-z0-9_-]{3,64})\/?$/;
-const PUBLIC_API_PATH = /^\/(?:api\/)?v1\/(?:public\/|openapi\.json$)/;
+// Browser-callable API paths (no secret key): public lead capture, the widget (publishable keys,
+// origins checked server-side), health, status, changelog and the OpenAPI document.
+const PUBLIC_API_PATH = /^\/(?:api\/)?v1\/(?:public\/|widget\/|health$|status(?:\/|$)|changelog(?:\/|$)|openapi\.json$)/;
 
 /** ".physioaroundme.com" for any physioaroundme.com host; undefined elsewhere (localhost, previews). */
 function parentCookieDomain(host: string): string | undefined {
   return host === "physioaroundme.com" || host.endsWith(".physioaroundme.com") ? ".physioaroundme.com" : undefined;
 }
 
-/** Strips docs./partners./api./learn./admin./www. so referral links always land on the main site. */
+/** Strips docs./partners./api./status./learn./admin./www. so referral links always land on the main site. */
 function apexHost(host: string): string {
-  return host.replace(/^(docs|partners|api|learn|admin|www)\./, "");
+  return host.replace(/^(docs|partners|api|status|learn|admin|www)\./, "");
 }
 
 function protocolFor(req: NextRequest, host: string): string {
@@ -89,6 +91,11 @@ export default clerkMiddleware(async (auth, req) => {
     }
     if (url.pathname === "/openapi.json") {
       return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+    // API changelog feeds (RSS and JSON) next to the changelog page
+    if (url.pathname === "/changelog.xml" || url.pathname === "/changelog.json") {
+      const target = url.pathname === "/changelog.xml" ? "/api/v1/changelog/rss" : "/api/v1/changelog";
+      return NextResponse.rewrite(new URL(target, req.url), { request: { headers: requestHeaders } });
     }
     // Allow auth, sso and tracking
     if (
@@ -156,13 +163,13 @@ export default clerkMiddleware(async (auth, req) => {
     requestHeaders.set("x-subdomain-type", "api");
 
     // Partner endpoints are server-to-server (secret keys) and send no CORS headers.
-    // Only the public lead endpoint and the OpenAPI document are browser-callable.
+    // Only PUBLIC_API_PATH (no secret key) is browser-callable.
     const isPublic = PUBLIC_API_PATH.test(url.pathname);
     const corsHeaders: Record<string, string> = isPublic
       ? {
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization",
           "Access-Control-Max-Age": "86400",
         }
       : {};
@@ -219,6 +226,24 @@ export default clerkMiddleware(async (auth, req) => {
   ) {
     const learnPath = url.pathname.replace(/^\/learn/, "") || "/";
     return NextResponse.redirect(new URL(`${learnPath}${url.search}`, `https://${LEARN_HOST}`), 308);
+  }
+
+  // Subdomain: status.physioaroundme.com (or status.localhost) serves the public status page.
+  if (currentHost.startsWith("status.")) {
+    requestHeaders.set("x-subdomain-type", "status");
+    if (url.pathname.startsWith("/api") || url.pathname === "/robots.txt" || url.pathname.startsWith("/status")) {
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+    if (url.pathname === "/feed.xml") {
+      return NextResponse.rewrite(new URL("/api/v1/status/feed", req.url), { request: { headers: requestHeaders } });
+    }
+    if (url.pathname === "/" || url.pathname.startsWith("/incidents/")) {
+      return NextResponse.rewrite(new URL(`/status${url.pathname === "/" ? "" : url.pathname}`, req.url), {
+        request: { headers: requestHeaders },
+      });
+    }
+    const mainHost = hostname.toLowerCase().replace(/^status\./, "");
+    return NextResponse.redirect(new URL(`${url.pathname}${url.search}`, `${protocolFor(req, currentHost)}://${mainHost}`));
   }
 
   // 5. Subdomain: admin.physioaroundme.com (or admin.localhost) serves the admin dashboard.

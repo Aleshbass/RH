@@ -5,7 +5,9 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { toast } from "sonner";
-import { Eye, Key, ListChecks, Plus, RefreshCw, Send, Terminal, Trash2, Webhook } from "@/components/icons";
+import { Eye, Globe, Key, ListChecks, Plus, RefreshCw, Send, Terminal, Trash2, Webhook } from "@/components/icons";
+import { API_CHANGELOG } from "@/lib/partner-api/changelog";
+import { WidgetSection } from "./WidgetSection";
 import {
   API_BASE_URL,
   Busy,
@@ -41,12 +43,13 @@ import {
 } from "./shared";
 import type { TabId } from "./PartnerDashboard";
 
-type Section = "keys" | "webhooks" | "logs" | "quickstart";
+type Section = "keys" | "widget" | "webhooks" | "logs" | "quickstart";
 
 export function DevelopersTab({ ctx, onNavigate }: { ctx: PortalContext; onNavigate: (tab: TabId) => void }) {
   const [section, setSection] = useState<Section>("keys");
   const sections: Array<{ id: Section; label: string; icon: typeof Key }> = [
     { id: "keys", label: "API keys", icon: Key },
+    { id: "widget", label: "Website widget", icon: Globe },
     { id: "webhooks", label: "Webhooks", icon: Webhook },
     { id: "logs", label: "Activity log", icon: ListChecks },
     { id: "quickstart", label: "Quickstart", icon: Terminal },
@@ -72,7 +75,8 @@ export function DevelopersTab({ ctx, onNavigate }: { ctx: PortalContext; onNavig
         })}
         <EnvBadge env={ctx.environment} className="self-center ml-1" />
       </div>
-      {!ctx.envWritable && (section === "keys" || section === "webhooks") && (
+      <WhatsNew />
+      {!ctx.envWritable && (section === "keys" || section === "widget" || section === "webhooks") && (
         <div className="p-4 rounded-2xl bg-white border border-rh-ink/15 text-xs text-[#52706e] flex items-center justify-between gap-3 flex-wrap">
           <span>Live keys and the live webhook endpoint become available once Rehabify approves your production access.</span>
           <button type="button" className={btnSecondary} onClick={() => onNavigate("golive")}>
@@ -81,9 +85,35 @@ export function DevelopersTab({ ctx, onNavigate }: { ctx: PortalContext; onNavig
         </div>
       )}
       {section === "keys" && <ApiKeysSection ctx={ctx} />}
+      {section === "widget" && <WidgetSection ctx={ctx} />}
       {section === "webhooks" && <WebhooksSection ctx={ctx} />}
       {section === "logs" && <ActivityLogSection ctx={ctx} />}
       {section === "quickstart" && <QuickstartSection ctx={ctx} />}
+    </div>
+  );
+}
+
+/** Latest API changelog entry, with links to the changelog, status page and SDKs. */
+function WhatsNew() {
+  const latest = API_CHANGELOG[0];
+  if (!latest) return null;
+  const date = new Date(`${latest.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return (
+    <div className="px-4 py-3 rounded-2xl bg-white border border-rh-ink/10 text-xs text-[#52706e] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <span className="min-w-0">
+        <strong className="text-rh-ink">New {date}:</strong> {latest.title}
+      </span>
+      <span className="flex items-center gap-3 shrink-0">
+        <a className={btnLink} href={`https://docs.physioaroundme.com/changelog#${latest.id}`} target="_blank" rel="noreferrer">
+          Changelog
+        </a>
+        <a className={btnLink} href="https://docs.physioaroundme.com/sdks-widgets" target="_blank" rel="noreferrer">
+          SDKs
+        </a>
+        <a className={btnLink} href="https://physioaroundme.com/status" target="_blank" rel="noreferrer">
+          Status
+        </a>
+      </span>
     </div>
   );
 }

@@ -38,7 +38,7 @@ export const DOCS_NAV_GROUPS: DocNavGroup[] = [
       {
         title: "Authentication",
         href: "/docs/getting-started/authentication",
-        description: "Secret API keys, sk_test_ and sk_live_, rotation, revocation and production access.",
+        description: "Secret and publishable keys, self-serve sandbox, rotation, revocation and production access.",
       },
       {
         title: "Conventions",
@@ -49,6 +49,21 @@ export const DOCS_NAV_GROUPS: DocNavGroup[] = [
         title: "Errors",
         href: "/docs/getting-started/errors",
         description: "The error object and every error code, with retry guidance.",
+      },
+      {
+        title: "Versioning & deprecation",
+        href: "/docs/getting-started/versioning",
+        description: "What changes without notice, what counts as breaking, and how much warning you get.",
+      },
+      {
+        title: "Status & uptime",
+        href: "/docs/getting-started/status",
+        description: "status.physioaroundme.com, the health and status endpoints, and incident emails.",
+      },
+      {
+        title: "Changelog",
+        href: "/docs/changelog",
+        description: "Every partner-visible API change, newest first, with an RSS feed.",
       },
     ],
   },
@@ -95,6 +110,11 @@ export const DOCS_NAV_GROUPS: DocNavGroup[] = [
         href: "/docs/api-reference/eligibility",
         badge: "Soon",
         description: "HMO eligibility checks. Coming soon; sandbox preview only.",
+      },
+      {
+        title: "Postman & OpenAPI",
+        href: "/docs/api-reference/postman",
+        description: "Postman collection and sandbox environment, OpenAPI 3.1 document and client generation.",
       },
     ],
   },
@@ -174,29 +194,37 @@ export const DOCS_NAV_GROUPS: DocNavGroup[] = [
     ],
   },
   {
-    title: "Widgets & Deep Links",
+    title: "SDKs & Widgets",
     items: [
       {
         title: "Overview",
         href: "/docs/sdks-widgets",
-        description: "What is available today and what is coming soon.",
+        description: "Node.js, Python and React libraries, the embed widget, Postman and no-code options.",
+      },
+      {
+        title: "Node.js SDK",
+        href: "/docs/sdks-widgets/node",
+        description: "Typed client with retries, idempotency, pagination and webhook verification.",
+      },
+      {
+        title: "Python SDK",
+        href: "/docs/sdks-widgets/python",
+        description: "Python client with retries, idempotency, pagination and webhook verification.",
+      },
+      {
+        title: "Embed widget",
+        href: "/docs/sdks-widgets/embed-widget",
+        description: "A referral form for any website, with a publishable key and allowed origins.",
+      },
+      {
+        title: "React components",
+        href: "/docs/sdks-widgets/react-component",
+        description: "@rehabify/react: the widget as a React component and hook.",
       },
       {
         title: "WhatsApp deep links",
         href: "/docs/sdks-widgets/whatsapp-deep-links",
         description: "One-tap Joy links with the referral's tracking code.",
-      },
-      {
-        title: "Embed widget",
-        href: "/docs/sdks-widgets/embed-widget",
-        badge: "Soon",
-        description: "Embeddable JavaScript widget. Coming soon.",
-      },
-      {
-        title: "React components",
-        href: "/docs/sdks-widgets/react-component",
-        badge: "Soon",
-        description: "@rehabify/react component package. Coming soon.",
       },
     ],
   },

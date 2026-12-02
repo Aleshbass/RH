@@ -1,25 +1,36 @@
 ---
-title: Widgets & deep links
-description: What you can use today without building a UI (WhatsApp deep links and no-code referral links), and which client-side tools are coming soon.
+title: SDKs & widgets
+description: Official Node.js, Python and React libraries, the embeddable widget, Postman, and no-code options.
 ---
 
-## Available now
+## Server SDKs
 
-| Tool | What it does | Engineering work |
+Use these from your backend with a secret `sk_` key. They handle authentication, retries with backoff, idempotency keys, pagination, typed errors and webhook signature checks.
+
+| Language | Install | Docs |
 | :--- | :--- | :--- |
-| [WhatsApp deep links](/docs/sdks-widgets/whatsapp-deep-links) | One tap opens a WhatsApp chat with Joy that's already linked to a referral through its tracking code. | None. Use the link from the API response. |
-| [No-code referral links](/docs/guides/no-code-referral-links) | A co-branded landing page where patients refer themselves, with attribution and stats. | None |
-| [Public lead endpoint](/docs/api-reference/referral-links#public-lead-capture) | Post your own website form to a referral link. CORS-enabled, no API key. | A little front-end code |
-| [REST API](/docs/api-reference) | Full control from your backend. | Server-side integration |
+| Node.js 18+ (TypeScript types included) | `npm install https://physioaroundme.com/sdk/rehabify-node-1.0.0.tgz` | [Node.js SDK](/docs/sdks-widgets/node) |
+| Python 3.8+ | `pip install https://physioaroundme.com/sdk/rehabify-1.0.0-py3-none-any.whl` | [Python SDK](/docs/sdks-widgets/python) |
 
-## Coming soon
+Other languages: generate a client from the [OpenAPI document](/docs/api-reference/postman#openapi), or call the REST API directly.
 
-These are on the roadmap and **not available yet**. There's no script, package or key to install today.
+## In the browser
 
-| Tool | Status |
-| :--- | :--- |
-| [Embeddable JavaScript widget](/docs/sdks-widgets/embed-widget) | Coming soon |
-| [React component package (`@rehabify/react`)](/docs/sdks-widgets/react-component) | Coming soon |
-| Publishable (client-side) `pk_` keys | Coming soon. All current keys are secret, server-side `sk_` keys. |
+These use a [publishable key](/docs/getting-started/authentication#publishable-keys) (`pk_`), which is safe to put in a web page.
 
-Until they're available, use a referral link for patient-facing flows, or call the API from your own backend. Never put a secret key in a browser or mobile app.
+| Tool | What it does | Docs |
+| :--- | :--- | :--- |
+| Embed widget | One script tag adds a referral form or button to any website. | [Embed widget](/docs/sdks-widgets/embed-widget) |
+| `@rehabify/react` | The widget as a React component and hook. | [React components](/docs/sdks-widgets/react-component) |
+
+## No code
+
+| Tool | What it does | Docs |
+| :--- | :--- | :--- |
+| No-code referral links | A co-branded landing page with attribution and stats. | [Referral links guide](/docs/guides/no-code-referral-links) |
+| WhatsApp deep links | One tap opens a chat with Joy, already linked to a referral. | [WhatsApp deep links](/docs/sdks-widgets/whatsapp-deep-links) |
+| Postman collection | Every endpoint, ready to send against the sandbox. | [Postman & OpenAPI](/docs/api-reference/postman) |
+
+## Versions
+
+Each package follows semantic versioning and has its own changelog. API changes are in the [API changelog](/docs/changelog). See [Versioning & deprecation](/docs/getting-started/versioning).

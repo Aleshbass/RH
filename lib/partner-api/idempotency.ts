@@ -44,6 +44,7 @@ export async function runIdempotent(
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
         "X-Request-Id": ctx.requestId,
+        "X-Rehabify-Api-Version": "v1",
         "Idempotent-Replayed": "true",
         ...(ctx.environment ? { "X-Rehabify-Environment": ctx.environment } : {}),
         ...(ctx.headers ?? {}),

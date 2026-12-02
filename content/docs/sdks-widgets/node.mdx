@@ -1,0 +1,239 @@
+---
+title: Node.js SDK
+description: The official Node.js and TypeScript library for the Partner API, with typed resources, automatic retries, idempotency keys, pagination and webhook verification.
+---
+
+`@rehabify/node` wraps every partner endpoint in typed methods. It retries failed requests safely, adds an `Idempotency-Key` to every `POST`, walks paginated lists for you, and verifies webhook signatures.
+
+- Node.js 18 or later. No runtime dependencies.
+- ES modules and CommonJS. TypeScript types included.
+- Version 1.x targets the v1 API.
+
+## Install
+
+```bash
+npm install https://physioaroundme.com/sdk/rehabify-node-1.0.0.tgz
+```
+
+<Callout type="info" title="Registry name">The package will be published to npm as `@rehabify/node`. Until then, install it from the URL above. When it's on npm, switch to `npm install @rehabify/node`. Your code doesn't change.</Callout>
+
+## Create a client
+
+Pass your secret key. The key decides the environment: `sk_test_` for sandbox, `sk_live_` for live.
+
+```js
+import Rehabify from "@rehabify/node";
+
+const rehabify = new Rehabify(process.env.REHABIFY_API_KEY);
+console.log(rehabify.environment); // "sandbox"
+```
+
+With CommonJS:
+
+```js
+const { Rehabify } = require("@rehabify/node");
+```
+
+<Callout type="warn" title="Server-side only">Use the SDK on your server. Never ship a secret key to a browser or mobile app. The client refuses publishable `pk_` keys, which are for the [website widget](/docs/sdks-widgets/embed-widget).</Callout>
+
+## Create a referral
+
+`+2348000000003` is a sandbox [magic number](/docs/sandbox/testing#magic-phone-numbers). The referral moves through a full care journey in about 35 seconds, and each step fires a webhook.
+
+```js
+const referral = await rehabify.referrals.create({
+  partner_reference: "QUICKSTART-001",
+  patient: { first_name: "Adeola", last_name: "Balogun", phone: "+2348000000003" },
+  clinical: { condition: "Lower back pain", recommended_sessions: 6 },
+  consent: { granted: true, method: "electronic" },
+});
+
+console.log(referral.tracking_code); // "RHB-4829173655"
+console.log(referral.links.whatsapp_intake_url);
+```
+
+Field names match the API exactly. See [Create a referral](/docs/api-reference/referrals#create-a-referral) for every field and rule.
+
+## Retrieve and list
+
+```js
+// By id, tracking code or your partner_reference
+const referral = await rehabify.referrals.retrieve("QUICKSTART-001");
+
+// One page
+const page = await rehabify.referrals.list({ status: "in_treatment", limit: 50 });
+console.log(page.data.length, page.has_more, page.next_cursor);
+
+// Every page, fetched as you go
+for await (const r of rehabify.referrals.list({ created_after: new Date("2026-10-01") })) {
+  console.log(r.tracking_code, r.status);
+}
+```
+
+`autoPagingToArray({ limit })` and `autoPagingEach(fn)` are also available on every list call. Referrals, referral links and commissions use cursors. Sessions and providers return one page, so iteration stops there.
+
+## Errors
+
+Every error extends `RehabifyError` and has `status`, `type`, `code`, `message`, `param`, `requestId`, `docUrl`, `headers`, `raw` and `rawBody`.
+
+| Class | HTTP |
+| :--- | :--- |
+| `InvalidRequestError` | 400, 410, 422 |
+| `AuthenticationError` | 401 |
+| `PermissionError` | 403 |
+| `NotFoundError` | 404 |
+| `ConflictError` | 409, with `existing` on `duplicate_partner_reference` |
+| `RateLimitError` | 429, with `retryAfter` in seconds |
+| `APIError` | 5xx, including 501 `feature_not_available` |
+| `APIConnectionError` | No response (network). `APITimeoutError` for timeouts |
+| `SignatureVerificationError` | A webhook signature didn't verify |
+
+```js
+import { ConflictError } from "@rehabify/node";
+
+try {
+  await rehabify.referrals.create(params);
+} catch (err) {
+  if (err instanceof ConflictError && err.code === "duplicate_partner_reference") {
+    console.log("Already referred:", err.existing.tracking_code);
+  } else {
+    console.error(err.code, err.message, err.requestId);
+    throw err;
+  }
+}
+```
+
+Branch on `code`, not on `message`. The [error reference](/docs/getting-started/errors) lists every code.
+
+## Retries and idempotency
+
+The client retries network errors, timeouts, `409 idempotency_request_in_progress`, `429` and `500`, `502`, `503` and `504`, with exponential backoff and full jitter. On `429` it waits at least `Retry-After`. It never retries other `4xx` errors. The default is 2 retries.
+
+Every `POST` gets an `Idempotency-Key` (a UUID v4), and the same key is sent on every retry, so a retry never creates a duplicate. To stay safe across restarts, store your own key with the pending record and pass it in:
+
+```js
+const referral = await rehabify.referrals.create(params, { idempotencyKey: pending.idempotencyKey });
+console.log(referral.lastResponse.idempotentReplayed);
+```
+
+See [Idempotency](/docs/getting-started/conventions#idempotency) for the rules.
+
+## Webhooks
+
+`Rehabify.webhooks.constructEvent(rawBody, signatureHeader, secret)` checks the `X-Rehabify-Signature` header against the **raw** body, rejects timestamps more than 300 seconds away, and returns the typed event. It throws `SignatureVerificationError` otherwise.
+
+<Tabs items={["Express", "Next.js"]}>
+<Tab>
+
+```js
+import express from "express";
+import Rehabify from "@rehabify/node";
+
+const app = express();
+
+// express.raw() keeps the exact bytes that were signed. Register it before express.json().
+app.post("/webhooks/rehabify", express.raw({ type: "application/json" }), (req, res) => {
+  let event;
+  try {
+    event = Rehabify.webhooks.constructEvent(req.body, req.get("X-Rehabify-Signature"), process.env.REHABIFY_WEBHOOK_SECRET);
+  } catch {
+    return res.status(400).send("invalid signature");
+  }
+  if (event.type === "referral.booked") {
+    console.log("Booked", event.data.referral.tracking_code);
+  }
+  res.sendStatus(200);
+});
+```
+
+</Tab>
+<Tab>
+
+```ts
+// app/api/webhooks/rehabify/route.ts
+import Rehabify from "@rehabify/node";
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  const rawBody = await request.text();
+  try {
+    const event = Rehabify.webhooks.constructEvent(
+      rawBody,
+      request.headers.get("x-rehabify-signature"),
+      process.env.REHABIFY_WEBHOOK_SECRET!
+    );
+    console.log("Verified", event.id, event.type);
+    return new Response(null, { status: 200 });
+  } catch {
+    return new Response("invalid signature", { status: 400 });
+  }
+}
+```
+
+</Tab>
+</Tabs>
+
+While you rotate the secret, pass both secrets as an array. To test your handler, sign your own payload with `Rehabify.webhooks.generateTestHeader({ payload, secret })`. Read [Signature verification](/docs/webhooks/signature-verification) for the algorithm.
+
+## Sandbox helpers
+
+These work with `sk_test_` keys only:
+
+```js
+await rehabify.sandbox.advanceReferral(referral.id, "booked");
+await rehabify.sandbox.triggerWebhook({ type: "referral.booked", referral_id: referral.id });
+```
+
+## Response metadata
+
+Every result has a `lastResponse` property, which `JSON.stringify` leaves out:
+
+```js
+const referral = await rehabify.referrals.retrieve("RHB-4829173655");
+referral.lastResponse.requestId;   // quote it to support
+referral.lastResponse.environment; // "sandbox" or "live"
+referral.lastResponse.apiVersion;  // "v1"
+referral.lastResponse.rateLimit;   // { limit, remaining, reset }
+```
+
+## Methods
+
+| Method | Endpoint |
+| :--- | :--- |
+| `referrals.create(params)` | `POST /partners/referrals` |
+| `referrals.list(params)` | `GET /partners/referrals` |
+| `referrals.retrieve(id)` | `GET /partners/referrals/{id}` |
+| `sessions.list(params)` | `GET /partners/sessions` |
+| `reports.retrieve(id)` | `GET /partners/reports/{id}` |
+| `reports.pdf(id)` | `GET /partners/reports/{id}/pdf`, as a `Buffer` |
+| `providers.list(params)` | `GET /partners/providers` |
+| `providers.search(params)` | `GET /partners/providers/search` (deprecated, use `providers.list`) |
+| `referralLinks.create(params)` | `POST /partners/referral-links` |
+| `referralLinks.list(params)` | `GET /partners/referral-links` |
+| `referralLinks.update(id, { status })` | `PATCH /partners/referral-links/{id}` |
+| `commercial.retrieve()` | `GET /partners/commercial` |
+| `commissions.list(params)` | `GET /partners/commissions` |
+| `eligibility.check(params)` | `POST /partners/eligibility` |
+| `sandbox.advanceReferral(id, status)` | `POST /sandbox/referrals/{id}/advance` |
+| `sandbox.triggerWebhook({ type, referral_id })` | `POST /sandbox/trigger-webhook` |
+| `health()` | `GET /health` (no key sent; returns `degraded` instead of throwing) |
+
+Every method takes an optional last argument: `{ idempotencyKey, timeout, maxNetworkRetries, signal, headers }`.
+
+## Configuration
+
+```js
+const rehabify = new Rehabify(process.env.REHABIFY_API_KEY, {
+  baseUrl: "https://api.physioaroundme.com/v1",
+  timeout: 30_000, // milliseconds, per attempt
+  maxNetworkRetries: 2,
+  appInfo: { name: "acme-hmo-portal", version: "3.2.0" }, // added to the User-Agent
+});
+```
+
+You can also pass `fetch` (your own `fetch` implementation) and `headers` (sent with every request).
+
+## Versioning
+
+The SDK follows semantic versioning. New API fields and endpoints arrive in minor releases, and a new major version is the only kind that changes how you call the SDK. See [Versioning & deprecation](/docs/getting-started/versioning) and the package's `CHANGELOG.md`.

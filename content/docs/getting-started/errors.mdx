@@ -52,9 +52,13 @@ Every error response has the same shape:
 | 400 | `invalid_request_error` | [`invalid_parameter`](#invalid_parameter) | A query parameter is invalid (`param` set) |
 | 401 | `authentication_error` | [`missing_api_key`](#missing_api_key) | No key supplied |
 | 401 | `authentication_error` | [`invalid_api_key`](#invalid_api_key) | Key unknown or revoked |
+| 401 | `authentication_error` | [`missing_publishable_key`](#missing_publishable_key) | Widget endpoint called without a `pk_` key |
+| 401 | `authentication_error` | [`invalid_publishable_key`](#invalid_publishable_key) | Publishable key unknown or revoked |
+| 401 | `authentication_error` | [`secret_key_in_browser`](#secret_key_in_browser) | A secret `sk_` key was sent to a browser endpoint |
 | 403 | `permission_error` | [`partner_inactive`](#partner_inactive) | Organisation not approved / suspended |
 | 403 | `permission_error` | [`production_access_required`](#production_access_required) | Live key used but production access is not approved |
 | 403 | `permission_error` | [`sandbox_only`](#sandbox_only) | Sandbox-only endpoint called with a live key |
+| 403 | `permission_error` | [`origin_not_allowed`](#origin_not_allowed) | The website isn't in the publishable key's allowed origins |
 | 404 | `not_found_error` | [`referral_not_found`](#referral_not_found) | No referral with that id / tracking code / partner_reference in this environment |
 | 404 | `not_found_error` | [`referral_link_not_found`](#referral_link_not_found) | Referral link not found |
 | 404 | `not_found_error` | [`resource_not_found`](#resource_not_found) | Unknown endpoint |
@@ -104,11 +108,23 @@ The request had no API key. Send `Authorization: Bearer <key>` or `X-API-Key: <k
 
 The key isn't recognised or has been revoked. Check for copy errors and stray whitespace, and make sure your deployment loads the right secret. If the key was lost or revoked, create a new one in **Developers → API keys**.
 
+### `missing_publishable_key` [#missing_publishable_key]
+
+A [widget endpoint](/docs/sdks-widgets/embed-widget#endpoints) was called without a publishable key. Send `Authorization: Bearer pk_test_…`, the `key` query parameter (`GET /widget/config`) or the `publishable_key` body field (`POST /widget/leads`).
+
+### `invalid_publishable_key` [#invalid_publishable_key]
+
+The publishable key isn't recognised or has been revoked. Copy it again from **Developers → Website widget**.
+
+### `secret_key_in_browser` [#secret_key_in_browser]
+
+A secret `sk_` key was sent to a browser endpoint. Anyone who loads that page can read it, so treat it as leaked: revoke it in **Developers → API keys** straight away, create a new secret key for your server, and use a publishable `pk_` key in the page.
+
 ## 403 Forbidden
 
 ### `partner_inactive` [#partner_inactive]
 
-Your organisation hasn't been approved yet, or has been suspended. Contact [partners@physioaroundme.com](mailto:partners@physioaroundme.com).
+Your organisation can't use this environment: a live key was used before your application was approved, the application was declined, or the organisation was suspended. Sandbox keys work while your application is under review. Contact [partners@physioaroundme.com](mailto:partners@physioaroundme.com) if you think this is wrong.
 
 ### `production_access_required` [#production_access_required]
 
@@ -117,6 +133,10 @@ You used a live key, but your organisation doesn't have approved production acce
 ### `sandbox_only` [#sandbox_only]
 
 You called a sandbox-only endpoint (`/sandbox/*`) with a live key. Use a `sk_test_` key.
+
+### `origin_not_allowed` [#origin_not_allowed]
+
+The page using a publishable key isn't on that key's list of allowed origins. Add the exact origin (scheme and host, such as `https://www.example.com`, or `https://*.example.com` for every subdomain) in **Developers → Website widget → Edit origins**. Live keys never allow `localhost`; use a sandbox key while you develop.
 
 ## 404 Not Found
 

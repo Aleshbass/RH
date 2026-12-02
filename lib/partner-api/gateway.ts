@@ -26,7 +26,10 @@ export type PartnerGatewayOp =
   | "idempotencyComplete"
   | "idempotencyRelease"
   | "touchApiKey"
-  | "logApiRequest";
+  | "logApiRequest"
+  | "ping"
+  | "widgetConfig"
+  | "widgetSubmitLead";
 
 const PATH = "/partner-gateway/rpc";
 

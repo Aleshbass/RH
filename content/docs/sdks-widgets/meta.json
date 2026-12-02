@@ -1,9 +1,11 @@
 {
-  "title": "Widgets & Deep Links",
+  "title": "SDKs & Widgets",
   "pages": [
     "index",
-    "whatsapp-deep-links",
+    "node",
+    "python",
     "embed-widget",
-    "react-component"
+    "react-component",
+    "whatsapp-deep-links"
   ]
 }
