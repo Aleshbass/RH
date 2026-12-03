@@ -580,6 +580,7 @@ export function AppointmentDrawer({
             physiotherapistId={appointment.physiotherapistId}
             durationMinutes={minutes}
             excludeAppointmentId={appointment._id}
+            stepMinutes={30}
             selected={slot}
             onSelect={setSlot}
           />

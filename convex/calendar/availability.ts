@@ -33,6 +33,7 @@ export function practiceZoneOf(profile: { country?: string; timeZone?: string } 
     return practiceSettings(profile?.country, profile?.timeZone).timeZone;
 }
 import { isLiveHold } from "../helpers/slotHolds";
+import { splitIntoBookableSlots } from "../helpers/slotSteps";
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -271,31 +272,7 @@ function applyBuffers(
     })).filter((slot) => slot.start < slot.end); // Remove invalid slots
 }
 
-/**
- * Split slots into bookable chunks based on session duration
- */
-function splitIntoBookableSlots(
-    slots: Array<{ start: number; end: number }>,
-    sessionDuration: number
-): AvailableSlot[] {
-    const result: AvailableSlot[] = [];
-    const durationMs = sessionDuration * 60 * 1000;
-
-    for (const slot of slots) {
-        let currentStart = slot.start;
-
-        while (currentStart + durationMs <= slot.end) {
-            result.push({
-                start: currentStart,
-                end: currentStart + durationMs,
-                duration: sessionDuration,
-            });
-            currentStart += durationMs;
-        }
-    }
-
-    return result;
-}
+// Splitting free time into bookable starts lives in helpers/slotSteps.ts (back to back, or on the clock)
 
 // ============================================================================
 // QUERIES
@@ -319,6 +296,8 @@ export const getAvailableSlots = query({
         sessionDuration: v.optional(v.number()), // Override default duration
         // Moving a visit: its own current time doesn't block the new one
         excludeAppointmentId: v.optional(v.id("appointments")),
+        // Clinicians: starts on the clock every N minutes (30 → 9:00, 9:30…) instead of back to back
+        stepMinutes: v.optional(v.number()),
     },
     handler: async (ctx, args): Promise<AvailableSlot[]> => {
         // 1. Get physiotherapist profile and availability
@@ -444,8 +423,13 @@ export const getAvailableSlots = query({
             availability.buffer.afterEvent
         );
 
-        // 6. Split into bookable slots
-        const bookableSlots = splitIntoBookableSlots(afterBuffers, sessionDuration);
+        // 6. Split into bookable slots (on the clock when the caller asks for a step)
+        const bookableSlots = splitIntoBookableSlots(
+            afterBuffers,
+            sessionDuration,
+            args.stepMinutes,
+            availability.timezone || practiceZoneOf(physioProfile)
+        );
 
         return bookableSlots;
     },

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Calendar as CalendarIcon, Check, Clock, Home, Loader2, MapPin, Receipt, Search, User, Video } from '@/components/icons'
 import { formatLagos, lagosDate, lagosDateTime, lagosTime, lagosTimeRange, startOfZonedDay, zonedDateKey } from '@/convex/helpers/lagosTime'
 import { bookableServices, type Catalogue } from '@/components/booking/booking-shared'
+import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
 import { formatKobo } from '@/lib/rehabify-services'
 import { useGoogleBusyRefresh } from '@/lib/hooks/useGoogleBusyRefresh'
 import { playSound } from '@/lib/sounds'
@@ -40,11 +41,14 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * Open times from the physio's working hours, days off and existing bookings, grouped by Lagos
  * day: a row of day chips, then the times for the chosen day. `excludeAppointmentId` frees the
  * visit's own time when moving it. Patient-portal styling of the shared SlotPicker.
+ * `stepMinutes` (clinicians only) puts the times on the clock, e.g. every 30 minutes, instead of
+ * back to back by session length.
  */
 export function PatientSlotPicker({
   physiotherapistId,
   durationMinutes,
   excludeAppointmentId,
+  stepMinutes,
   selected,
   onSelect,
   days = 21,
@@ -52,6 +56,7 @@ export function PatientSlotPicker({
   physiotherapistId: string
   durationMinutes: number
   excludeAppointmentId?: string
+  stepMinutes?: number
   selected: Slot | null
   onSelect: (slot: Slot | null) => void
   days?: number
@@ -67,6 +72,7 @@ export function PatientSlotPicker({
     ...range,
     sessionDuration: durationMinutes,
     excludeAppointmentId: excludeAppointmentId as Id<'appointments'> | undefined,
+    ...(stepMinutes ? { stepMinutes } : {}),
   }) as Slot[] | undefined
 
   const byDay = useMemo(() => {
@@ -146,27 +152,12 @@ export function PatientSlotPicker({
           Time
           <InfoTip>Times are Lagos time (WAT). Each time shown is free in your physio&apos;s diary right now.</InfoTip>
         </p>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {daySlots.map((slot) => {
+        <TimeChipGrid
+          chips={daySlots.map((slot) => {
             const active = selected?.start === slot.start
-            return (
-              <button
-                key={slot.start}
-                type="button"
-                onClick={() => onSelect(active ? null : slot)}
-                aria-pressed={active}
-                className={cn(
-                  'h-11 rounded-xl border text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pt-accent/50',
-                  active
-                    ? 'border-transparent bg-pt-primary text-pt-on-primary'
-                    : 'border-pt-line-strong bg-pt-surface text-pt-ink hover:bg-pt-hover'
-                )}
-              >
-                {lagosTime(slot.start)}
-              </button>
-            )
+            return { key: slot.start, label: lagosTime(slot.start), active, onClick: () => onSelect(active ? null : slot) }
           })}
-        </div>
+        />
       </div>
     </div>
   )

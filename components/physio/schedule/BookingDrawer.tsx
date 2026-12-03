@@ -18,11 +18,12 @@ import { lagosDate, lagosShortDate, lagosTime, lagosTimeRange } from '@/convex/h
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PatientSlotPicker } from '@/components/patient/PatientAppointmentBookingModal'
 import AddPatientDirectForm from '@/components/dashboard/physiotherapist/AddPatientDirectForm'
 import { lagosDateTimeToMs, lagosToday } from '@/lib/repeatVisits'
 import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPlanner'
-import { SESSION_TYPES, type SessionType } from '@/components/booking/booking-shared'
+import { SESSION_TYPES, VISIT_LENGTHS, lengthLabel, type SessionType } from '@/components/booking/booking-shared'
 import {
   EmptyState,
   IconChip,
@@ -62,6 +63,27 @@ type Slot = { start: number; end: number; duration: number }
 type PatientOption = { _id: string; firstName?: string; lastName?: string; email?: string; patientNumber?: string }
 
 const BookingContext = createContext<(options?: BookingOptions) => void>(() => undefined)
+
+// Open times are offered on the clock (9:00, 9:30, 10:00…) whatever the visit's length
+const OPEN_TIME_STEP_MINUTES = 30
+
+// The length of your last own-patient booking starts the next one (1 hour until you choose another)
+const LENGTH_KEY = 'rh_physio_visit_length'
+function readLastLength(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(LENGTH_KEY))
+    return VISIT_LENGTHS.includes(saved) ? saved : 60
+  } catch {
+    return 60
+  }
+}
+function rememberLength(minutes: number) {
+  try {
+    window.localStorage.setItem(LENGTH_KEY, String(minutes))
+  } catch {
+    // Private mode or storage full: next time just starts at 1 hour
+  }
+}
 
 /** A paid visit that didn't happen and can be rebooked free (rehabifyFollowUps.getRebookableVisits). */
 type RebookableVisit = { appointmentId: string; startTime: number; endTime: number; serviceType: string; status: string; video: boolean }
@@ -151,6 +173,8 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
     () => options.pastDate ?? (options.suggestedDate && options.suggestedDate >= lagosToday() ? options.suggestedDate : lagosToday())
   )
   const [manualClock, setManualClock] = useState('09:00')
+  // Your own patients: how long the visit is, chosen by you (Rehabify services set their own)
+  const [lengthMin, setLengthMin] = useState<number>(readLastLength)
   // A paid visit that didn't happen, being rebooked free instead of booking a new paid session
   const [rebookOf, setRebookOf] = useState<RebookableVisit | null>(null)
 
@@ -186,7 +210,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
     ? Math.max(15, Math.round((rebookOf.endTime - rebookOf.startTime) / 60_000))
     : isRehabify
       ? service?.durationMinutes ?? 60
-      : sessionType?.duration ?? 60
+      : lengthMin
   const sessionTitle = rebookOf ? rebookOf.serviceType : isRehabify ? service?.name ?? 'Session' : sessionType?.title ?? 'Session'
   const modeLabel = rebookOf
     ? rebookOf.video
@@ -221,6 +245,36 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
     const start = lagosDateTimeToMs(date, clock)
     setSlot(Number.isNaN(start) ? null : { start, end: start + duration * 60_000, duration })
   }
+
+  // A typed or calendar time keeps its start; a picked open time is chosen again for the new length
+  const changeLength = (minutes: number) => {
+    setLengthMin(minutes)
+    if (!slot) return
+    if (manualTime || fixedSlot) setSlot({ start: slot.start, end: slot.start + minutes * 60_000, duration: minutes })
+    else setSlot(null)
+  }
+  const lengthField =
+    !isRehabify && !rebookOf ? (
+      <div>
+        <label htmlFor="booking-length" className="mb-2 block text-sm font-medium text-pt-ink">
+          Length
+        </label>
+        <Select value={String(lengthMin)} onValueChange={(value) => changeLength(Number(value))}>
+          <SelectTrigger id="booking-length" className={cn(fieldClass, 'h-11 w-full')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Array.from(new Set([...VISIT_LENGTHS, lengthMin]))
+              .sort((a, b) => a - b)
+              .map((minutes) => (
+                <SelectItem key={minutes} value={String(minutes)}>
+                  {lengthLabel(minutes)}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+      </div>
+    ) : null
 
   const close = () => {
     if (busy) return
@@ -271,6 +325,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
           repeatStartTimes: repeat.bookStarts.length > 0 ? repeat.bookStarts : undefined,
         })) as { past?: boolean; booked?: number; skipped?: number[]; appointmentId?: string }
         setResult({ past: res?.past, booked: res?.booked, skipped: res?.skipped, appointmentId: res?.appointmentId })
+        rememberLength(lengthMin)
       }
       playSound('booked')
       goTo('done')
@@ -314,7 +369,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
     what: { title: patient ? `Book ${firstName}` : 'New appointment', description: isRehabify ? 'Which Rehabify service is this?' : 'What kind of session is this?' },
     when: rebookOf
       ? { title: 'Rebook the missed visit', description: `${sessionTitle} · ${duration} min · already paid` }
-      : { title: 'Choose a time', description: `${sessionTitle} · ${duration} min` },
+      : { title: 'Choose a time', description: `${sessionTitle} · ${lengthLabel(duration)}` },
     details: { title: 'Check and book', description: 'Make sure everything looks right' },
     done: { title: rebookOf ? 'Rebooked' : isRehabify ? 'Sent to pay' : result?.past && (result.booked ?? 1) === 1 ? 'Saved' : 'Booked in' },
   }
@@ -493,7 +548,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
                   key={type.id}
                   icon={<IconChip icon={Clock} tone="neutral" />}
                   title={type.title}
-                  detail={`${type.duration} min · ${type.description}`}
+                  detail={type.description}
                   selected={sessionType?.id === type.id}
                   onClick={() => setSessionType(type)}
                 />
@@ -524,6 +579,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
                   ))}
               </div>
             </div>
+            {lengthField}
           </div>
         )}
       </div>
@@ -561,6 +617,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
             {options.suggestedDate && <> Around {lagosDate(Date.parse(`${options.suggestedDate}T12:00:00+01:00`))}.</>}
           </p>
         )}
+        {lengthField && <div className="mb-4">{lengthField}</div>}
         {!rebookOf && !isRehabify && (
           <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-pt-sunken p-1" role="tablist" aria-label="How to choose the time">
             {[
@@ -646,12 +703,18 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
             )}
           </div>
         ) : (
-          <PatientSlotPicker physiotherapistId={me._id} durationMinutes={duration} selected={slot} onSelect={setSlot} />
+          <PatientSlotPicker
+            physiotherapistId={me._id}
+            durationMinutes={duration}
+            stepMinutes={OPEN_TIME_STEP_MINUTES}
+            selected={slot}
+            onSelect={setSlot}
+          />
         )}
         <p className="mt-4 flex items-center gap-1 text-xs text-pt-muted">
           {manualTime ? 'Any date and time, in Lagos time' : 'Times come from your working hours'}
           <InfoTip>
-            Open times use your working hours, days off and existing bookings, in Lagos time. To book outside them, or to add a visit that already happened, enter the date and time yourself.
+            Open times are every 30 minutes and follow your working hours, days off and existing bookings, in Lagos time. To book outside them, or to add a visit that already happened, enter the date and time yourself.
           </InfoTip>
         </p>
       </div>
@@ -663,7 +726,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
             <span className="font-semibold text-pt-ink">
               {lagosShortDate(slot.start)}, {lagosTime(slot.start)}
             </span>{' '}
-            · {duration} min
+            · {lengthLabel(duration)}
           </p>
         )}
         <div className="flex gap-2">

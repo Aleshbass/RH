@@ -58,6 +58,8 @@ import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { BookingRequests } from '@/components/clinic/appointments/BookingRequests'
 import AddPatientModal from '@/components/clinic/patients/AddPatientModal'
 import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPlanner'
+import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
+import { freeStartsForDay, overlapping, type BusyTime } from '@/lib/freeTimes'
 import {
   EmptyState,
   PageShell,
@@ -125,6 +127,13 @@ function toTimestamp(date: string, time: string) {
 }
 
 // By name: the generated `api` type is at TypeScript's depth limit
+// A clinician's visits in a window (the repeat planner's diary check), for free times and clashes
+const busyTimesRef = makeFunctionReference<
+  'query',
+  { physiotherapistId?: Id<'users'>; from: number; to: number },
+  BusyTime[]
+>('repeatPlanner:busyTimes')
+
 const cancelRepeatVisitsRef = makeFunctionReference<
   'mutation',
   { appointmentId: Id<'appointments'>; cancellationReason?: string },
@@ -820,6 +829,32 @@ function BookDialog({
   const durations = Array.from(new Set([...BASE_DURATIONS, form.duration])).sort((a, b) => a - b)
   const warning = hoursWarning(workingHours, form.date, form.time, form.duration)
 
+  // The chosen clinician's visits that day: free times every 30 minutes, and a clash warning
+  const dayStart = form.date ? toTimestamp(form.date, '00:00') : NaN
+  const busy = useQuery(
+    busyTimesRef,
+    form.clinicianId && !Number.isNaN(dayStart)
+      ? { physiotherapistId: form.clinicianId as Id<'users'>, from: dayStart, to: addDays(new Date(dayStart), 1).getTime() }
+      : 'skip'
+  )
+  const dayHours = Number.isNaN(dayStart) ? undefined : workingHours?.[dayKey(new Date(dayStart))]
+  const freeTimes = useMemo(
+    () =>
+      busy && dayHours?.active
+        ? freeStartsForDay({
+            open: dayHours.open,
+            close: dayHours.close,
+            lengthMinutes: form.duration,
+            busy,
+            notBefore: Date.now(),
+            toMs: (clock) => toTimestamp(form.date, clock),
+          })
+        : [],
+    [busy, dayHours, form.duration, form.date]
+  )
+  const clash = busy && !Number.isNaN(startAt) ? overlapping(startAt, startAt + form.duration * 60000, busy) : null
+  const clinicianName = clinicians.find((c) => c.id === form.clinicianId)?.name ?? 'This clinician'
+
   const reset = () => {
     setForm(empty)
     setSearch('')
@@ -1033,6 +1068,24 @@ function BookDialog({
               </Select>
             </div>
           </div>
+          {freeTimes.length > 0 && (
+            <div className="space-y-1.5">
+              <Label className="text-sm">Free times</Label>
+              <TimeChipGrid
+                chips={freeTimes.map((clock) => ({
+                  key: clock,
+                  label: format(new Date(toTimestamp(form.date, clock)), 'h:mm a'),
+                  active: form.time === clock,
+                  onClick: () => setForm({ ...form, time: clock }),
+                }))}
+              />
+            </div>
+          )}
+          {clash && (
+            <p className="text-xs text-pt-amber-fg">
+              {clinicianName} already has a visit at {format(new Date(clash.start), 'HH:mm')}–{format(new Date(clash.end), 'HH:mm')}.
+            </p>
+          )}
           {warning && <p className="text-xs text-pt-amber-fg">{warning}</p>}
           {isPast && (
             <p className="rounded-lg bg-pt-accent-soft px-3 py-2 text-xs text-pt-ink">

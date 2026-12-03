@@ -30,6 +30,17 @@ export const SESSION_TYPES: SessionType[] = [
     { id: "quick", title: "Quick Check-in", description: "A short progress review", duration: 30 },
 ];
 
+/** Visit lengths a clinician can choose when booking (the clinic's form offers the same). */
+export const VISIT_LENGTHS = [15, 30, 45, 60, 75, 90, 120];
+
+/** 45 → "45 min", 60 → "1 h", 90 → "1 h 30 min" (worded as on the clinic's form). */
+export function lengthLabel(minutes: number): string {
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
 /** Session type for a booking-link duration (/book/[id]/[duration]). */
 export function sessionTypeForDuration(duration: number): SessionType {
     if (duration <= 30) return SESSION_TYPES[2];
