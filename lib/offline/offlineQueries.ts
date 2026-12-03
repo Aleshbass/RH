@@ -14,6 +14,14 @@ const same: OfflineQueryRule = {};
 const withoutNow: OfflineQueryRule = {
   key: (args) => Object.fromEntries(Object.entries(args).filter(([name]) => name !== 'now')),
 };
+// The clinic list asks for visits from (or before) today's midnight, which moves every day:
+// keyed by side only, so yesterday's saved copy is still found offline. A week keeps its dates.
+const clinicAppointmentsKey: OfflineQueryRule = {
+  key: (args) =>
+    args.startDate !== undefined && args.endDate !== undefined
+      ? args
+      : { side: args.startDate !== undefined ? 'today-on' : 'before-today', limit: args.limit ?? null },
+};
 
 export const OFFLINE_QUERIES: Record<string, OfflineQueryRule> = {
   // Who you are and what you may open (portal gates)
@@ -67,7 +75,7 @@ export const OFFLINE_QUERIES: Record<string, OfflineQueryRule> = {
   'clinics:getClinicPatients': same,
   'clinicTools:getClinicRehabifyReferrals': same,
   'clinicTools:getClinicClinicianOptions': same,
-  'clinics:getClinicAppointments': same,
+  'clinics:getClinicAppointments': clinicAppointmentsKey,
   'clinicTools:getClinicSetupDetails': same,
   'clinicTools:getClinicBookingRequests': same,
 

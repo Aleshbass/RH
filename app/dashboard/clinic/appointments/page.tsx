@@ -92,6 +92,13 @@ type Appointment = AppointmentLike & {
   physiotherapist?: Person
 }
 
+// Typed reference: the generated api type is too deep for TypeScript here (TS2589)
+const clinicAppointmentsRef = makeFunctionReference<
+  'query',
+  { startDate?: number; endDate?: number; limit?: number },
+  Appointment[]
+>('clinics:getClinicAppointments')
+
 type ServiceOption = { name: string; priceNaira?: number; durationMinutes?: number }
 type DayHours = { open: string; close: string; active: boolean }
 
@@ -107,6 +114,10 @@ function personName(p: Person, fallback: string) {
 
 function clinicianIdOf(apt: Appointment) {
   return String(apt.physiotherapistId ?? apt.physiotherapist?._id ?? '')
+}
+
+function forClinician(list: Appointment[], clinicianId: string) {
+  return clinicianId === 'all' ? list : list.filter((a) => clinicianIdOf(a) === clinicianId)
 }
 
 function toTimestamp(date: string, time: string) {
@@ -168,17 +179,27 @@ const fieldClass = 'h-9 text-sm'
 export default function ClinicAppointmentsPage() {
   const { requireFullAccess } = useClinicAccess()
 
-  const appointmentsRaw = useQuery(api.clinics.getClinicAppointments, {})
+  const [view, setView] = useState<'list' | 'week'>('list')
+  const [listTab, setListTab] = useState<'today' | 'upcoming' | 'past'>('today')
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
+  const [clinicianFilter, setClinicianFilter] = useState('all')
+
+  // Visits load by date so a busy clinic never loses any: the list gets today onwards plus the
+  // latest 200 past visits, the week view exactly the week on screen
+  const todayStart = useMemo(() => startOfDay(new Date()).getTime(), [])
+  const currentRaw = useQuery(clinicAppointmentsRef, { startDate: todayStart })
+  const pastRaw = useQuery(clinicAppointmentsRef, { endDate: todayStart - 1, limit: 200 })
+  const weekRaw = useQuery(
+    clinicAppointmentsRef,
+    view === 'week'
+      ? { startDate: weekStart.getTime(), endDate: addDays(weekStart, 7).getTime() - 1 }
+      : 'skip'
+  )
   const patientsRaw = useQuery(api.clinics.getClinicPatients, {})
   const setup = useQuery(api.clinicTools.getClinicSetupDetails, {})
 
   const updateStatus = useMutation(api.clinicTools.updateAppointmentStatus)
   const cancelRepeatVisits = useMutation(cancelRepeatVisitsRef)
-
-  const [view, setView] = useState<'list' | 'week'>('list')
-  const [listTab, setListTab] = useState<'today' | 'upcoming' | 'past'>('today')
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
-  const [clinicianFilter, setClinicianFilter] = useState('all')
 
   const [bookOpen, setBookOpen] = useState(false)
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null)
@@ -186,16 +207,16 @@ export default function ClinicAppointmentsPage() {
   // Cancel this visit and the later ones booked with it
   const [cancelRepeats, setCancelRepeats] = useState(false)
 
-  const allAppointments = useMemo(
-    () => (appointmentsRaw as Appointment[] | undefined) ?? [],
-    [appointmentsRaw]
-  )
-  const appointments = useMemo(
-    () =>
-      clinicianFilter === 'all'
-        ? allAppointments
-        : allAppointments.filter((a) => clinicianIdOf(a) === clinicianFilter),
-    [allAppointments, clinicianFilter]
+  const appointments = useMemo(() => {
+    const byId = new Map<string, Appointment>()
+    for (const apt of [...(pastRaw ?? []), ...(currentRaw ?? [])]) {
+      byId.set(String(apt._id), apt)
+    }
+    return forClinician(Array.from(byId.values()), clinicianFilter)
+  }, [pastRaw, currentRaw, clinicianFilter])
+  const weekAppointments = useMemo(
+    () => (weekRaw === undefined ? undefined : forClinician(weekRaw, clinicianFilter)),
+    [weekRaw, clinicianFilter]
   )
   const workingHours = setup?.workingHours as Record<string, DayHours> | undefined
   const services = ((setup?.priceList ?? []) as ServiceOption[]).filter((s) => s?.name)
@@ -356,7 +377,7 @@ export default function ClinicAppointmentsPage() {
     </Button>
   )
 
-  if (appointmentsRaw === undefined) {
+  if (currentRaw === undefined || pastRaw === undefined) {
     return (
       <PageShell title="Appointments" actions={bookButton}>
         <Skeleton className="h-9 w-64 rounded-lg" />
@@ -506,7 +527,7 @@ export default function ClinicAppointmentsPage() {
           {weekDays.map((day) => {
             const hours = workingHours?.[dayKey(day)]
             const closed = hours ? !hours.active : false
-            const dayApts = appointments
+            const dayApts = (weekAppointments ?? [])
               .filter((a) => isSameDay(new Date(a.startTime), day))
               .sort((a, b) => a.startTime - b.startTime)
             const today = isToday(day)
@@ -541,7 +562,9 @@ export default function ClinicAppointmentsPage() {
                   </span>
                 </div>
                 <div className="space-y-1.5 p-2">
-                  {dayApts.length === 0 ? (
+                  {weekAppointments === undefined ? (
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                  ) : dayApts.length === 0 ? (
                     <p className="px-1 py-1 text-xs text-pt-faint">
                       {closed ? '' : 'No visits'}
                     </p>

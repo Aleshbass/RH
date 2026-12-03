@@ -2341,44 +2341,28 @@ export const getClinicAppointments = query({
 
     const physiotherapistIds = physiotherapistProfiles.map(p => p.userId);
 
+    // Narrow an index already pinned to the clinic or a clinician to the requested dates
+    const withinDates = (q: any) => {
+      let range = q;
+      if (args.startDate !== undefined) range = range.gte("startTime", args.startDate);
+      if (args.endDate !== undefined) range = range.lte("startTime", args.endDate);
+      return range;
+    };
+
     // Appointments booked against the clinic itself (covers the owner as clinician)
     const clinicAppointments = await ctx.db
       .query("appointments")
-      .withIndex("by_clinic_id_and_time", (q) => {
-        const base = q.eq("clinicId", clinic._id);
-        return args.startDate !== undefined ? base.gte("startTime", args.startDate) : base;
-      })
+      .withIndex("by_clinic_id_and_time", (q) => withinDates(q.eq("clinicId", clinic._id)))
       .collect();
 
     // Get appointments for all clinic physiotherapists
     const allAppointments = await Promise.all(
-      physiotherapistIds.map(async (physioId) => {
-        if (args.startDate !== undefined) {
-          let query = ctx.db
-            .query("appointments")
-            .withIndex("by_physiotherapist_id_and_time", (q) =>
-              q.eq("physiotherapistId", physioId).gte("startTime", args.startDate!)
-            );
-
-          if (args.endDate !== undefined) {
-            query = query.filter((q) => q.lte(q.field("startTime"), args.endDate!));
-          }
-
-          return query.collect();
-        } else {
-          // No date filter, get all appointments for this physiotherapist
-          const allApts = await ctx.db
-            .query("appointments")
-            .withIndex("by_physiotherapist_id_and_time", (q) => q.eq("physiotherapistId", physioId))
-            .collect();
-
-          if (args.endDate !== undefined) {
-            return allApts.filter(apt => apt.startTime <= args.endDate!);
-          }
-
-          return allApts;
-        }
-      })
+      physiotherapistIds.map((physioId) =>
+        ctx.db
+          .query("appointments")
+          .withIndex("by_physiotherapist_id_and_time", (q) => withinDates(q.eq("physiotherapistId", physioId)))
+          .collect()
+      )
     );
 
     // Merge, deduplicate and sort by start time. Older visits saved without the clinic count only
@@ -2392,7 +2376,7 @@ export const getClinicAppointments = query({
       ).map((rel) => rel.patientId)
     );
     const byId = new Map<Id<"appointments">, Doc<"appointments">>();
-    for (const apt of clinicAppointments.filter(apt => args.endDate === undefined || apt.startTime <= args.endDate)) {
+    for (const apt of clinicAppointments) {
       byId.set(apt._id, apt);
     }
     for (const apt of allAppointments.flat()) {
@@ -2402,9 +2386,14 @@ export const getClinicAppointments = query({
       .filter(apt => !apt.isRecordOnly) // note/check-in anchors are not visits
       .sort((a, b) => b.startTime - a.startTime);
 
-    // Apply limit
-    const limit = args.limit || 100;
-    const limitedAppointments = flatAppointments.slice(0, limit);
+    // A date window returns every visit in it (a busy clinic lost its older visits to the old
+    // 100 cap); with no window only the newest 100. "From a date onwards" keeps the soonest ones.
+    const dated = args.startDate !== undefined || args.endDate !== undefined;
+    const limit = args.limit ?? (dated ? 1000 : 100);
+    const keepSoonest = args.startDate !== undefined && args.endDate === undefined;
+    const limitedAppointments = keepSoonest
+      ? flatAppointments.slice(-limit)
+      : flatAppointments.slice(0, limit);
 
     // Enrich with patient and physiotherapist details
     const enrichedAppointments = await Promise.all(
