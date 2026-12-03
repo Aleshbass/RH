@@ -247,6 +247,7 @@ import type * as helpers_securityLog from "../helpers/securityLog.js";
 import type * as helpers_serverSecret from "../helpers/serverSecret.js";
 import type * as helpers_simConsultPrompts from "../helpers/simConsultPrompts.js";
 import type * as helpers_slotHolds from "../helpers/slotHolds.js";
+import type * as helpers_slotSteps from "../helpers/slotSteps.js";
 import type * as helpers_startingZones from "../helpers/startingZones.js";
 import type * as helpers_transferFailure from "../helpers/transferFailure.js";
 import type * as helpers_triggerRetryProcessing from "../helpers/triggerRetryProcessing.js";
@@ -644,6 +645,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/serverSecret": typeof helpers_serverSecret;
   "helpers/simConsultPrompts": typeof helpers_simConsultPrompts;
   "helpers/slotHolds": typeof helpers_slotHolds;
+  "helpers/slotSteps": typeof helpers_slotSteps;
   "helpers/startingZones": typeof helpers_startingZones;
   "helpers/transferFailure": typeof helpers_transferFailure;
   "helpers/triggerRetryProcessing": typeof helpers_triggerRetryProcessing;
