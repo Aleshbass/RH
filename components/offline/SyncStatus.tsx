@@ -47,7 +47,10 @@ function statusLine(item: OutboxItem, online: boolean): string {
   return 'Sending…';
 }
 
-/** The note edit as a new note of its own (kept, so nothing written is lost). */
+/**
+ * The note edit as a new note of its own (kept, so nothing written is lost). Also a visit's quick
+ * note refused because the visit got a note meanwhile: it's saved without the visit link.
+ */
 async function saveAsNewNote(item: OutboxItem) {
   const userId = vaultState().userId;
   const patientId = item.meta.patientId;
@@ -289,6 +292,8 @@ function ChangeRow({ item, online, onReview }: { item: OutboxItem; online: boole
   const [confirming, setConfirming] = useState(false);
   const problem = item.status !== 'pending';
   const noteEdit = item.kind === 'noteUpdate';
+  // A visit's quick note written offline, refused when it arrived (e.g. the visit had a note by then)
+  const visitNote = item.kind === 'noteAdd' && typeof item.args.appointmentId === 'string';
   return (
     <li className="rounded-2xl border border-pt-line p-3">
       <div className="flex items-start justify-between gap-3">
@@ -327,7 +332,7 @@ function ChangeRow({ item, online, onReview }: { item: OutboxItem; online: boole
               Try again
             </Button>
           ) : null}
-          {item.status === 'failed' && noteEdit ? (
+          {item.status === 'failed' && (noteEdit || visitNote) ? (
             <Button type="button" size="sm" className={cn(secondaryButtonClass, 'h-9')} onClick={() => void saveAsNewNote(item)}>
               Save as a new note
             </Button>

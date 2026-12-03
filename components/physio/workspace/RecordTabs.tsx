@@ -1,10 +1,10 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { format, formatDistanceToNow } from 'date-fns'
 import { makeFunctionReference } from 'convex/server'
-import { AlertTriangle, CheckCircle2, ChevronDown, Copy, HeartPulse, History, Loader2, Mail, Mic, NotebookPen, Paperclip, Pencil, Plus, Receipt, Ruler } from '@/components/icons'
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, HeartPulse, History, Loader2, Mail, Mic, NotebookPen, Paperclip, Pencil, Plus, Receipt, Ruler, Trash2 } from '@/components/icons'
 import { toast } from 'sonner'
 import type { Id } from '@/convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import { programError } from '@/components/exercise-programs/errors'
 import { DIFFICULTY_LABELS, EXERCISES_LABELS, HIGH_PAIN, MOOD_LABELS, PainPill, useWorkspaceReadOnly, type ExerciseLog, type Workspace } from './shared'
 import { NoteDrawer, type EditableNote } from './WorkspaceDrawers'
 import { NoteHistoryDrawer } from './NoteHistoryDrawer'
+import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
 import { DocumentManager, type DocumentType, type ManagedDocument } from '@/components/patient-documents/DocumentManager'
 import { MeasureList } from '@/components/physio/notes/MeasureList'
 import { NOTE_TYPE_LABELS, previousBySeries, type ClinicalNote } from '@/components/physio/notes/progress'
@@ -141,7 +142,36 @@ function WaitingNote({ change }: { change: OutboxItem }) {
   )
 }
 
-export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite: () => void }) {
+/** A note from the list, as the note drawer edits it. */
+function toEditable(note: NoteRow): EditableNote {
+  return {
+    _id: note._id,
+    sessionDate: note.sessionDate,
+    version: note.editedAt ?? 0,
+    noteType: note.noteType,
+    subjectiveAssessment: note.subjectiveAssessment,
+    objectiveAssessment: note.objectiveAssessment,
+    treatmentAdministered: note.treatmentAdministered,
+    planForNextSession: note.planForNextSession,
+    diagnosis: note.diagnosis,
+    measures: note.measures ?? [],
+    hasMedia: Boolean(note.voiceNote) || Boolean(note.attachments?.length),
+  }
+}
+
+export function NotesTab({
+  workspace,
+  onWrite,
+  focusNoteId = null,
+  onFocused,
+}: {
+  workspace: Workspace
+  onWrite: () => void
+  /** A note to bring into view and open, e.g. from a visit on the schedule (?note=<id>); the physio's own opens for editing */
+  focusNoteId?: string | null
+  /** Called once the focused note has been shown (or isn't among the notes loaded) */
+  onFocused?: () => void
+}) {
   const patientId = workspace.patient._id
   const [shown, setShown] = useState(NOTES_PAGE)
   // One more than shown, so we know whether there are older notes
@@ -158,6 +188,9 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
   const isActive = workspace.episode.status === 'active'
   const [editing, setEditing] = useState<EditableNote | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  // The note opened from a link, outlined for a moment so the eye finds it
+  const [highlightId, setHighlightId] = useState<string | null>(null)
   // Which notes are unfolded. Until the physio opens or closes one, only the newest is open.
   const [openIds, setOpenIds] = useState<Set<string> | null>(null)
   const isOpen = (id: string) => (openIds ? openIds.has(id) : id === notes?.[0]?._id)
@@ -178,6 +211,32 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
   const waitingEdits = new Map(
     outbox.filter((change) => change.kind === 'noteUpdate').map((change) => [change.args.noteId as string, change] as const)
   )
+  // The physio's own notes that share a visit with another of theirs: often a copy saved twice
+  const sharedVisit = useMemo(() => {
+    const perVisit = new Map<string, number>()
+    for (const n of notes ?? []) {
+      if (n.mine && n.appointmentId && canDeleteNote(n.noteType)) perVisit.set(n.appointmentId, (perVisit.get(n.appointmentId) ?? 0) + 1)
+    }
+    return (n: NoteRow) => Boolean(n.mine && n.appointmentId && canDeleteNote(n.noteType) && (perVisit.get(n.appointmentId) ?? 0) > 1)
+  }, [notes])
+
+  // Opened from a link (?note=<id>): unfold it, bring it into view, and open the physio's own for editing
+  useEffect(() => {
+    if (!focusNoteId || notes === undefined) return
+    const target = notes.find((n) => n._id === focusNoteId)
+    if (target) {
+      setOpenIds((current) => new Set([...(current ?? (notes[0] ? [notes[0]._id] : [])), target._id]))
+      setHighlightId(target._id)
+      requestAnimationFrame(() => document.getElementById(`note-${target._id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      if (target.mine) setEditing(toEditable(target))
+    }
+    onFocused?.()
+  }, [focusNoteId, notes, onFocused])
+  useEffect(() => {
+    if (!highlightId) return
+    const timer = setTimeout(() => setHighlightId(null), 2500)
+    return () => clearTimeout(timer)
+  }, [highlightId])
 
   return (
     <div className="space-y-5">
@@ -217,9 +276,9 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
           <div className="flex flex-wrap items-end justify-between gap-2 px-1">
             <p className="min-w-0 text-xs text-pt-muted">
               {readOnly
-                ? 'Written by your clinicians. Only the person who wrote a note can change it, and every earlier wording is kept.'
+                ? 'Written by your clinicians. Only the person who wrote a note can change or delete it, and every earlier wording is kept.'
                 : hasColleagues
-                  ? 'Includes notes by your clinic colleagues. Only the person who wrote a note can edit it.'
+                  ? 'Includes notes by your clinic colleagues. Only the person who wrote a note can edit or delete it.'
                   : `${notes.length} note${notes.length === 1 ? '' : 's'}, newest first. Tap one to open it.`}
             </p>
             {notes.length > 1 && (
@@ -238,7 +297,7 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
             const measureCount = note.measures?.length ?? 0
             const fileCount = note.attachments?.length ?? 0
             return (
-            <li key={note._id}>
+            <li key={note._id} id={`note-${note._id}`} className={cn('scroll-mt-24 rounded-2xl transition-shadow duration-500', highlightId === note._id && 'ring-2 ring-pt-ink')}>
               <Panel>
                 <div className={cn('p-4 sm:p-5', open && 'space-y-3')}>
                   <div className="flex items-start justify-between gap-2">
@@ -260,6 +319,11 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
                             <StatusBadge tone={waitingEdits.get(note._id)?.status === 'pending' ? 'amber' : 'rose'}>
                               {waitingEdits.get(note._id)?.status === 'pending' ? 'Your edit is waiting to send' : 'Your edit needs a look'}
                             </StatusBadge>
+                          </span>
+                        )}
+                        {sharedVisit(note) && (
+                          <span className="mt-1 block">
+                            <StatusBadge tone="amber">Same visit as another of your notes</StatusBadge>
                           </span>
                         )}
                         {(!note.mine || note.editedAt || note.aiAssisted || writtenLater(note)) && (
@@ -310,30 +374,28 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
                           History ({note.revisionCount})
                         </Button>
                       )}
-                      {/* Only the author edits; colleagues' notes are read-only */}
+                      {/* Only the author edits or deletes; colleagues' notes are read-only */}
                       {note.mine && (
                         <Button
                           variant="ghost"
                           size="sm"
                           className="h-10 gap-1.5 px-2.5 text-pt-muted hover:text-pt-ink"
-                          onClick={() =>
-                            setEditing({
-                              _id: note._id,
-                              sessionDate: note.sessionDate,
-                              version: note.editedAt ?? 0,
-                              noteType: note.noteType,
-                              subjectiveAssessment: note.subjectiveAssessment,
-                              objectiveAssessment: note.objectiveAssessment,
-                              treatmentAdministered: note.treatmentAdministered,
-                              planForNextSession: note.planForNextSession,
-                              diagnosis: note.diagnosis,
-                              measures: note.measures ?? [],
-                              hasMedia: Boolean(note.voiceNote) || Boolean(note.attachments?.length),
-                            })
-                          }
+                          onClick={() => setEditing(toEditable(note))}
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Edit
+                        </Button>
+                      )}
+                      {note.mine && canDeleteNote(note.noteType) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="Delete note"
+                          title="Delete note"
+                          className="h-10 w-10 px-0 text-pt-muted hover:bg-pt-rose-bg hover:text-pt-rose-fg"
+                          onClick={() => setDeletingId(note._id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
                     </div>
@@ -393,6 +455,7 @@ export function NotesTab({ workspace, onWrite }: { workspace: Workspace; onWrite
 
       <NoteDrawer workspace={workspace} note={editing} open={editing !== null} onOpenChange={(open) => !open && setEditing(null)} />
       <NoteHistoryDrawer noteId={historyId} open={historyId !== null} onOpenChange={(open) => !open && setHistoryId(null)} />
+      <DeleteNoteDialog noteId={deletingId} patientId={patientId} onOpenChange={(open) => !open && setDeletingId(null)} />
     </div>
   )
 }

@@ -118,6 +118,7 @@ import type { ClinicalMeasure } from '@/convex/helpers/clinicalMeasures'
 import { autoTargetText, goalTemplate, type GoalMeasure, type MeasuredNote } from '@/convex/helpers/goalMeasures'
 import { fullName, workspaceApi, type CarePlanTemplate, type Workspace } from './shared'
 import { GoalMeasureField, linkFromDraft, measureDraftFromLink, type MeasureDraft } from './GoalMeasureField'
+import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -227,6 +228,8 @@ export function NoteDrawer({
   const [openedAt, setOpenedAt] = useState(() => Date.now())
   const [saving, setSaving] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
+  // Deleting the note being edited (a copy saved twice, the wrong patient): asks first
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const discarded = useRef(false)
   const media = useNoteMedia()
   // The AI scribe recording this new note is drafted from, and whether it's recording or drafting
@@ -253,6 +256,7 @@ export function NoteDrawer({
     if (!open) return
     setOpenedAt(Date.now())
     setConfirmClose(false)
+    setConfirmDelete(false)
     discarded.current = false
     const waiting = waitingArgs.current as (Partial<Record<string, string>> & { measures?: ClinicalMeasure[] }) | undefined
     const startType = waiting?.noteType ?? note?.noteType ?? ''
@@ -689,6 +693,18 @@ export function NoteDrawer({
       className={reviewing ? 'sm:max-w-none md:max-w-2xl lg:max-w-6xl xl:max-w-7xl' : 'sm:max-w-none md:max-w-2xl lg:max-w-3xl xl:max-w-5xl'}
       footer={
         <div className="flex gap-2">
+          {editing && canDeleteNote(note.noteType) && (
+            <Button
+              variant="ghost"
+              aria-label="Delete note"
+              title="Delete note"
+              className="h-11 w-11 shrink-0 rounded-xl px-0 text-pt-muted hover:bg-pt-rose-bg hover:text-pt-rose-fg"
+              disabled={saving}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
           <Button
             className={cn(secondaryButtonClass, 'h-11 flex-1 sm:flex-none sm:px-6')}
             disabled={saving || media.recording || scribeBusy || programmeVoice.recording}
@@ -891,6 +907,15 @@ export function NoteDrawer({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    <DeleteNoteDialog
+      noteId={confirmDelete && noteId ? noteId : null}
+      patientId={patientId}
+      onOpenChange={setConfirmDelete}
+      onDeleted={() => {
+        discarded.current = true
+        onOpenChange(false)
+      }}
+    />
     </>
   )
 }

@@ -780,6 +780,7 @@ async function whyNotRebookable(ctx: QueryCtx, appointment: Doc<"appointments">,
     const note = await ctx.db
       .query("sessionLogs")
       .withIndex("by_appointment_id", (q) => q.eq("appointmentId", appointment._id))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .first();
     if (note) return "This visit has a session note, so it happened. Book a new session instead.";
   }

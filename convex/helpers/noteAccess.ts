@@ -10,12 +10,13 @@
  * - Clinic members with Patients access read their clinic's notes in the clinic record
  *   (clinicTools.getClinicPatientFullRecord); note history checks the same thing.
  *
- * Patients never read through here.
+ * Patients never read through here. Notes their author deleted are never readable (liveNotes.ts).
  */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { assertPatientInClinic, getClinicMember, getClinicStaffUserIds } from "../clinicTools";
 import { findRelationship, physioOrNull } from "./careAccess";
+import { isLiveNote } from "./liveNotes";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -28,6 +29,7 @@ export type NoteReader = {
 };
 
 export function canReadNote(reader: NoteReader, note: Doc<"sessionLogs">) {
+  if (!isLiveNote(note)) return false;
   if (note.physiotherapistId === reader.user._id) return true;
   if (!reader.clinicId) return false;
   return note.clinicId === reader.clinicId || (!note.clinicId && reader.staffIds.has(note.physiotherapistId));

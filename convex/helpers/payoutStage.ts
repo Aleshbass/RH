@@ -12,6 +12,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { isLiveNote } from "./liveNotes";
 
 const HOUR = 60 * 60 * 1000;
 export const NOTE_DUE_MS = 24 * HOUR;
@@ -95,7 +96,9 @@ export async function firstSessionNoteAt(
     .take(10);
   const byPhysio = (log: Doc<"sessionLogs">) => !appointment.physiotherapistId || log.physiotherapistId === appointment.physiotherapistId;
   const isOutreach = (log: Doc<"sessionLogs">) => log.noteType === "follow_up_outreach";
-  const times = linked.filter((log) => byPhysio(log) && !isOutreach(log)).map((log) => log._creationTime);
+  // A note its author deleted (e.g. a duplicate) doesn't count
+  const counts = (log: Doc<"sessionLogs">) => isLiveNote(log) && byPhysio(log) && !isOutreach(log);
+  const times = linked.filter(counts).map((log) => log._creationTime);
   if (times.length === 0) {
     const later = await ctx.db
       .query("sessionLogs")
@@ -104,7 +107,7 @@ export async function firstSessionNoteAt(
       )
       .take(20);
     for (const log of later) {
-      if (byPhysio(log) && !isOutreach(log)) times.push(log._creationTime);
+      if (counts(log)) times.push(log._creationTime);
     }
   }
   return times.length ? Math.min(...times) : null;

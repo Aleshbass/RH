@@ -201,6 +201,7 @@ import type * as helpers_learnAccess from "../helpers/learnAccess.js";
 import type * as helpers_learnFormat from "../helpers/learnFormat.js";
 import type * as helpers_learnGroupRules from "../helpers/learnGroupRules.js";
 import type * as helpers_learnPoints from "../helpers/learnPoints.js";
+import type * as helpers_liveNotes from "../helpers/liveNotes.js";
 import type * as helpers_llm from "../helpers/llm.js";
 import type * as helpers_marketplaceInvoices from "../helpers/marketplaceInvoices.js";
 import type * as helpers_measuredNotes from "../helpers/measuredNotes.js";
@@ -599,6 +600,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/learnFormat": typeof helpers_learnFormat;
   "helpers/learnGroupRules": typeof helpers_learnGroupRules;
   "helpers/learnPoints": typeof helpers_learnPoints;
+  "helpers/liveNotes": typeof helpers_liveNotes;
   "helpers/llm": typeof helpers_llm;
   "helpers/marketplaceInvoices": typeof helpers_marketplaceInvoices;
   "helpers/measuredNotes": typeof helpers_measuredNotes;

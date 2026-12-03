@@ -35,6 +35,8 @@ export const isEditableNoteType =(type: string): type is NoteType => NOTE_TYPES.
  */
 export type ClinicalNote = {
   _id: string
+  /** The visit it documents (undefined on older query versions) */
+  appointmentId?: string
   sessionDate: number
   noteType: string
   subjectiveAssessment?: string

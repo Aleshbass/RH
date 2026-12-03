@@ -24,6 +24,7 @@ import { lagosDateTime } from "./helpers/lagosTime";
 import { assertNoteTextLength, earlierVersions, keepRevision, revisionCountOf } from "./helpers/noteRevisions";
 import { arrivedLate, cleanClientId, lagosDayLabel, offlineWriteArgs, whenItHappened } from "./helpers/offlineWrites";
 import { canReadNote, clinicNoteReader, noteReaderFor, physioNoteReader, type NoteReader } from "./helpers/noteAccess";
+import { isLiveNote } from "./helpers/liveNotes";
 import { getClinicMember, getClinicStaffUserIds } from "./clinicTools";
 import { cleanMeasures, measureValidator, sameMeasures } from "./helpers/clinicalMeasures";
 import { autoTargetText, cleanGoalMeasure, firstValueSince, goalMeasureValidator, type GoalMeasure } from "./helpers/goalMeasures";
@@ -467,7 +468,7 @@ export const getPatientWorkspace = query({
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", args.patientId))
       .order("desc")
       .take(200);
-    const myNotes = notes.filter(ours);
+    const myNotes = notes.filter((n) => isLiveNote(n) && ours(n));
 
     // Age, gender, date of birth, town and medical history for the header, wherever they were
     // recorded (older patients: a second profile, the first assessment, Joy's intake)
@@ -644,6 +645,8 @@ export const getClinicalNotes = query({
     return await Promise.all(
       notes.map(async (n) => ({
         _id: n._id,
+        /** The visit it documents (or the record-only entry it was filed under) */
+        appointmentId: n.appointmentId,
         sessionDate: n.sessionDate,
         /** Set when it was written on a later day than the visit it documents */
         writtenAt: n.writtenAt ?? null,
@@ -1487,9 +1490,27 @@ export const addClinicalNote = mutation({
       }
     }
     const relationship = await requireActiveRelationship(ctx, physio._id, args.patientId);
+    // One note per visit from the visit itself: the schedule opens the note already written
+    // (clinicians kept making copies by writing again). Notes from the patient's page aren't sent
+    // with a visit, so an assessment and a treatment note on the same day still both go on it.
+    if (args.appointmentId && (await myLiveNoteOn(ctx, args.appointmentId, physio._id))) {
+      throw new ConvexError("This visit already has your note. Open it from the visit to change it.");
+    }
     return await insertClinicalNote(ctx, physio, relationship, args, { clientId });
   },
 });
+
+/** The physio's newest visit note (not a discharge summary or follow-up call) on a visit, unless deleted. */
+async function myLiveNoteOn(ctx: QueryCtx | MutationCtx, appointmentId: Id<"appointments">, physioId: Id<"users">) {
+  const onVisit = await ctx.db
+    .query("sessionLogs")
+    .withIndex("by_appointment_id", (q) => q.eq("appointmentId", appointmentId))
+    .take(50);
+  const mine = onVisit.filter(
+    (n) => n.physiotherapistId === physioId && isLiveNote(n) && (!n.noteType || DELETABLE_NOTE_TYPES.has(n.noteType))
+  );
+  return mine.sort((a, b) => b._creationTime - a._creationTime)[0] ?? null;
+}
 
 export type NewClinicalNote = {
   patientId: Id<"users">;
@@ -1612,7 +1633,7 @@ export const updateClinicalNote = mutation({
   handler: async (ctx, args) => {
     const physio = await requirePhysio(ctx);
     const note = await ctx.db.get(args.noteId);
-    if (!note) throw new ConvexError("This note was deleted, so the change couldn't be saved.");
+    if (!note || !isLiveNote(note)) throw new ConvexError("This note was deleted, so the change couldn't be saved.");
     if (note.physiotherapistId !== physio._id) {
       throw new ConvexError("Only the physiotherapist who wrote this note can change it.");
     }
@@ -1659,6 +1680,47 @@ export const updateClinicalNote = mutation({
     const kept = await keepRevision(ctx, note, physio._id, now);
     await ctx.db.patch(note._id, { ...next, measures, noteType, ...kept });
     return { changed: true };
+  },
+});
+
+/** Notes their author may delete: visit notes. Discharge summaries and follow-up calls close or record care, so they stay. */
+const DELETABLE_NOTE_TYPES: ReadonlySet<string> = new Set(["initial_assessment", "treatment_note", "follow_up"]);
+
+/**
+ * The physio who wrote a clinical note deletes it, e.g. a copy saved twice. It disappears from the
+ * record for everyone (them, their clinic, the patient) and stops counting anywhere, but is kept
+ * for the clinical record (helpers/liveNotes.ts). The visit stays as it was. Rehabify admins and
+ * clinic owners can't delete clinicians' notes.
+ */
+export const deleteClinicalNote = mutation({
+  args: { noteId: v.id("sessionLogs") },
+  handler: async (ctx, args) => {
+    const physio = await requirePhysio(ctx);
+    const note = await ctx.db.get(args.noteId);
+    if (!note || note.physiotherapistId !== physio._id) {
+      throw new ConvexError("Only the physiotherapist who wrote this note can delete it.");
+    }
+    if (!isLiveNote(note)) return { deleted: true };
+    if (note.noteType && !DELETABLE_NOTE_TYPES.has(note.noteType)) {
+      throw new ConvexError("Discharge summaries and follow-up calls can't be deleted. Edit them instead.");
+    }
+    await ctx.db.patch(note._id, { deletedAt: Date.now(), deletedBy: physio._id });
+    return { deleted: true };
+  },
+});
+
+/** Undoes deleteClinicalNote: the note is back on the record as it was. Its author only. */
+export const restoreClinicalNote = mutation({
+  args: { noteId: v.id("sessionLogs") },
+  handler: async (ctx, args) => {
+    const physio = await requirePhysio(ctx);
+    const note = await ctx.db.get(args.noteId);
+    if (!note || note.physiotherapistId !== physio._id) {
+      throw new ConvexError("Only the physiotherapist who wrote this note can bring it back.");
+    }
+    if (isLiveNote(note)) return { restored: true };
+    await ctx.db.patch(note._id, { deletedAt: undefined, deletedBy: undefined });
+    return { restored: true };
   },
 });
 

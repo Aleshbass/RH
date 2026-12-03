@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
@@ -129,13 +129,26 @@ export default function PatientWorkspacePage() {
   const [inviteOpen, setInviteOpen] = useState(() => searchParams.get('invite') === '1');
   // A new note opened for a visit (?note=new&appointment=…), e.g. after a video call with the AI scribe
   const [noteAppointment, setNoteAppointment] = useState<Id<'appointments'> | undefined>(undefined);
+  // A note opened from a link (?note=<id>), e.g. a visit's note from the schedule: shown on the Notes tab
+  const [focusNoteId, setFocusNoteId] = useState<string | null>(null);
+  const clearFocusNote = useCallback(() => setFocusNoteId(null), []);
   // After an AI-drafted note is signed: the exercises and follow-up the session mentioned
   const [nextSteps, setNextSteps] = useState<ScribeNextStepsData | null>(null);
   const [programInitial, setProgramInitial] = useState<LibraryEntry[] | undefined>(undefined);
   const [planPrefill, setPlanPrefill] = useState<ScribeCarePlan | null>(null);
 
   useEffect(() => {
-    if (searchParams.get('note') !== 'new') return;
+    const noteParam = searchParams.get('note');
+    if (noteParam && noteParam !== 'new') {
+      setFocusNoteId(noteParam);
+      setTab('notes');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('note');
+      url.searchParams.set('tab', 'notes');
+      window.history.replaceState(null, '', url.toString());
+      return;
+    }
+    if (noteParam !== 'new') return;
     setNoteAppointment((searchParams.get('appointment') as Id<'appointments'> | null) ?? undefined);
     setTab('notes');
     setDrawer('note');
@@ -405,7 +418,9 @@ export default function PatientWorkspacePage() {
         />
       )}
       {tab === 'plan' && <CarePlanTab workspace={workspace} onEditPlan={() => setDrawer('plan')} onSaveTemplate={() => setDrawer('template')} />}
-      {tab === 'notes' && <NotesTab workspace={workspace} onWrite={() => setDrawer('note')} />}
+      {tab === 'notes' && (
+        <NotesTab workspace={workspace} onWrite={() => setDrawer('note')} focusNoteId={focusNoteId} onFocused={clearFocusNote} />
+      )}
       {tab === 'checkins' && <CheckInsTab workspace={workspace} />}
       {tab === 'files' && <FilesTab workspace={workspace} />}
       {tab === 'payments' && <PaymentsTab workspace={workspace} onRequest={() => setDrawer('payment')} />}

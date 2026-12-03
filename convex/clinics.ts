@@ -998,7 +998,7 @@ export const getClinicPerformanceMetrics = query({
       physiotherapistIds.map(physioId =>
         ctx.db
           .query("sessionLogs")
-          .filter((q) => q.eq(q.field("physiotherapistId"), physioId))
+          .filter((q) => q.and(q.eq(q.field("physiotherapistId"), physioId), q.eq(q.field("deletedAt"), undefined)))
           .collect()
       )
     );
@@ -1128,7 +1128,7 @@ export const getClinicRecentActivity = query({
       physiotherapistIds.map(physioId =>
         ctx.db
           .query("sessionLogs")
-          .filter((q) => q.eq(q.field("physiotherapistId"), physioId))
+          .filter((q) => q.and(q.eq(q.field("physiotherapistId"), physioId), q.eq(q.field("deletedAt"), undefined)))
           .order("desc")
           .take(5)
       )

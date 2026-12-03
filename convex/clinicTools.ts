@@ -1,6 +1,7 @@
 import { cheapestSessionPriceKobo } from "./helpers/referralFloor";
 import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/rehabifySources";
 import { ConvexError, v } from "convex/values";
+import { isLiveNote } from "./helpers/liveNotes";
 import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { getAuthenticatedUser } from "./auth";
@@ -872,7 +873,7 @@ export const getClinicPatientFullRecord = query({
         .withIndex("by_patient_id_and_date", (q: any) => q.eq("patientId", args.patientId))
         .order("desc")
         .collect()
-    ).filter(belongsToClinic);
+    ).filter((log) => isLiveNote(log) && belongsToClinic(log));
 
     // Enriched Session Logs with Clinician Name
     const enrichedSessionLogs = await Promise.all(
@@ -1741,7 +1742,7 @@ export const updateClinicNote = mutation({
     const member = await requireClinicWrite(ctx, "patients");
     const { user, clinic } = member;
     const note = await ctx.db.get(args.noteId);
-    if (!note || note.clinicId !== clinic._id) throw new ConvexError("Note not found");
+    if (!note || !isLiveNote(note) || note.clinicId !== clinic._id) throw new ConvexError("Note not found");
     if (note.physiotherapistId !== user._id) {
       throw new ConvexError("Only the clinician who wrote this note can change it.");
     }
@@ -3313,6 +3314,7 @@ export const getClinicConsolidatedDashboard = query({
         .withIndex("by_patient_id_and_date", (q: any) => q.eq("patientId", patientId).gte("sessionDate", windowStart))
         .collect();
       for (const note of notes) {
+        if (!isLiveNote(note)) continue;
         if (note.clinicId !== clinic._id && !staffIds.has(note.physiotherapistId)) continue;
         activity.push({
           id: `note-${note._id}`,

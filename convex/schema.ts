@@ -1791,6 +1791,10 @@ export default defineSchema({
     // A note for a visit on an earlier day (added afterwards): sessionDate is the visit's, this is
     // when it was written, shown as "Written later" (physioCare.insertClinicalNote)
     writtenAt: v.optional(v.number()),
+    // Deleted by its author (physioCare.deleteClinicalNote), e.g. a duplicate: hidden everywhere,
+    // kept for the clinical record. Read notes through helpers/noteAccess.isLiveNote.
+    deletedAt: v.optional(v.number()),
+    deletedBy: v.optional(v.id("users")),
   })
     .index("by_appointment_id", ["appointmentId"])
     .index("by_patient_id_and_date", ["patientId", "sessionDate"])

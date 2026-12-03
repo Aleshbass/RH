@@ -168,6 +168,7 @@ export const getMyPatients = query({
             q.eq("patientId", patient._id)
           )
           .filter((q) => q.eq(q.field("physiotherapistId"), physiotherapist._id))
+          .filter((q) => q.eq(q.field("deletedAt"), undefined))
           .order("desc")
           .first();
 
@@ -320,6 +321,7 @@ export const getPatientDetails = query({
         q.eq("patientId", args.patientId)
       )
       .filter((q) => q.eq(q.field("physiotherapistId"), physiotherapist._id))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .order("desc")
       .take(10);
 
@@ -686,6 +688,7 @@ export const getPatientDashboardStats = query({
     const sessionLogs = await ctx.db
       .query("sessionLogs")
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", user._id))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .collect();
 
     // Calculate health score (mock calculation based on engagement)
@@ -783,6 +786,7 @@ export const getPatientRecentActivity = query({
     const recentSessions = await ctx.db
       .query("sessionLogs")
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", user._id))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .order("desc")
       .take(3);
 
@@ -867,6 +871,7 @@ export const getPatientHealthSummary = query({
     const recentSessions = await ctx.db
       .query("sessionLogs")
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", user._id))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .order("desc")
       .take(10);
 
@@ -1539,6 +1544,7 @@ export const getPhysiotherapistPatients = query({
         const latestSession = await ctx.db
           .query("sessionLogs")
           .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", patient._id))
+          .filter((q) => q.eq(q.field("deletedAt"), undefined))
           .order("desc")
           .first();
 
@@ -1547,6 +1553,7 @@ export const getPhysiotherapistPatients = query({
         const sessionCount = await ctx.db
           .query("sessionLogs")
           .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", patient._id))
+          .filter((q) => q.eq(q.field("deletedAt"), undefined))
           .collect()
           .then((logs) => logs.length);
 
@@ -1641,6 +1648,7 @@ export const getClinicPatientDetails = internalQuery({
     const sessionLogs = await ctx.db
       .query("sessionLogs")
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", args.patientId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .order("desc")
       .collect();
 

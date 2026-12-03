@@ -4,12 +4,14 @@
  * One visit, in a drawer: when and where, its status explained, and everything the physio can
  * do with it (join, accept, decline, suggest another time, cancel, mark done or no-show). After
  * "Mark done" it asks for a quick session note, so records stay complete without extra clicks.
+ * A visit that already has the physio's note opens that note to change, never a second copy.
  * A Rehabify patient's request is accepted with an invoice: the physio picks the service from
  * Rehabify's list (seeing only their payout, never the patient's price) and the patient pays to
  * confirm.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { makeFunctionReference } from 'convex/server'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import {
@@ -53,6 +55,9 @@ import { useMutationUntyped } from '@/lib/convexUntyped'
 import { useQuery } from 'convex/react'
 import { scribeApi } from '@/components/physio/notes/scribe/scribeApi'
 import { useOfflineWrite, type WriteResult } from '@/lib/offline/offlineWrite'
+import { useOutbox } from '@/lib/offline/outbox'
+import { useOnline } from '@/lib/offline/session'
+import { isEditableNoteType } from '@/components/physio/notes/progress'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { Choice, HomeVisitFields, earningsFor, suggestService, useRehabifyServices, type HomeVisit, type ScheduleService } from './rehabifyServices'
@@ -73,6 +78,26 @@ import {
 } from './shared'
 
 export type View = 'details' | 'invoice' | 'propose' | 'decline' | 'cancel' | 'note'
+
+/** A note as getClinicalNotes returns it: what the visit's quick note reads and changes. */
+type VisitNote = {
+  _id: string
+  appointmentId?: string
+  mine?: boolean
+  noteType: string
+  subjectiveAssessment?: string
+  objectiveAssessment?: string
+  treatmentAdministered?: string
+  planForNextSession?: string
+  diagnosis?: string
+  measures?: unknown[]
+  voiceNote?: string | null
+  attachments?: unknown[]
+  editedAt?: number | null
+}
+// The same arguments as the patient's note drawer, so the copy kept on the phone offline is found
+const getClinicalNotesRef = makeFunctionReference<'query', { patientId: Id<'users'> }, VisitNote[]>('physioCare:getClinicalNotes')
+const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
 type Slot = { start: number; end: number; duration: number }
 
 const PHYSIO = '/dashboard/physiotherapist'
@@ -105,7 +130,40 @@ export function AppointmentDrawer({
   const rebook = useMutationUntyped(scheduleApi.rehabifyFollowUps.rebookMissedVisit)
   // Offline, the note is kept on this phone and sent when back online
   const addNote = useOfflineWrite('noteAdd')
+  const updateNote = useOfflineWrite('noteUpdate')
   const scribeAccess = useQuery(scribeApi.access, {})
+  // The physio's note on this visit, if they wrote one: the visit opens it to change instead of a
+  // blank form (writing again used to save copies). Newest first; deleted notes never come back.
+  const notesResult = useQuery(getClinicalNotesRef, isOpen && appointment ? { patientId: appointment.patientId as Id<'users'> } : 'skip')
+  const online = useOnline()
+  const outbox = useOutbox()
+  const visitNotes = useMemo(
+    () => (notesResult ?? []).filter((n) => n.mine !== false && n.appointmentId === appointment?._id && isEditableNoteType(n.noteType)),
+    [notesResult, appointment?._id]
+  )
+  const existing = visitNotes[0] ?? null
+  // Written or changed on this phone offline and not sent yet: saving again replaces that change
+  const waitingAdd = appointment ? outbox.find((c) => c.kind === 'noteAdd' && c.args.appointmentId === appointment._id) : undefined
+  const waitingEdit = existing ? outbox.find((c) => c.kind === 'noteUpdate' && c.args.noteId === existing._id) : undefined
+  // Online, wait to know whether there's a note before writing one (offline, a saved copy or nothing)
+  const notesLoading = isOpen && online && notesResult === undefined
+  const saved = useMemo(() => {
+    if (existing) {
+      const from = waitingEdit?.args
+      return {
+        key: existing._id,
+        did: from ? textOf(from.treatmentAdministered) : existing.treatmentAdministered ?? '',
+        how: from ? textOf(from.subjectiveAssessment) : existing.subjectiveAssessment ?? '',
+        plan: from ? textOf(from.planForNextSession) : existing.planForNextSession ?? '',
+      }
+    }
+    if (waitingAdd) {
+      const from = waitingAdd.args
+      return { key: waitingAdd.id, did: textOf(from.treatmentAdministered), how: textOf(from.subjectiveAssessment), plan: textOf(from.planForNextSession) }
+    }
+    return null
+  }, [existing, waitingAdd, waitingEdit])
+  const prefilledFor = useRef<string | null>(null)
   const acceptWithInvoice = useMutationUntyped(scheduleApi.rehabifyFollowUps.acceptRequestWithInvoice)
 
   // A Rehabify Care patient's request: the services it's invoiced from (with the physio's payouts).
@@ -122,10 +180,19 @@ export function AppointmentDrawer({
     setSlot(null)
     setMessage('')
     setNote({ did: '', how: '', plan: '' })
+    prefilledFor.current = null
     setService(null)
     setVisit(null)
     setAddress(appointment?.location ?? '')
   }, [id, startWith, isOpen])
+
+  // The note on this visit opens with its wording, to change (once each time the drawer opens)
+  useEffect(() => {
+    if (!isOpen || view !== 'note' || !saved || prefilledFor.current === saved.key) return
+    prefilledFor.current = saved.key
+    // Never over what's been typed already (e.g. offline, before the note was known)
+    setNote((current) => (current.did.trim() || current.how.trim() || current.plan.trim() ? current : { did: saved.did, how: saved.how, plan: saved.plan }))
+  }, [isOpen, view, saved])
 
   // Start the invoice on what the patient asked for, and on their area if their address names one
   useEffect(() => {
@@ -291,7 +358,7 @@ export function AppointmentDrawer({
           <div className="flex flex-wrap gap-2">
             <Button className={cn(secondaryButtonClass, 'h-10')} onClick={() => setView('note')}>
               <NotebookPen className="mr-2 h-4 w-4" />
-              Write a session note
+              {saved ? 'Open session note' : 'Write a session note'}
             </Button>
             {closedMissed && (
               <Button variant="ghost" className="h-10 rounded-xl text-pt-ink" onClick={() => setView('propose')}>
@@ -677,16 +744,49 @@ export function AppointmentDrawer({
   }
 
   if (view === 'note') {
-    title = 'How did it go?'
-    description = `A quick note for ${name}’s record`
+    const changing = saved !== null
+    title = changing ? 'Your session note' : 'How did it go?'
+    description = changing ? `${name} · ${lagosShortDate(appointment.startTime)}` : `A quick note for ${name}’s record`
     const empty = !note.did.trim() && !note.how.trim() && !note.plan.trim()
+    const unchanged = saved !== null && note.did.trim() === saved.did.trim() && note.how.trim() === saved.how.trim() && note.plan.trim() === saved.plan.trim()
+    // Parts the quick note doesn't show: they stay as they are, and the full note changes them
+    const hasMore = Boolean(
+      existing && (existing.objectiveAssessment || existing.diagnosis || existing.measures?.length || existing.voiceNote || existing.attachments?.length)
+    )
+    const notesHref = `${patientHref}?tab=notes${existing ? `&note=${existing._id}` : ''}`
     body = (
       <div className="space-y-4">
-        <p className="flex items-start gap-1 text-sm text-pt-muted">
-          It’s saved to the Notes tab on {first}’s page, linked to this session.
-          <InfoTip>Only you and your clinic can see clinical notes. Write the full assessment from the patient’s page any time.</InfoTip>
-        </p>
-        {scribeAccess?.enabled && (
+        {existing ? (
+          <p className="text-sm text-pt-muted">
+            You already wrote a note for this visit. Change it here
+            {hasMore ? '; the rest of it, like the assessment and measures, stays as it is.' : '.'}{' '}
+            <Link href={notesHref} onClick={close} className="font-semibold text-pt-ink underline-offset-2 hover:underline">
+              Open the full note
+            </Link>
+          </p>
+        ) : waitingAdd ? (
+          <p className="text-sm text-pt-muted">Your note for this visit is saved on this phone and goes when you’re back online. Changes here replace it.</p>
+        ) : (
+          <p className="flex items-start gap-1 text-sm text-pt-muted">
+            It’s saved to the Notes tab on {first}’s page, linked to this session.
+            <InfoTip>Only you and your clinic can see clinical notes. Write the full assessment from the patient’s page any time.</InfoTip>
+          </p>
+        )}
+        {visitNotes.length > 1 && (
+          <p className="rounded-2xl bg-pt-amber-bg p-3 text-sm text-pt-amber-fg">
+            This visit has {visitNotes.length} of your notes. This is the newest.{' '}
+            <Link href={`${patientHref}?tab=notes`} onClick={close} className="font-semibold underline underline-offset-2">
+              Delete the extra ones on the Notes tab
+            </Link>
+          </p>
+        )}
+        {notesLoading && (
+          <p className="flex items-center gap-2 text-sm text-pt-muted">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Checking for a note on this visit…
+          </p>
+        )}
+        {scribeAccess?.enabled && !changing && !notesLoading && (
           <Link
             href={`${patientHref}?note=new&appointment=${appointment._id}`}
             onClick={close}
@@ -719,6 +819,7 @@ export function AppointmentDrawer({
               placeholder={placeholder}
               rows={2}
               maxLength={2000}
+              disabled={notesLoading}
               className={cn(fieldClass, 'resize-none')}
             />
           </div>
@@ -732,29 +833,51 @@ export function AppointmentDrawer({
         </Button>
         <Button
           className={cn(primaryButtonClass, 'h-11 flex-[2]')}
-          disabled={empty || busy !== null}
-          onClick={() =>
+          disabled={empty || notesLoading || busy !== null}
+          onClick={() => {
+            if (unchanged) {
+              toast('No changes to save')
+              close()
+              return
+            }
+            const text = {
+              treatmentAdministered: note.did.trim() || undefined,
+              subjectiveAssessment: note.how.trim() || undefined,
+              planForNextSession: note.plan.trim() || undefined,
+            }
+            const meta = { patientId: appointment.patientId }
             void run(
               'note',
-              () =>
-                addNote(
-                  {
-                    patientId: appointment.patientId as Id<'users'>,
-                    noteType: 'treatment_note',
-                    treatmentAdministered: note.did.trim() || undefined,
-                    subjectiveAssessment: note.how.trim() || undefined,
-                    planForNextSession: note.plan.trim() || undefined,
-                    appointmentId: appointment._id as Id<'appointments'>,
-                  },
-                  { label: `Clinical note · ${name}`, meta: { patientId: appointment.patientId } }
-                ),
-              'Note saved.',
+              () => {
+                if (existing) {
+                  // Only these three parts change. Objective goes back as it is (an edit replaces every
+                  // section it sends); the assessment, measures and type aren't sent, so they stay. On
+                  // top of an edit still waiting on this phone, that edit's other parts go with it.
+                  const kept = waitingEdit
+                    ? Object.fromEntries(
+                        (['noteType', 'objectiveAssessment', 'diagnosis', 'measures'] as const)
+                          .filter((key) => waitingEdit.args[key] !== undefined)
+                          .map((key) => [key, waitingEdit.args[key]])
+                      )
+                    : { objectiveAssessment: existing.objectiveAssessment }
+                  const fields = { noteId: existing._id, ...kept, ...text }
+                  return updateNote(
+                    { ...fields, expectedVersion: (waitingEdit?.args.expectedVersion as number | undefined) ?? existing.editedAt ?? 0 },
+                    { label: `Note edit · ${name}`, meta, liveArgs: fields, replaceId: waitingEdit?.id }
+                  )
+                }
+                return addNote(
+                  { patientId: appointment.patientId as Id<'users'>, noteType: 'treatment_note', ...text, appointmentId: appointment._id as Id<'appointments'> },
+                  { label: `Clinical note · ${name}`, meta, replaceId: waitingAdd?.id }
+                )
+              },
+              changing ? 'Note updated.' : 'Note saved.',
               'success',
               close
             )
-          }
+          }}
         >
-          Save note
+          {changing ? 'Save changes' : 'Save note'}
         </Button>
       </div>
     )

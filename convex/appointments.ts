@@ -1292,10 +1292,12 @@ export const getAppointmentDetails = query({
     // Get patient details
     const patient = await ctx.db.get(appointment.patientId);
 
-    // Get session log if exists (a visit can have more than one note; .unique() would throw)
+    // Get session log if exists (a visit can have more than one note; .unique() would throw).
+    // Notes their author deleted are skipped (helpers/liveNotes.ts).
     const sessionLog = await ctx.db
       .query("sessionLogs")
       .withIndex("by_appointment_id", (q) => q.eq("appointmentId", args.appointmentId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .first();
 
     return {
@@ -2352,10 +2354,12 @@ export const getPatientAppointmentDetails = query({
       ? await ctx.db.get(appointment.clinicId)
       : null;
 
-    // Get session log if exists; patients get the visit summary, not the clinician's working notes
+    // Get session log if exists; patients get the visit summary, not the clinician's working notes.
+    // Notes their author deleted are skipped (helpers/liveNotes.ts).
     const sessionLog = await ctx.db
       .query("sessionLogs")
       .withIndex("by_appointment_id", (q) => q.eq("appointmentId", args.appointmentId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .first();
     const { notesForTherapist: _privateNotes, ...visibleAppointment } = appointment;
 

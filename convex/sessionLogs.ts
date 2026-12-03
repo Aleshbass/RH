@@ -5,7 +5,8 @@ import { query, mutation } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { getAuthenticatedUser, ensureUserRole } from "./auth";
 import { currentUser, findRelationship } from "./helpers/careAccess";
-import { assertNoteTextLength, deleteRevisions, keepRevision } from "./helpers/noteRevisions";
+import { assertNoteTextLength, keepRevision } from "./helpers/noteRevisions";
+import { isLiveNote } from "./helpers/liveNotes";
 
 /** Files one calendar note can carry (the workspace allows 10). */
 const MAX_SESSION_ATTACHMENTS = 20;
@@ -45,7 +46,7 @@ export const getMySessionLogForAppointment = query({
       .query("sessionLogs")
       .withIndex("by_appointment_id", (q) => q.eq("appointmentId", args.appointmentId))
       .collect();
-    const mine = logs.filter((log) => log.physiotherapistId === user._id).sort((a, b) => b.sessionDate - a.sessionDate);
+    const mine = logs.filter((log) => log.physiotherapistId === user._id && isLiveNote(log)).sort((a, b) => b.sessionDate - a.sessionDate);
     const log = mine[0];
     if (!log) return null;
     return {
@@ -98,7 +99,7 @@ export const getMySessionLogs = query({
     // Get session logs for this physiotherapist
     const sessionLogs = await ctx.db
       .query("sessionLogs")
-      .filter((q) => q.eq(q.field("physiotherapistId"), user._id))
+      .filter((q) => q.and(q.eq(q.field("physiotherapistId"), user._id), q.eq(q.field("deletedAt"), undefined)))
       .order("desc")
       .take(limit);
 
@@ -173,7 +174,7 @@ export const createSessionLog = mutation({
     const existingSessionLog = await ctx.db
       .query("sessionLogs")
       .withIndex("by_appointment_id", (q) => q.eq("appointmentId", args.appointmentId))
-      .filter((q) => q.eq(q.field("physiotherapistId"), user._id))
+      .filter((q) => q.and(q.eq(q.field("physiotherapistId"), user._id), q.eq(q.field("deletedAt"), undefined)))
       .first();
 
     if (existingSessionLog) {
@@ -254,7 +255,7 @@ export const updateSessionLog = mutation({
 
     // Get the session log
     const sessionLog = await ctx.db.get(args.sessionLogId);
-    if (!sessionLog) {
+    if (!sessionLog || !isLiveNote(sessionLog)) {
       throw new ConvexError("These notes no longer exist. Close this window and open the visit again.");
     }
 
@@ -317,7 +318,7 @@ export const getPatientSessionLogs = query({
     const sessionLogs = await ctx.db
       .query("sessionLogs")
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", args.patientId))
-      .filter((q) => q.eq(q.field("physiotherapistId"), user._id))
+      .filter((q) => q.and(q.eq(q.field("physiotherapistId"), user._id), q.eq(q.field("deletedAt"), undefined)))
       .order("desc")
       .take(limit);
 
@@ -355,7 +356,7 @@ export const getSessionStats = query({
     // Get all session logs for this physiotherapist
     const allSessions = await ctx.db
       .query("sessionLogs")
-      .filter((q) => q.eq(q.field("physiotherapistId"), user._id))
+      .filter((q) => q.and(q.eq(q.field("physiotherapistId"), user._id), q.eq(q.field("deletedAt"), undefined)))
       .collect();
 
     // Calculate date boundaries
@@ -391,7 +392,7 @@ export const getSessionLogById = query({
 
     // Get the session log
     const sessionLog = await ctx.db.get(args.sessionLogId);
-    if (!sessionLog) {
+    if (!sessionLog || !isLiveNote(sessionLog)) {
       throw new Error("Session log not found");
     }
 
@@ -469,7 +470,7 @@ export const getRecentSessions = query({
     // Get recent session logs for this physiotherapist
     const recentSessions = await ctx.db
       .query("sessionLogs")
-      .filter((q) => q.eq(q.field("physiotherapistId"), user._id))
+      .filter((q) => q.and(q.eq(q.field("physiotherapistId"), user._id), q.eq(q.field("deletedAt"), undefined)))
       .order("desc")
       .take(limit);
 
@@ -510,7 +511,8 @@ export const getRecentSessions = query({
 });
 
 /**
- * Delete a session log (soft delete by marking as inactive)
+ * Delete a session log: the same soft delete as physioCare.deleteClinicalNote (kept for the
+ * clinical record, hidden everywhere). The visit stays as it was: it happened, note or not.
  */
 export const deleteSessionLog = mutation({
   args: {
@@ -529,17 +531,12 @@ export const deleteSessionLog = mutation({
     if (sessionLog.physiotherapistId !== user._id) {
       throw new Error("Access denied. Session log not created by you.");
     }
+    if (sessionLog.noteType === "discharge_summary" || sessionLog.noteType === "follow_up_outreach") {
+      throw new ConvexError("Discharge summaries and follow-up calls can't be deleted. Edit them instead.");
+    }
 
-    // Delete the session log, and its edit history with it
-    await deleteRevisions(ctx, args.sessionLogId);
-    await ctx.db.delete(args.sessionLogId);
-
-    // Revert appointment status back to confirmed if it was completed
-    const appointment = await ctx.db.get(sessionLog.appointmentId);
-    if (appointment && appointment.status === "completed") {
-      await ctx.db.patch(sessionLog.appointmentId, {
-        status: "confirmed",
-      });
+    if (isLiveNote(sessionLog)) {
+      await ctx.db.patch(args.sessionLogId, { deletedAt: Date.now(), deletedBy: user._id });
     }
 
     return {

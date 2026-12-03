@@ -20,6 +20,7 @@ import { randomToken } from "./helpers/exerciseCrypto";
 import { findRelationship, physioOrNull, requirePhysio } from "./helpers/careAccess";
 import { physioNoteReader } from "./helpers/noteAccess";
 import { readableMeasuredNotes } from "./helpers/measuredNotes";
+import { isLiveNote } from "./helpers/liveNotes";
 import {
   changeThreshold,
   isRealChange,
@@ -172,7 +173,7 @@ async function loadReport(ctx: Ctx, physio: Doc<"users">, patientId: Id<"users">
       .withIndex("by_patient_id_and_date", (q) => q.eq("patientId", patientId))
       .order("desc")
       .take(300)
-  ).filter((n) => n.physiotherapistId === physio._id && inCourse(n));
+  ).filter((n) => n.physiotherapistId === physio._id && isLiveNote(n) && inCourse(n));
   // Measures from every note the physio can read (clinic colleagues' included), as
   // getClinicalNoteMeasures shows them, so the report matches the progress on screen
   const reader = await physioNoteReader(ctx, patientId);
