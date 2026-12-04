@@ -33,6 +33,14 @@ export const platformOpsTables = {
     .index("by_user", ["userId"])
     .index("by_token", ["token"]),
 
+  // Whether a person has two-step sign-in on in Clerk, as our server last checked it
+  // (adminSecurity.ts). Admins need it when the switch is on.
+  adminSecurity: defineTable({
+    userId: v.id("users"),
+    twoFactorEnabled: v.boolean(),
+    checkedAt: v.number(),
+  }).index("by_user", ["userId"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),

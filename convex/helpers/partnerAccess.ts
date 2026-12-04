@@ -11,6 +11,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { UserIdentity } from "convex/server";
 import { hasProductionAccess, hasSandboxAccess, isPartnerApproved } from "./partnerShared";
 import { adminPageGate } from "./adminAccess";
+import { assertAdminTwoFactor } from "./adminTwoFactor";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -40,6 +41,7 @@ export async function requireViewer(ctx: Ctx): Promise<Viewer> {
 export async function requireAdmin(ctx: Ctx, adminFunction?: string): Promise<Viewer & { user: Doc<"users"> }> {
   const viewer = await requireViewer(ctx);
   if (!viewer.isAdmin || !viewer.user) throw new ConvexError("Administrator access required.");
+  await assertAdminTwoFactor(ctx, viewer.user);
   if (adminFunction) await adminPageGate(ctx, viewer.user._id, adminFunction);
   return viewer as Viewer & { user: Doc<"users"> };
 }

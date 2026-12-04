@@ -33,6 +33,7 @@ import { AdminWhatsNew } from './AdminWhatsNew'
 import { WebsiteLink } from '@/components/dashboard/shared/WebsiteLink'
 import { AppIconBadge, AppSetupButton, AppSetupPrompt } from '@/components/pwa/AppSetup'
 import { SafetyAlertBanner } from '@/components/visit-safety/SafetyAlertBanner'
+import { AdminTwoFactorGate } from '@/components/admin/shell/AdminTwoFactorGate'
 
 function ShellSkeleton() {
   return (
@@ -250,15 +251,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <AdminAccessContext.Provider value={access}>
           {/* useSearchParams needs a Suspense boundary */}
           <Suspense fallback={<ShellSkeleton />}>
-            <ShellFrame>
-              {role !== 'admin' ? (
+            {role !== 'admin' ? (
+              <ShellFrame>
                 <LimitedRoleGate role={role}>{children}</LimitedRoleGate>
-              ) : access.full ? (
-                children
-              ) : (
-                <AdminAccessGate access={access}>{children}</AdminAccessGate>
-              )}
-            </ShellFrame>
+              </ShellFrame>
+            ) : (
+              // Two-step sign-in first, when a full admin requires it (convex/adminSecurity.ts): the
+              // sidebar's own admin queries would be refused until then
+              <AdminTwoFactorGate>
+                <ShellFrame>{access.full ? children : <AdminAccessGate access={access}>{children}</AdminAccessGate>}</ShellFrame>
+              </AdminTwoFactorGate>
+            )}
           </Suspense>
           {/* Once per admin after a release: what each new feature needs from them */}
           {access.full && <AdminWhatsNew role={role} />}

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { AdminPage, PageHeader, Panel, StatusBadge, checkboxClass, primaryButtonClass, softButtonClass } from '@/components/admin/ui'
 import { tickableAdminSections } from '@/components/admin/shell/adminNav'
+import { SecurityPanel } from '@/components/admin/SecurityPanel'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 
@@ -264,6 +265,10 @@ export default function AdminAccessPage() {
             </div>
           </Panel>
         )}
+      </div>
+
+      <div className="mt-6">
+        <SecurityPanel />
       </div>
     </AdminPage>
   )

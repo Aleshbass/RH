@@ -2,6 +2,7 @@ import { QueryCtx, MutationCtx, ActionCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values"; // ConvexError is often here
 import { Id } from "./_generated/dataModel";
 import { adminPageGate } from "./helpers/adminAccess";
+import { assertAdminTwoFactor } from "./helpers/adminTwoFactor";
 
 export type UserRole = "physiotherapist" | "clinic_owner" | "patient" | "family_member" | "doctor" | "admin" | "partner" | "clinic_staff" | "blog_editor" | "learn_instructor";
 
@@ -44,6 +45,8 @@ export async function ensureUserRole(
 ) {
   const user = await getAuthenticatedUser(ctx);
   if (adminFunction && user.role === "admin") await adminPageGate(ctx, user._id, adminFunction);
+  // Admins need two-step sign-in when it's required (helpers/adminTwoFactor.ts)
+  if (user.role === "admin" && allowedRoles.includes("admin" as UserRole)) await assertAdminTwoFactor(ctx, user);
   
   if (!allowedRoles.includes(user.role as UserRole)) {
     throw new ConvexError(

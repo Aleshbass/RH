@@ -8,6 +8,7 @@ import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { ADMIN_FUNCTION_PAGES, ADMIN_PAGES } from "./adminFunctionPages";
+import { assertAdminTwoFactor } from "./adminTwoFactor";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -45,6 +46,7 @@ export async function requireFullAdmin(ctx: Ctx): Promise<Doc<"users">> {
     .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
     .unique();
   if (!user || user.role !== "admin") throw new ConvexError("Administrator access required.");
+  await assertAdminTwoFactor(ctx, user);
   if (!(await adminAccessOf(ctx, user._id)).full) throw new ConvexError("Only admins with access to everything can do this.");
   return user;
 }
