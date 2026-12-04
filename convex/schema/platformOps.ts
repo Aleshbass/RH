@@ -55,6 +55,23 @@ export const platformOpsTables = {
     .index("by_ref", ["kind", "refId"])
     .index("by_assignee", ["assigneeId"]),
 
+  // Possible fraud or abuse for an admin to look at (fraudFlags.ts): a chat message that asks a
+  // Rehabify patient to pay outside Rehabify, and similar. One row per thing flagged.
+  fraudFlags: defineTable({
+    kind: v.string(), // "off_platform_message", ...
+    subjectUserId: v.optional(v.id("users")), // whose behaviour (e.g. the physio)
+    otherUserId: v.optional(v.id("users")), // e.g. the patient
+    refId: v.optional(v.string()), // the message, payment…
+    excerpt: v.optional(v.string()),
+    status: v.union(v.literal("open"), v.literal("dismissed"), v.literal("actioned")),
+    createdAt: v.number(),
+    decidedAt: v.optional(v.number()),
+    decidedBy: v.optional(v.id("users")),
+    note: v.optional(v.string()),
+  })
+    .index("by_status", ["status", "createdAt"])
+    .index("by_ref", ["kind", "refId"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),

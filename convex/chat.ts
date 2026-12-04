@@ -15,6 +15,7 @@ import {
   TypingStatus 
 } from "../types/chat";
 import { QueryBuilder } from "convex/server";
+import { checkMessageForOffPlatform } from "./helpers/fraudSignals";
 
 /**
  * Real-time chat system for patient-physiotherapist communication
@@ -479,6 +480,8 @@ export const sendMessage = mutation({
     };
 
     const messageId = await ctx.db.insert("messages", message);
+    // A physio asking a Rehabify patient to pay outside Rehabify is flagged for admins (fraudFlags.ts)
+    if (args.contentType === "text") await checkMessageForOffPlatform(ctx, user, receiver, args.content, messageId);
 
     // Update conversation's unread counts and last message time
     const isParticipant1 = conversation.participant1Id === user._id;

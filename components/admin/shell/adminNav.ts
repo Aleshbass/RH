@@ -284,6 +284,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Push notifications', href: a('/push'), icon: BellRing, keywords: ['app', 'pwa', 'phone', 'notify', 'broadcast', 'alerts'] },
       { title: 'Careers', href: a('/careers'), icon: Briefcase, keywords: ['jobs', 'hiring', 'roles', 'applications', 'cv'] },
       { title: 'Activity & audit log', href: a('/activity'), icon: Activity, keywords: ['security', 'events', 'logs'] },
+      { title: 'Fraud & abuse', href: a('/fraud'), icon: ShieldCheck, keywords: ['fraud', 'abuse', 'duplicate', 'off-platform', 'pay direct', 'failed payments', 'scam'] },
       { title: 'Settings', href: a('/system'), icon: Settings, keywords: ['maintenance', 'registrations'] },
     ],
   },
