@@ -94,6 +94,9 @@ async function collect(ctx: QueryCtx): Promise<DeskItem[]> {
       items.push({ kind: "review", refId: r._id, title: `${status === "pending" ? "Review to check" : "Review hidden by reports"} (${r.overallRating}★)`, detail: r.reviewText.slice(0, 160), createdAt: r.createdAt, link: "/dashboard/admin/reviews" });
     }
   }
+  for (const r of await ctx.db.query("dataRequests").withIndex("by_status", (q) => q.eq("status", "open")).take(CAP)) {
+    items.push({ kind: "data_request", refId: r._id, title: `Data request (${r.kind}): ${r.name}`, detail: r.details.slice(0, 160), createdAt: r.receivedAt, link: "/dashboard/admin/data-requests" });
+  }
   // Bank transfers: bookings waiting for an admin to confirm the money arrived
   for (const b of await ctx.db.query("marketplaceBookings").withIndex("by_payment_status", (q) => q.eq("paymentStatus", "pending")).order("desc").take(CAP)) {
     if (!b.physiotherapistId || b.bookingStatus === "cancelled") continue;

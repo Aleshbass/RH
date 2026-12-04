@@ -147,6 +147,7 @@ import type * as commercialTerms from "../commercialTerms.js";
 import type * as community from "../community.js";
 import type * as cookieConsent from "../cookieConsent.js";
 import type * as crons from "../crons.js";
+import type * as dataRequests from "../dataRequests.js";
 import type * as debug from "../debug.js";
 import type * as debugAppointments from "../debugAppointments.js";
 import type * as debugTokens from "../debugTokens.js";
@@ -586,6 +587,7 @@ declare const fullApi: ApiFromModules<{
   community: typeof community;
   cookieConsent: typeof cookieConsent;
   crons: typeof crons;
+  dataRequests: typeof dataRequests;
   debug: typeof debug;
   debugAppointments: typeof debugAppointments;
   debugTokens: typeof debugTokens;

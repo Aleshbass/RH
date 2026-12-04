@@ -72,6 +72,26 @@ export const platformOpsTables = {
     .index("by_status", ["status", "createdAt"])
     .index("by_ref", ["kind", "refId"]),
 
+  // A person's request about their personal data under the NDPA (dataRequests.ts): to see it,
+  // correct it, delete it, or object to a use. Answered within 30 days.
+  dataRequests: defineTable({
+    kind: v.union(v.literal("access"), v.literal("correction"), v.literal("deletion"), v.literal("objection"), v.literal("other")),
+    personUserId: v.optional(v.id("users")),
+    name: v.string(),
+    contact: v.string(), // email or phone it came from
+    channel: v.optional(v.string()), // "email", "whatsapp", "phone", "in app"
+    details: v.string(),
+    receivedAt: v.number(),
+    dueAt: v.number(),
+    status: v.union(v.literal("open"), v.literal("done"), v.literal("refused")),
+    outcome: v.optional(v.string()),
+    loggedBy: v.id("users"),
+    closedAt: v.optional(v.number()),
+    closedBy: v.optional(v.id("users")),
+  })
+    .index("by_status", ["status", "dueAt"])
+    .index("by_person", ["personUserId"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),

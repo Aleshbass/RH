@@ -1177,7 +1177,16 @@ export const exportMyData = query({
   handler: async (ctx) => {
     const user = await getAuthenticatedUser(ctx);
     if (user.role !== "patient") throw new ConvexError("Only patients can export patient data.");
+    return await patientDataExport(ctx, user);
+  },
+});
 
+/**
+ * Everything Rehabify holds about a patient, as they'd download it (exportMyData), also for an
+ * admin answering their data access request (dataRequests.ts).
+ */
+export async function patientDataExport(ctx: QueryCtx, user: Doc<"users">) {
+  {
     const profile =
       (user.patientProfileId ? await ctx.db.get(user.patientProfileId) : null) ??
       (await ctx.db.query("patientProfiles").withIndex("by_user_id", (q) => q.eq("userId", user._id)).first());
@@ -1250,8 +1259,8 @@ export const exportMyData = query({
       // Raw gateway responses are left out; the payment record itself is included
       payments: payments.map(({ gatewayResponse: _gateway, metadata: _metadata, ...payment }) => payment),
     };
-  },
-});
+  }
+}
 
 /**
  * Reassign a patient to a different physiotherapist (Clinic Owner only)

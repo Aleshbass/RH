@@ -1033,7 +1033,8 @@ const OPEN_LOAN_STATUSES = ["initiated", "pending", "approved", "offer_accepted"
  * clinical notes written by their physio, invoices, payments) under the name "Deleted user".
  * Safe to run twice.
  */
-async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, reason: string) {
+/** Also used for an admin-handled deletion request (dataRequests.ts). */
+export async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, reason: string) {
   if (user.deletedAt) return;
 
   // Health and contact details the patient gave us, and the files they uploaded

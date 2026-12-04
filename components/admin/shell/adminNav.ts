@@ -287,6 +287,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Careers', href: a('/careers'), icon: Briefcase, keywords: ['jobs', 'hiring', 'roles', 'applications', 'cv'] },
       { title: 'Activity & audit log', href: a('/activity'), icon: Activity, keywords: ['security', 'events', 'logs'] },
       { title: 'Fraud & abuse', href: a('/fraud'), icon: ShieldCheck, keywords: ['fraud', 'abuse', 'duplicate', 'off-platform', 'pay direct', 'failed payments', 'scam'] },
+      { title: 'Data requests', href: a('/data-requests'), icon: ShieldCheck, fullOnly: true, keywords: ['ndpa', 'gdpr', 'privacy', 'delete my data', 'access request', 'erase', 'subject access'] },
       { title: 'Settings', href: a('/system'), icon: Settings, keywords: ['maintenance', 'registrations'] },
     ],
   },
