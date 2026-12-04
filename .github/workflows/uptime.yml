@@ -1,0 +1,74 @@
+name: Uptime
+
+# Owner, 4 Dec 2026: nobody was told when the site or Joy went down. Every 10 minutes this checks
+# the website, the partner API, Convex and (when the JOY_HEALTH_URL repo variable is set, e.g.
+# https://<joy api>/api/health) Joy.
+# A failure is retried once, then opens an "uptime" issue (GitHub emails the repo's watchers);
+# the issue is closed when everything answers again. No secrets needed.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      JOY_HEALTH_URL: ${{ vars.JOY_HEALTH_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check each service
+        id: probe
+        run: |
+          set -u
+          # Logs and issues in this repo are public: name the services, never print Joy's address
+          if [ -n "${JOY_HEALTH_URL:-}" ]; then echo "::add-mask::$JOY_HEALTH_URL"; fi
+          down=""
+          check() {
+            local name="$1" url="$2" code
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$url") || true
+            if [ "$code" != "200" ]; then
+              sleep 30
+              code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$url") || true
+            fi
+            echo "$name: $code"
+            if [ "$code" != "200" ]; then down="$down\n- $name answered $code"; fi
+          }
+          check "Website" "https://physioaroundme.com/"
+          check "Partner API" "https://physioaroundme.com/api/v1/health"
+          check "Convex" "https://adept-horse-443.convex.site/webhooks/health"
+          if [ -n "${JOY_HEALTH_URL:-}" ]; then check "Joy" "$JOY_HEALTH_URL"; fi
+          if [ -n "$down" ]; then
+            printf "down<<EOF\n%b\nEOF\n" "$down" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open an issue when something is down
+        if: steps.probe.outputs.down != ''
+        env:
+          DOWN: ${{ steps.probe.outputs.down }}
+        run: |
+          gh label create uptime --color B60205 --description "Uptime check" 2>/dev/null || true
+          open=$(gh issue list --label uptime --state open --json number --jq '.[0].number')
+          body=$(printf "Checked %s UTC:\n%b" "$(date -u '+%d %b %H:%M')" "$DOWN")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --label uptime --title "Down: a Rehabify service isn't answering" --body "$body"
+          fi
+          exit 1
+
+      - name: Close the issue when everything is back
+        if: steps.probe.outputs.down == ''
+        run: |
+          for n in $(gh issue list --label uptime --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Back up at $(date -u '+%d %b %H:%M') UTC."
+          done

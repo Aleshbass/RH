@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.logging_setup import configure_logging
+from app.error_tracking import init_error_tracking
 from app.safety.protocol_runtime import validate_active_protocol
 from app.api.health import router as health_router
 from app.api.internal.admin_panel import router as admin_panel_router
@@ -19,6 +20,8 @@ from app.api.webhooks.whatsapp import router as whatsapp_router
 # INFO/WARNING to stdout, errors to stderr (app/logging_setup.py). uvicorn sets up its own
 # logging before it imports this module, so its stderr handler is split here too.
 configure_logging()
+# Sentry, only when SENTRY_DSN is set on the service (app/error_tracking.py)
+init_error_tracking("api")
 
 
 @asynccontextmanager

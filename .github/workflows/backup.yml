@@ -1,0 +1,93 @@
+name: Backup
+
+# Owner, 4 Dec 2026: the only copy of the Convex data was Convex itself. Every night this exports
+# production, encrypts the file (AES-256, passphrase in BACKUP_PASSPHRASE) and puts it in a private
+# S3-compatible bucket (Cloudflare R2 works), keeping the last 30. The plain export never leaves
+# the runner. It does nothing until these repo secrets are set:
+#   CONVEX_BACKUP_DEPLOY_KEY   a production deploy key (Convex dashboard › Settings › Deploy keys)
+#   BACKUP_PASSPHRASE          long random passphrase; keep a copy offline, it can't be recovered
+#   BACKUP_S3_ENDPOINT         e.g. https://<account id>.r2.cloudflarestorage.com
+#   BACKUP_S3_BUCKET           a private bucket used only for backups
+#   BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY   write access to that bucket only
+# Restore: download, `gpg -d file.zip.gpg > file.zip`, then `npx convex import --replace file.zip`
+# into a NEW deployment first to check it. Joy's database is backed up by Railway (Postgres
+# service › Backups).
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      include_files:
+        description: Include uploaded files (much bigger)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  convex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_BACKUP_DEPLOY_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      INCLUDE_FILES: ${{ inputs.include_files }}
+    steps:
+      - name: Check it's set up
+        id: ready
+        run: |
+          for name in CONVEX_DEPLOY_KEY BACKUP_PASSPHRASE BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::notice::Backups are off: the $name secret isn't set (see .github/workflows/backup.yml)."
+              echo "ok=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        if: steps.ready.outputs.ok == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Export, encrypt, upload
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          name="convex-$(date -u +%Y%m%d-%H%M).zip"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          files=""
+          if [ "${INCLUDE_FILES:-false}" = "true" ]; then files="--include-file-storage"; fi
+          npx convex export --path "$dir/$name" $files
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            -o "$dir/$name.gpg" "$dir/$name" <<< "$BACKUP_PASSPHRASE"
+          rm -f "$dir/$name"
+          aws s3 cp "$dir/$name.gpg" "s3://$BACKUP_S3_BUCKET/convex/$name.gpg" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          echo "Uploaded $name.gpg ($(du -h "$dir/$name.gpg" | cut -f1))"
+
+      - name: Keep the last 30
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          aws s3 ls "s3://$BACKUP_S3_BUCKET/convex/" --endpoint-url "$BACKUP_S3_ENDPOINT" | awk '{print $4}' | grep '\.zip\.gpg$' | sort | head -n -30 | while read -r key; do
+            aws s3 rm "s3://$BACKUP_S3_BUCKET/convex/$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          done

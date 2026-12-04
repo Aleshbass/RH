@@ -1095,5 +1095,8 @@ if __name__ == "__main__":
     # Same format as before; INFO/WARNING to stdout and errors to stderr, so Railway
     # stops showing every line as an error (app/logging_setup.py).
     configure_logging(logging.INFO)
+    from app.error_tracking import init_error_tracking
+
+    init_error_tracking("worker")
     logger.info("Joy inbound worker starting")
     run_forever()
