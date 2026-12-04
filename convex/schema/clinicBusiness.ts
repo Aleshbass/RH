@@ -48,7 +48,9 @@ export const clinicBusinessTables = {
 
   // An HMO or insurer the clinic bills, with the prices agreed with it
   clinicHmos: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     name: v.string(),
     contactName: v.optional(v.string()),
     contactEmail: v.optional(v.string()),
@@ -64,11 +66,15 @@ export const clinicBusinessTables = {
     active: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_clinic", ["clinicId"]),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
 
   // A patient's cover with one HMO: their enrollee ID and plan
   hmoCovers: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     patientId: v.id("users"),
     hmoId: v.id("clinicHmos"),
     enrolleeId: v.string(),
@@ -86,11 +92,14 @@ export const clinicBusinessTables = {
     updatedAt: v.number(),
   })
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
-    .index("by_hmo", ["hmoId"]),
+    .index("by_hmo", ["hmoId"])
+    .index("by_physio_and_patient", ["physioId", "patientId"]),
 
   // A pre-authorisation (PA) code the HMO gave for a course of treatment
   hmoAuthorisations: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     patientId: v.id("users"),
     hmoId: v.id("clinicHmos"),
     coverId: v.id("hmoCovers"),
@@ -105,11 +114,14 @@ export const clinicBusinessTables = {
     createdBy: v.id("users"),
   })
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
-    .index("by_cover", ["coverId"]),
+    .index("by_cover", ["coverId"])
+    .index("by_physio_and_patient", ["physioId", "patientId"]),
 
   // One visit billed to an HMO. Not in a batch yet = still to be claimed.
   hmoClaimLines: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     hmoId: v.id("clinicHmos"),
     patientId: v.id("users"),
     coverId: v.id("hmoCovers"),
@@ -135,11 +147,15 @@ export const clinicBusinessTables = {
     .index("by_clinic_and_batch", ["clinicId", "batchId"])
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
     .index("by_appointment", ["appointmentId"])
-    .index("by_authorisation", ["authorisationId"]),
+    .index("by_authorisation", ["authorisationId"])
+    .index("by_physio_and_batch", ["physioId", "batchId"])
+    .index("by_physio_and_patient", ["physioId", "patientId"]),
 
   // A claim sent to one HMO: the visits in it, where it stands, and what was paid
   hmoClaimBatches: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     hmoId: v.id("clinicHmos"),
     claimNumber: v.string(),
     // The period it covers, e.g. "November 2026"
@@ -167,13 +183,16 @@ export const clinicBusinessTables = {
     updatedAt: v.number(),
   })
     .index("by_clinic", ["clinicId"])
-    .index("by_clinic_and_hmo", ["clinicId", "hmoId"]),
+    .index("by_clinic_and_hmo", ["clinicId", "hmoId"])
+    .index("by_physio", ["physioId"]),
 
   // ─── Packages and vouchers (convex/clinicPackages.ts) ───
 
   // A package the clinic sells, e.g. "10 sessions" for ₦150,000
   clinicPackages: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     name: v.string(),
     sessions: v.number(),
     priceNaira: v.number(),
@@ -182,11 +201,15 @@ export const clinicBusinessTables = {
     active: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_clinic", ["clinicId"]),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
 
   // A package a patient bought, and how many visits it has left
   patientPackages: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     patientId: v.id("users"),
     packageId: v.optional(v.id("clinicPackages")),
     name: v.string(),
@@ -203,11 +226,15 @@ export const clinicBusinessTables = {
   })
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
     .index("by_clinic_and_status", ["clinicId", "status"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_physio_and_patient", ["physioId", "patientId"])
+    .index("by_physio_and_status", ["physioId", "status"]),
 
   // A visit counted against a package (one per visit)
   packageUses: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     patientPackageId: v.id("patientPackages"),
     appointmentId: v.id("appointments"),
     usedAt: v.number(),
@@ -219,7 +246,8 @@ export const clinicBusinessTables = {
   })
     .index("by_package", ["patientPackageId"])
     .index("by_appointment", ["appointmentId"])
-    .index("by_clinic", ["clinicId"]),
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
 
   // ─── The clinic's public page and online booking (convex/clinicPublic.ts) ───
 
@@ -369,7 +397,9 @@ export const clinicBusinessTables = {
 
   // The clinic's rules for late cancellations, no-shows and deposits
   clinicPolicies: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     // A cancellation this many hours or less before the visit is late
     lateCancelHours: v.number(),
     lateCancelFeeNaira: v.optional(v.number()),
@@ -385,7 +415,8 @@ export const clinicBusinessTables = {
     updatedAt: v.number(),
   })
     .index("by_clinic", ["clinicId"])
-    .index("by_sms_reminders", ["smsReminders"]),
+    .index("by_sms_reminders", ["smsReminders"])
+    .index("by_physio", ["physioId"]),
 
   // Texts sent for clinic visits (one reminder per visit)
   clinicSmsLog: defineTable({
@@ -402,7 +433,9 @@ export const clinicBusinessTables = {
 
   // A fee asked for a missed visit (one per visit)
   clinicVisitFees: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     appointmentId: v.id("appointments"),
     kind: v.union(v.literal("no_show"), v.literal("late_cancel")),
     invoiceId: v.optional(v.id("invoices")),
@@ -412,11 +445,14 @@ export const clinicBusinessTables = {
     createdBy: v.optional(v.id("users")),
   })
     .index("by_appointment", ["appointmentId"])
-    .index("by_clinic", ["clinicId"]),
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
 
   // Patients who want an earlier or a particular time when one opens up
   clinicWaitlist: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     patientId: v.id("users"),
     // Not set: any clinician
     clinicianId: v.optional(v.id("users")),
@@ -428,7 +464,9 @@ export const clinicBusinessTables = {
     createdAt: v.number(),
     createdBy: v.id("users"),
     handledAt: v.optional(v.number()),
-  }).index("by_clinic_and_status", ["clinicId", "status"]),
+  })
+    .index("by_clinic_and_status", ["clinicId", "status"])
+    .index("by_physio_and_status", ["physioId", "status"]),
 
   // ─── Recall and reviews (convex/clinicGrowth.ts) ───
 
@@ -481,7 +519,9 @@ export const clinicBusinessTables = {
 
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     code: v.string(),
     // Percent off (1-100) or naira off
     kind: v.union(v.literal("percent"), v.literal("amount")),
@@ -494,5 +534,7 @@ export const clinicBusinessTables = {
     createdAt: v.number(),
   })
     .index("by_clinic", ["clinicId"])
-    .index("by_clinic_and_code", ["clinicId", "code"]),
+    .index("by_clinic_and_code", ["clinicId", "code"])
+    .index("by_physio", ["physioId"])
+    .index("by_physio_and_code", ["physioId", "code"]),
 };

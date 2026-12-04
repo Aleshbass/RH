@@ -1,14 +1,16 @@
 /**
- * Missed visits and the waitlist for clinics (owner, 4 Dec 2026): a late-cancellation and
- * no-show policy (fees asked for by themselves or by hand, or a package session used instead),
- * an optional deposit when booking, and a waitlist that's matched to times freed by cancellations.
+ * Missed visits and the waitlist for clinics and independent physios (owner, 4 Dec 2026): a
+ * late-cancellation and no-show policy (fees asked for by themselves or by hand, or a package
+ * session used instead), an optional deposit when booking, and a waitlist that's matched to times
+ * freed by cancellations. A practice is a clinic or a solo physio (helpers/practiceScope.ts);
+ * Rehabify's patients are never charged a practice's own fees.
  */
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { assertPatientInClinic, getClinicMemberOrNull, getClinicStaffUserIds, requireClinicWrite } from "./clinicTools";
-import { applyMissedVisit, clinicPolicyOf, slotStillFree, waitlistFits } from "./helpers/visitPolicy";
-import { logClinicActivity } from "./helpers/clinicActivity";
+import { getClinicStaffUserIds } from "./clinicTools";
+import { applyMissedVisit, practicePolicyOf, practiceWaitlist, slotStillFree, visitInPractice, waitlistFits } from "./helpers/visitPolicy";
+import { assertPatientInPractice, fullName, getPractice, getPracticeOrNull, inPractice, logPracticeActivity, practiceKey } from "./helpers/practiceScope";
 import { smsConfigured } from "./clinicSms";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,9 +23,9 @@ const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"
 export const getPolicy = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member) return null;
-    const policy = await clinicPolicyOf(ctx, member.clinic._id);
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice) return null;
+    const policy = await practicePolicyOf(ctx, practice);
     return {
       lateCancelHours: policy?.lateCancelHours ?? 24,
       lateCancelFeeNaira: policy?.lateCancelFeeNaira ?? null,
@@ -33,8 +35,10 @@ export const getPolicy = query({
       depositNaira: policy?.depositNaira ?? null,
       smsReminders: policy?.smsReminders ?? false,
       // Rehabify has a texting service set up (Twilio); without it no text can be sent
-      smsAvailable: smsConfigured(),
+      // Texts are a clinic tool for now; an independent physio's patients hear on WhatsApp (Joy)
+      smsAvailable: practice.kind === "clinic" && smsConfigured(),
       saved: Boolean(policy),
+      solo: practice.kind === "solo",
     };
   },
 });
@@ -50,7 +54,7 @@ export const savePolicy = mutation({
     smsReminders: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "settings");
+    const practice = await getPractice(ctx, "settings", { write: true });
     if (!Number.isInteger(args.lateCancelHours) || args.lateCancelHours < 0 || args.lateCancelHours > 168) {
       throw new ConvexError("The notice must be 0 to 168 hours.");
     }
@@ -61,16 +65,14 @@ export const savePolicy = mutation({
     ] as const) {
       if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 5_000_000)) throw new ConvexError(`Check the ${label}.`);
     }
-    const fields = { ...args, updatedAt: Date.now() };
-    const existing = await clinicPolicyOf(ctx, member.clinic._id);
+    const fields = { ...args, smsReminders: practice.kind === "clinic" ? args.smsReminders : undefined, updatedAt: Date.now() };
+    const existing = await practicePolicyOf(ctx, practice);
     if (existing) await ctx.db.patch(existing._id, fields);
-    else await ctx.db.insert("clinicPolicies", { clinicId: member.clinic._id, ...fields });
-    await logClinicActivity(ctx, {
-      clinicId: member.clinic._id,
-      actorUserId: member.user._id,
+    else await ctx.db.insert("clinicPolicies", { ...practiceKey(practice), ...fields });
+    await logPracticeActivity(ctx, practice, {
       action: "clinic_visit_policy_saved",
       entityType: "clinicPolicy",
-      entityId: member.clinic._id,
+      entityId: String(practice.clinicId ?? practice.physioId),
       details: { autoCharge: args.autoCharge },
     });
     return { success: true };
@@ -85,16 +87,16 @@ export const chargeVisitFee = mutation({
     amountNaira: v.number(),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const visit = await ctx.db.get(args.appointmentId);
-    if (!visit || visit.clinicId !== member.clinic._id) throw new ConvexError("Visit not found.");
+    if (!visit || !visitInPractice(practice, visit)) throw new ConvexError("Visit not found.");
     if (args.kind === "no_show" && visit.status !== "no_show") throw new ConvexError("Mark the visit as a no-show first.");
     if (args.kind === "late_cancel" && visit.status !== "cancelled_by_patient") throw new ConvexError("Only a visit the patient cancelled can have a late-cancellation fee.");
     if (!(args.amountNaira > 0)) throw new ConvexError("Enter the fee.");
     const already = await ctx.db.query("clinicVisitFees").withIndex("by_appointment", (q) => q.eq("appointmentId", visit._id)).first();
     if (already) throw new ConvexError(already.packageUsed ? "A package session was already used for this visit." : "A fee was already asked for this visit.");
-    const result = await applyMissedVisit(ctx, member.clinic, visit, args.kind, { by: member.user._id, manual: true, amountNaira: args.amountNaira });
-    if (!result?.invoiceId) throw new ConvexError("Could not create the fee.");
+    const result = await applyMissedVisit(ctx, practice, visit, args.kind, { by: practice.user._id, manual: true, amountNaira: args.amountNaira });
+    if (!result?.invoiceId) throw new ConvexError(practice.kind === "solo" ? "No fee can be charged for this visit (Rehabify's patients pay under Rehabify's terms)." : "Could not create the fee.");
     return { invoiceId: result.invoiceId };
   },
 });
@@ -103,12 +105,12 @@ export const chargeVisitFee = mutation({
 export const getVisitFees = query({
   args: { appointmentIds: v.array(v.id("appointments")) },
   handler: async (ctx, { appointmentIds }) => {
-    const member = await getClinicMemberOrNull(ctx, "appointments");
-    if (!member) return [];
+    const practice = await getPracticeOrNull(ctx, "appointments");
+    if (!practice) return [];
     const out: { appointmentId: Id<"appointments">; kind: string; packageUsed: boolean }[] = [];
     for (const id of appointmentIds.slice(0, 300)) {
       const fee = await ctx.db.query("clinicVisitFees").withIndex("by_appointment", (q) => q.eq("appointmentId", id)).first();
-      if (fee && fee.clinicId === member.clinic._id) out.push({ appointmentId: id, kind: fee.kind, packageUsed: Boolean(fee.packageUsed) });
+      if (fee && inPractice(practice, fee)) out.push({ appointmentId: id, kind: fee.kind, packageUsed: Boolean(fee.packageUsed) });
     }
     return out;
   },
@@ -122,27 +124,32 @@ export const getVisitFees = query({
 export const getWaitlist = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx, "appointments");
-    if (!member) return null;
-    const { clinic } = member;
-    const entries = await ctx.db
-      .query("clinicWaitlist")
-      .withIndex("by_clinic_and_status", (q) => q.eq("clinicId", clinic._id).eq("status", "waiting"))
-      .take(300);
+    const practice = await getPracticeOrNull(ctx, "appointments");
+    if (!practice) return null;
+    const entries = await practiceWaitlist(ctx, practice, "waiting");
     const names = new Map<string, { name: string; phone: string | null }>();
     const who = async (id: Id<"users">) => {
       if (!names.has(id)) {
         const u = await ctx.db.get(id);
-        names.set(id, { name: u ? `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "Patient" : "Patient", phone: u?.phoneNumber ?? null });
+        names.set(id, { name: fullName(u, "Patient"), phone: u?.phoneNumber ?? null });
       }
       return names.get(id)!;
     };
 
     const now = Date.now();
-    const upcoming = await ctx.db
-      .query("appointments")
-      .withIndex("by_clinic_id_and_time", (q) => q.eq("clinicId", clinic._id).gte("startTime", now + 60 * 60 * 1000).lt("startTime", now + 21 * DAY))
-      .collect();
+    const upcoming = practice.clinicId
+      ? await ctx.db
+          .query("appointments")
+          .withIndex("by_clinic_id_and_time", (q) => q.eq("clinicId", practice.clinicId!).gte("startTime", now + 60 * 60 * 1000).lt("startTime", now + 21 * DAY))
+          .collect()
+      : (
+          await ctx.db
+            .query("appointments")
+            .withIndex("by_physiotherapist_id_and_time", (q) =>
+              q.eq("physiotherapistId", practice.physioId!).gte("startTime", now + 60 * 60 * 1000).lt("startTime", now + 21 * DAY)
+            )
+            .collect()
+        ).filter((a) => !a.clinicId);
     const freed = upcoming.filter((a) => a.status === "cancelled_by_patient" || a.status === "cancelled_by_therapist");
     const openings = [];
     for (const visit of freed.slice(0, 60)) {
@@ -193,25 +200,25 @@ export const addToWaitlist = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "appointments");
-    await assertPatientInClinic(ctx, member.clinic, args.patientId);
-    if (args.clinicianId && !(await getClinicStaffUserIds(ctx, member.clinic)).has(args.clinicianId)) throw new ConvexError("Choose a clinician on your team.");
+    const practice = await getPractice(ctx, "appointments", { write: true });
+    await assertPatientInPractice(ctx, practice, args.patientId);
+    if (args.clinicianId) {
+      const team = practice.clinic ? await getClinicStaffUserIds(ctx, practice.clinic) : new Set([practice.physioId!]);
+      if (!team.has(args.clinicianId)) throw new ConvexError("Choose a clinician on your team.");
+    }
     const days = [...new Set(args.days.map((d) => d.toLowerCase()))].filter((d) => DAYS.includes(d));
-    const waiting = await ctx.db
-      .query("clinicWaitlist")
-      .withIndex("by_clinic_and_status", (q) => q.eq("clinicId", member.clinic._id).eq("status", "waiting"))
-      .collect();
+    const waiting = await practiceWaitlist(ctx, practice, "waiting", 1000);
     if (waiting.some((e) => e.patientId === args.patientId)) throw new ConvexError("They're already on the waitlist. Remove the old entry to change it.");
     const entryId = await ctx.db.insert("clinicWaitlist", {
-      clinicId: member.clinic._id,
+      ...practiceKey(practice),
       patientId: args.patientId,
-      clinicianId: args.clinicianId,
+      clinicianId: args.clinicianId ?? (practice.kind === "solo" ? practice.physioId : undefined),
       days,
       timeOfDay: args.timeOfDay,
       note: args.note?.trim().slice(0, 300) || undefined,
       status: "waiting",
       createdAt: Date.now(),
-      createdBy: member.user._id,
+      createdBy: practice.user._id,
     });
     return { entryId };
   },
@@ -220,9 +227,9 @@ export const addToWaitlist = mutation({
 export const closeWaitlistEntry = mutation({
   args: { entryId: v.id("clinicWaitlist"), outcome: v.union(v.literal("booked"), v.literal("removed")) },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "appointments");
+    const practice = await getPractice(ctx, "appointments", { write: true });
     const entry = await ctx.db.get(args.entryId);
-    if (!entry || entry.clinicId !== member.clinic._id) throw new ConvexError("Not on the waitlist.");
+    if (!entry || !inPractice(practice, entry)) throw new ConvexError("Not on the waitlist.");
     await ctx.db.patch(entry._id, { status: args.outcome, handledAt: Date.now() });
     return { success: true };
   },

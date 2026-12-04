@@ -70,6 +70,7 @@ import { RehabifyId } from '@/components/shared/RehabifyId';
 import { PracticeAccess } from '@/components/physio/PracticeAccess';
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel';
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel';
+import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel';
 import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped';
 import { cn } from '@/lib/utils';
 
@@ -439,6 +440,11 @@ export default function PatientWorkspacePage() {
         </PracticeAccess>
       )}
       {tab === 'payments' && <PaymentsTab workspace={workspace} onRequest={() => setDrawer('payment')} />}
+      {tab === 'payments' && (
+        <PracticeAccess>
+          <PatientPackagesPanel patientId={patientId} patientName={name} />
+        </PracticeAccess>
+      )}
 
       {workspace.pastEpisodes.length > 0 && tab === 'overview' && (
         <Panel title="Earlier courses of care">

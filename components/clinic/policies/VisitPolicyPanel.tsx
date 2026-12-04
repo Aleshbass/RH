@@ -90,7 +90,7 @@ export function VisitPolicyPanel() {
           </label>
           {naira('lateFee', 'Late cancellation fee', 'Asked when a patient cancels late.')}
           {naira('noShowFee', 'No-show fee', 'Asked when a visit is marked as a no-show.')}
-          {naira('deposit', 'Deposit when booking', 'Offered in Book appointment, to hold the time.')}
+          {!policy.solo && naira('deposit', 'Deposit when booking', 'Offered in Book appointment, to hold the time.')}
         </div>
         <div className="divide-y divide-pt-line rounded-2xl border border-pt-line px-3">
           <label className="flex items-center justify-between gap-3 py-3 text-sm text-pt-ink">
@@ -107,6 +107,7 @@ export function VisitPolicyPanel() {
             </span>
             <Switch checked={form.usesPackage} onCheckedChange={(v) => setForm({ ...form, usesPackage: v })} />
           </label>
+          {!policy.solo && (
           <label className="flex items-center justify-between gap-3 py-3 text-sm text-pt-ink">
             <span>
               Text reminders (SMS)
@@ -118,8 +119,9 @@ export function VisitPolicyPanel() {
             </span>
             <Switch checked={form.sms} disabled={!policy.smsAvailable && !form.sms} onCheckedChange={(v) => setForm({ ...form, sms: v })} />
           </label>
+          )}
         </div>
-        <p className="text-xs text-pt-muted">Tell patients your rule before they book. Patients Rehabify referred are never charged fees automatically.</p>
+        <p className="text-xs text-pt-muted">Tell patients your rule before they book. {policy.solo ? 'Rehabify’s patients are never charged these fees.' : 'Patients Rehabify referred are never charged fees automatically.'}</p>
         <div className="flex justify-end">
           <Button className={primaryButtonClass} onClick={submit} disabled={busy}>
             {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}

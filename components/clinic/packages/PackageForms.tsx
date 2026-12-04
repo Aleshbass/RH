@@ -11,9 +11,10 @@ import { formatNaira } from '@/components/clinic/ui'
 import { VoucherField, useVoucher } from '@/components/clinic/billing/VoucherField'
 import { dateInputToMs, errorText, msToDateInput, numberOrUndefined, paidDayToMs } from '@/components/clinic/hmo/hmoApi'
 import { playSound } from '@/lib/sounds'
-import { clinicPatientsRef, packagesApi, type PackageItem, type Voucher } from './packagesApi'
+import { clinicPatientsRef, packagesApi, practicePatientsRef, type PackageItem, type Voucher } from './packagesApi'
+import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 
-/** Add or edit a package the clinic sells. */
+/** Add or edit a package the practice sells. */
 export function PackageFormDrawer({ open, onClose, item }: { open: boolean; onClose: () => void; item: PackageItem | null }) {
   const save = useMutation(packagesApi.savePackage)
   const blank = () => ({
@@ -215,7 +216,11 @@ export function SellPackageDrawer({
   patient?: { _id: Id<'users'>; name: string } | null
 }) {
   const packages = useQuery(packagesApi.listPackages, open ? {} : 'skip')
-  const patients = useQuery(clinicPatientsRef, open && !patient ? {} : 'skip')
+  // A clinic's patients, or an independent physio's own
+  const { isSoloPractice } = useClinicAccess()
+  const clinicPatients = useQuery(clinicPatientsRef, open && !patient && !isSoloPractice ? {} : 'skip')
+  const ownPatients = useQuery(practicePatientsRef, open && !patient && isSoloPractice ? {} : 'skip')
+  const patients = isSoloPractice ? ownPatients : clinicPatients
   const sell = useMutation(packagesApi.sellPackage)
   const sellable = useMemo(() => (packages ?? []).filter((p) => p.active), [packages])
   const [form, setForm] = useState({

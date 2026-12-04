@@ -33,6 +33,7 @@ const GROUPS: { label: string; items: SettingsLink[] }[] = [
             { label: 'Working hours', href: `${BASE}/availability`, setupItem: 'availability', clinic: true },
             // The clinic tools for their own patients (clinic members use their clinic's)
             { label: 'Forms & letters', href: `${BASE}/forms`, own: true },
+            { label: 'Missed visits & waitlist', href: `${BASE}/missed-visits`, own: true },
             { label: 'Services & coverage', href: `${BASE}/marketplace`, setupItem: 'coverage', network: true },
             // Every physio sees it for the handbook; the network terms on it are for network physios only
             { label: 'Terms & handbook', href: `${BASE}/network-terms`, setupItem: 'network_terms' },

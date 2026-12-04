@@ -170,6 +170,47 @@ export const createInvoice = mutation({
       }
     }
 
+    const created = await insertPhysioInvoice(ctx, physiotherapist, {
+      patientId: args.patientId,
+      items: args.items.map((item) => ({
+        ...item,
+        unitPrice: Math.round(item.unitPrice * 100),
+        totalPrice: Math.round(item.totalPrice * 100),
+      })),
+      discountKobo: Math.round((args.discountAmount || 0) * 100),
+      notes: args.notes,
+      dueDate: args.dueDate,
+      appointmentIds: args.appointmentIds,
+    });
+    return {
+      success: true,
+      invoiceId: created.invoiceId,
+      invoiceNumber: created.invoiceNumber,
+      message: "Invoice created and sent to patient successfully",
+    };
+  },
+});
+
+/**
+ * A physio's own invoice (no clinic): the money is all theirs, only Paystack's card fee is added
+ * for online payment. Amounts in kobo (hundredths outside Nigeria). Used by createInvoice and by
+ * the practice tools for independents (packages, missed-visit fees: helpers/practiceInvoices.ts).
+ * The caller checks the patient is the physio's own, and not a Rehabify patient.
+ */
+export async function insertPhysioInvoice(
+  ctx: MutationCtx,
+  physiotherapist: Doc<"users">,
+  input: {
+    patientId: Id<"users">;
+    items: { description: string; quantity: number; unitPrice: number; totalPrice: number }[];
+    discountKobo?: number;
+    notes?: string;
+    dueDate: number;
+    appointmentIds?: Id<"appointments">[];
+    /** Tell the patient (and the physio) it was sent; off for a payment recorded at once */
+    notify?: boolean;
+  }
+): Promise<{ invoiceId: Id<"invoices">; invoiceNumber: string }> {
     // Outside Nigeria the invoice is in the physio's own currency and paid to them directly
     // (no payment link, so no card fee); amounts are still kept in hundredths, like kobo
     const physioProfile = physiotherapist.physiotherapistProfileId
@@ -179,21 +220,11 @@ export const createInvoice = mutation({
 
     // Calculate totals - ALL amounts should be in Naira from the UI
     // Convert ALL amounts to kobo (multiply by 100)
-    const convertedItems = args.items.map(item => {
-      // Always convert from Naira to kobo
-      const unitPriceInKobo = Math.round(item.unitPrice * 100);
-      const totalPriceInKobo = Math.round(item.totalPrice * 100);
-      
-      return {
-        ...item,
-        unitPrice: unitPriceInKobo,
-        totalPrice: totalPriceInKobo,
-      };
-    });
+    const convertedItems = input.items;
 
     // Calculate totals in kobo
     const subtotalAmount = convertedItems.reduce((sum, item) => sum + item.totalPrice, 0);
-    const discountAmount = Math.round((args.discountAmount || 0) * 100); // Convert from Naira to kobo
+    const discountAmount = Math.max(0, Math.round(input.discountKobo ?? 0));
     
     // Fee calculations:
     // A physio's own patients: the money is entirely theirs. Rehabify takes no platform fee;
@@ -226,11 +257,11 @@ export const createInvoice = mutation({
     // Create invoice object with all required fields and fee breakdown
     const invoiceData = {
       invoiceNumber,
-      patientId: args.patientId,
+      patientId: input.patientId,
       clinicId: undefined, // The physio's own patient: no clinic
       physiotherapistId: physiotherapist._id,
       issueDate: Date.now(),
-      dueDate: args.dueDate,
+      dueDate: input.dueDate,
       items: convertedItems, // Use converted items with proper kobo amounts
       subtotalAmount,
       discountAmount,
@@ -241,8 +272,8 @@ export const createInvoice = mutation({
       platformShare,
       currency: practice.currency,
       status: "sent" as const,
-      notes: args.notes || "",
-      relatedAppointmentIds: args.appointmentIds || [],
+      notes: input.notes || "",
+      relatedAppointmentIds: input.appointmentIds || [],
       // Fee breakdown for transparency
       feeBreakdown: {
         subtotal: subtotalAmount,
@@ -260,60 +291,95 @@ export const createInvoice = mutation({
     const invoiceId = await ctx.db.insert("invoices", invoiceData);
 
     // Get patient details for notification
-    const patient = await ctx.db.get(args.patientId);
+    const patient = await ctx.db.get(input.patientId);
 
     // Create enhanced notification for patient
-    const practitionerName = `${physiotherapist.firstName ?? ""} ${physiotherapist.lastName ?? ""}`.trim() || "Your physiotherapist";
-    
-    await insertNotification(ctx, {
-      userId: args.patientId,
-      type: "invoice_created" as any,
-      priority: "high",
-      status: "pending",
-      payload: {
-        title: "New Invoice Received",
-        body: `${practitionerName} has sent you an invoice #${invoiceNumber} for ${formatMoney(totalAmount / 100, practice.currency)}. Due date: ${new Date(args.dueDate).toLocaleDateString()}`,
-        data: {
-          entityId: invoiceId,
-          entityType: "invoice",
-          actionUrl: `/dashboard/patient/invoices/${invoiceId}`,
-          invoiceNumber,
-          totalAmount,
-          dueDate: args.dueDate,
-          clinicName: practitionerName,
+    if (input.notify !== false) {
+      const practitionerName = `${physiotherapist.firstName ?? ""} ${physiotherapist.lastName ?? ""}`.trim() || "Your physiotherapist";
+      
+      await insertNotification(ctx, {
+        userId: input.patientId,
+        type: "invoice_created" as any,
+        priority: "high",
+        status: "pending",
+        payload: {
+          title: "New Invoice Received",
+          body: `${practitionerName} has sent you an invoice #${invoiceNumber} for ${formatMoney(totalAmount / 100, practice.currency)}. Due date: ${new Date(input.dueDate).toLocaleDateString()}`,
+          data: {
+            entityId: invoiceId,
+            entityType: "invoice",
+            actionUrl: `/dashboard/patient/invoices/${invoiceId}`,
+            invoiceNumber,
+            totalAmount,
+            dueDate: input.dueDate,
+            clinicName: practitionerName,
+          },
         },
-      },
-      createdAt: Date.now(),
-    });
+        createdAt: Date.now(),
+      });
 
-    // Create notification for physiotherapist
-    await insertNotification(ctx, {
-      userId: physiotherapist._id,
-      type: "invoice_sent" as any,
-      priority: "medium",
-      status: "pending",
-      payload: {
-        title: "Invoice Sent Successfully",
-        body: `Invoice #${invoiceNumber} for ${formatMoney(totalAmount / 100, practice.currency)} has been sent to ${patient?.firstName} ${patient?.lastName}`,
-        data: {
-          entityId: invoiceId,
-          entityType: "invoice",
-          actionUrl: `/dashboard/physiotherapist/billing`,
-          invoiceNumber,
-          patientName: `${patient?.firstName} ${patient?.lastName}`,
+      // Create notification for physiotherapist
+      await insertNotification(ctx, {
+        userId: physiotherapist._id,
+        type: "invoice_sent" as any,
+        priority: "medium",
+        status: "pending",
+        payload: {
+          title: "Invoice Sent Successfully",
+          body: `Invoice #${invoiceNumber} for ${formatMoney(totalAmount / 100, practice.currency)} has been sent to ${patient?.firstName} ${patient?.lastName}`,
+          data: {
+            entityId: invoiceId,
+            entityType: "invoice",
+            actionUrl: `/dashboard/physiotherapist/billing`,
+            invoiceNumber,
+            patientName: `${patient?.firstName} ${patient?.lastName}`,
+          },
         },
-      },
-      createdAt: Date.now(),
-    });
+        createdAt: Date.now(),
+      });
 
+    }
     return {
-      success: true,
       invoiceId,
       invoiceNumber,
-      message: "Invoice created and sent to patient successfully",
     };
-  },
-});
+}
+
+/**
+ * A physio's own invoice paid in full outside Paystack (cash, transfer, POS), recorded by them:
+ * marked paid, the online link closed, admins told, and the patient notified. For the practice
+ * tools (a package sold as already paid, a missed-visit fee taken at the desk).
+ */
+export async function settlePhysioInvoiceOffline(ctx: MutationCtx, user: Doc<"users">, invoice: Doc<"invoices">, method: string, paidAt: number) {
+  const remaining = Math.max(0, invoice.totalAmount - (invoice.paidAmount || 0));
+  await ctx.db.patch(invoice._id, {
+    paymentMethod: method,
+    paymentReference: `REC-${paidAt}`,
+    paymentDate: paidAt,
+    paidAmount: invoice.totalAmount,
+    status: "paid",
+  });
+  await alertManualPayment(ctx, user, invoice, remaining, method);
+  await closeInvoicePaymentLinks(ctx, invoice._id);
+  await recordInvoicePartnerCommission(ctx, {
+    invoice,
+    paidKobo: invoice.subtotalAmount > 0 ? invoice.subtotalAmount : invoice.totalAmount,
+    paymentReference: await manualPaymentReference(ctx, invoice._id, paidAt),
+    verified: false,
+  });
+  await insertNotification(ctx, {
+    userId: invoice.patientId,
+    type: "payment_confirmed" as any,
+    priority: "medium",
+    status: "pending",
+    payload: {
+      title: "Payment Confirmed",
+      body: `Your payment of ${formatMoney(remaining / 100, invoice.currency ?? "NGN")} for invoice #${invoice.invoiceNumber} has been recorded`,
+      data: { entityId: invoice._id, entityType: "invoice", paymentAmount: remaining, isFullPayment: true },
+    },
+    createdAt: Date.now(),
+  });
+}
 
 /**
  * Generate invoice PDF (returns a shareable URL for now)

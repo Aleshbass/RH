@@ -40,6 +40,7 @@ import { releasePackageUse, usePackageForVisit } from "./helpers/packageSessions
 import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
 import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSend";
 import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
+import { clinicPractice } from "./helpers/practiceScope";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -1512,13 +1513,14 @@ export const updateAppointmentStatus = mutation({
     });
 
     // Missed visits: the clinic's no-show and late-cancellation rule; a freed time goes to the waitlist
+    const visitPractice = clinicPractice(clinic, user, null);
     if (status === "no_show") {
-      await applyMissedVisit(ctx, clinic, appointment, "no_show", { by: user._id });
+      await applyMissedVisit(ctx, visitPractice, appointment, "no_show", { by: user._id });
     }
     if (status === "cancelled_by_patient" && isLateCancel(await clinicPolicyOf(ctx, clinic._id), appointment)) {
-      await applyMissedVisit(ctx, clinic, appointment, "late_cancel", { by: user._id });
+      await applyMissedVisit(ctx, visitPractice, appointment, "late_cancel", { by: user._id });
     }
-    if (cancelling) await notifyWaitlistOpening(ctx, clinic, appointment);
+    if (cancelling) await notifyWaitlistOpening(ctx, visitPractice, appointment);
 
     if (status === "completed") {
       await advanceClinicReferral(ctx, clinic, appointment.patientId, "attended", user._id);

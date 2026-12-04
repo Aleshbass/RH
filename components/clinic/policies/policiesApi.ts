@@ -12,6 +12,8 @@ export type VisitPolicy = {
   depositNaira: number | null
   smsReminders: boolean
   smsAvailable: boolean
+  /** An independent physio's own practice: no SMS or booking deposit yet */
+  solo?: boolean
   saved: boolean
 }
 

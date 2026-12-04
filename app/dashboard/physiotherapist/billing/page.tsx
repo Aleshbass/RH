@@ -24,6 +24,7 @@ import {
 import { CreateInvoiceModal } from '@/components/dashboard/physiotherapist/modals/CreateInvoiceModal';
 import { EmptyState, PageContainer, PageHeader, Panel, StatTile, StatusBadge, primaryButtonClass } from '@/components/physio/ui';
 import { PaystackTestModeBanner } from '@/components/billing/PaystackTestModeBanner';
+import { PhysioBillingTabs } from '@/components/clinic/billing/BillingTabs';
 import { programError } from '@/components/exercise-programs/errors';
 import { usePracticeMode } from '@/components/physio/practiceMode';
 import { useClinicMode } from '@/components/physio/clinicMode';
@@ -299,6 +300,9 @@ export default function BillingPage() {
           </Button>
         }
       />
+
+      {/* Their own practice's billing: packages, vouchers and HMO claims (clinic members use their clinic's) */}
+      {!isClinicMember && <PhysioBillingTabs />}
 
       {bankAccounts !== undefined && !payout && (
         <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">

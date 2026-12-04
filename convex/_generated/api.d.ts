@@ -249,6 +249,7 @@ import type * as helpers_paystackRouting from "../helpers/paystackRouting.js";
 import type * as helpers_paystackSignature from "../helpers/paystackSignature.js";
 import type * as helpers_paystackVerdict from "../helpers/paystackVerdict.js";
 import type * as helpers_policyAcceptance from "../helpers/policyAcceptance.js";
+import type * as helpers_practiceInvoices from "../helpers/practiceInvoices.js";
 import type * as helpers_practiceScope from "../helpers/practiceScope.js";
 import type * as helpers_practiceZone from "../helpers/practiceZone.js";
 import type * as helpers_progressReport from "../helpers/progressReport.js";
@@ -671,6 +672,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/paystackSignature": typeof helpers_paystackSignature;
   "helpers/paystackVerdict": typeof helpers_paystackVerdict;
   "helpers/policyAcceptance": typeof helpers_policyAcceptance;
+  "helpers/practiceInvoices": typeof helpers_practiceInvoices;
   "helpers/practiceScope": typeof helpers_practiceScope;
   "helpers/practiceZone": typeof helpers_practiceZone;
   "helpers/progressReport": typeof helpers_progressReport;

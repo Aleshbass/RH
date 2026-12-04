@@ -59,6 +59,8 @@ import { useOutbox } from '@/lib/offline/outbox'
 import { useOnline } from '@/lib/offline/session'
 import { isEditableNoteType } from '@/components/physio/notes/progress'
 import { playSound } from '@/lib/sounds'
+import { ChargeFeeDrawer } from '@/components/clinic/policies/ChargeFeeDrawer'
+import type { FeeTarget } from '@/components/clinic/policies/ChargeFeeDrawer'
 import { cn } from '@/lib/utils'
 import { Choice, HomeVisitFields, earningsFor, suggestService, useRehabifyServices, type HomeVisit, type ScheduleService } from './rehabifyServices'
 import { JoinVideoButton } from './JoinVideoButton'
@@ -124,6 +126,7 @@ export function AppointmentDrawer({
   const [service, setService] = useState<ScheduleService | null>(null)
   const [visit, setVisit] = useState<HomeVisit | null>(null)
   const [address, setAddress] = useState('')
+  const [feeFor, setFeeFor] = useState<FeeTarget | null>(null)
 
   const updateStatus = useMutationUntyped(scheduleApi.appointments.updateAppointmentStatus)
   const propose = useMutationUntyped(scheduleApi.appointments.proposeNewTime)
@@ -479,6 +482,19 @@ export function AppointmentDrawer({
           >
             They came after all: mark done
           </Button>
+          {/* Their own patient (no clinic, not a paid Rehabify visit): their missed-visit fee */}
+          {!closedMissed && !(appointment as { clinicId?: string }).clinicId && (
+            <Button
+              className={cn(secondaryButtonClass, 'h-11 w-full')}
+              disabled={busy !== null}
+              onClick={() =>
+                setFeeFor({ appointmentId: appointment._id, kind: 'no_show', patientName: patientName(appointment), start: appointment.startTime })
+              }
+            >
+              Charge a missed-visit fee
+            </Button>
+          )}
+          <ChargeFeeDrawer target={feeFor} onClose={() => setFeeFor(null)} />
         </div>
       )
     } else {

@@ -24,17 +24,35 @@ function voucherDiscountKobo(voucher: Doc<"clinicVouchers">, amountKobo: number)
   return Math.max(0, Math.min(raw, amountKobo - 100));
 }
 
+/** Whose voucher: a clinic's (its id), or an independent physio's own ({ physioId }). */
+export type VoucherOwner = Id<"clinics"> | { clinicId?: Id<"clinics">; physioId?: Id<"users"> };
+
+/** The owner's voucher with this code (already normalised), or null. */
+export async function findVoucher(ctx: QueryCtx, owner: VoucherOwner, clean: string) {
+  const clinicId = typeof owner === "string" ? owner : owner.clinicId;
+  if (clinicId) {
+    return await ctx.db
+      .query("clinicVouchers")
+      .withIndex("by_clinic_and_code", (q) => q.eq("clinicId", clinicId).eq("code", clean))
+      .first();
+  }
+  const physioId = typeof owner === "string" ? undefined : owner.physioId;
+  if (!physioId) return null;
+  const rows = await ctx.db
+    .query("clinicVouchers")
+    .withIndex("by_physio_and_code", (q) => q.eq("physioId", physioId).eq("code", clean))
+    .collect();
+  return rows.find((v) => !v.clinicId) ?? null;
+}
+
 /**
  * The discount a voucher gives on an amount, and the voucher to count as used once the payment
  * is saved. Throws a clear message when the code can't be used.
  */
-export async function voucherFor(ctx: QueryCtx, clinicId: Id<"clinics">, code: string | undefined, amountKobo: number) {
+export async function voucherFor(ctx: QueryCtx, owner: VoucherOwner, code: string | undefined, amountKobo: number) {
   const clean = code ? normaliseVoucherCode(code) : "";
   if (!clean) return null;
-  const voucher = await ctx.db
-    .query("clinicVouchers")
-    .withIndex("by_clinic_and_code", (q) => q.eq("clinicId", clinicId).eq("code", clean))
-    .first();
+  const voucher = await findVoucher(ctx, owner, clean);
   const problem = voucherProblem(voucher, Date.now());
   if (problem) throw new ConvexError(problem);
   const discountKobo = voucherDiscountKobo(voucher!, amountKobo);

@@ -8,20 +8,28 @@ import { cn } from '@/lib/utils'
  * The Billing pages: invoices, HMO claims, packages and vouchers, and staff pay with expenses.
  * Same pill tabs as the patient record's, as links so each page has its own address.
  */
-const TABS = [
+const CLINIC_TABS = [
   { href: '/dashboard/clinic/billing', label: 'Invoices' },
   { href: '/dashboard/clinic/billing/hmo', label: 'HMO claims' },
   { href: '/dashboard/clinic/billing/packages', label: 'Packages & vouchers' },
   { href: '/dashboard/clinic/billing/money', label: 'Staff pay & expenses' },
 ] as const
 
-export function BillingTabs({ className }: { className?: string }) {
+/** An independent physio's billing (the clinic tools for their own patients). */
+const PHYSIO_TABS = [
+  { href: '/dashboard/physiotherapist/billing', label: 'Invoices' },
+  { href: '/dashboard/physiotherapist/billing/hmo', label: 'HMO claims' },
+  { href: '/dashboard/physiotherapist/billing/packages', label: 'Packages & vouchers' },
+] as const
+
+function PillLinks({ tabs, className }: { tabs: readonly { href: string; label: string }[]; className?: string }) {
   const pathname = usePathname() ?? ''
+  const root = tabs[0].href
   return (
     <div className={cn('-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden', className)}>
       <nav className="inline-flex items-center gap-1 rounded-2xl bg-pt-sunken p-1" aria-label="Billing">
-        {TABS.map((tab) => {
-          const active = tab.href === '/dashboard/clinic/billing' ? pathname === tab.href : pathname.startsWith(tab.href)
+        {tabs.map((tab) => {
+          const active = tab.href === root ? pathname === tab.href : pathname.startsWith(tab.href)
           return (
             <Link
               key={tab.href}
@@ -39,4 +47,12 @@ export function BillingTabs({ className }: { className?: string }) {
       </nav>
     </div>
   )
+}
+
+export function BillingTabs({ className }: { className?: string }) {
+  return <PillLinks tabs={CLINIC_TABS} className={className} />
+}
+
+export function PhysioBillingTabs({ className }: { className?: string }) {
+  return <PillLinks tabs={PHYSIO_TABS} className={className} />
 }

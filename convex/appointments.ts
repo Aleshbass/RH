@@ -15,7 +15,7 @@ import { requireClinicCareAccess } from "./helpers/careAccess";
 import { pastVisitDaysOf, pastVisitRefusal } from "./helpers/careTeam";
 import { usePackageForVisit } from "./helpers/packageSessions";
 import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSend";
-import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
+import { applyMissedVisit, isLateCancel, notifyWaitlistOpening, practiceForVisit, practicePolicyOf } from "./helpers/visitPolicy";
 import {
   CLEAR_PROPOSAL,
   emailAboutAppointment,
@@ -663,10 +663,11 @@ export const updateAppointmentStatus = mutation({
     if (args.status === "no_show") {
       await settleNoShow(ctx, appointment);
     }
-    // A clinic visit: the clinic's no-show rule, and a freed time offered to its waitlist
-    const clinic = appointment.clinicId ? await ctx.db.get(appointment.clinicId) : null;
-    if (clinic && args.status === "no_show") await applyMissedVisit(ctx, clinic, appointment, "no_show", { by: user._id });
-    if (clinic && args.status === "cancelled_by_therapist") await notifyWaitlistOpening(ctx, clinic, appointment);
+    // The practice's no-show rule (the clinic's, or an independent physio's own), and a freed
+    // time offered to its waitlist. Rehabify's patients are never charged these.
+    const visitPractice = await practiceForVisit(ctx, appointment);
+    if (visitPractice && args.status === "no_show") await applyMissedVisit(ctx, visitPractice, appointment, "no_show", { by: user._id });
+    if (visitPractice && args.status === "cancelled_by_therapist") await notifyWaitlistOpening(ctx, visitPractice, appointment);
 
     // A completed session moves the patient's booked partner referral into treatment
     // (fires referral.in_treatment to the partner).
@@ -1850,12 +1851,13 @@ export const cancelAppointmentAsPatient = mutation({
     await syncGoogleCalendarEvent(ctx, args.appointmentId, "delete");
     // A paid Rehabify Care visit: the refund and the physio's share follow Payment Policy 4.3
     const careOutcome = await settlePatientCancellation(ctx, appointment);
-    // A clinic visit: the clinic's late-cancellation rule, and the freed time for its waitlist
-    const clinic = appointment.clinicId ? await ctx.db.get(appointment.clinicId) : null;
-    if (clinic && !wasRequest && isLateCancel(await clinicPolicyOf(ctx, clinic._id), appointment)) {
-      await applyMissedVisit(ctx, clinic, appointment, "late_cancel", {});
+    // The practice's late-cancellation rule (clinic or independent physio), and the freed time for
+    // its waitlist
+    const visitPractice = await practiceForVisit(ctx, appointment);
+    if (visitPractice && !wasRequest && isLateCancel(await practicePolicyOf(ctx, visitPractice), appointment)) {
+      await applyMissedVisit(ctx, visitPractice, appointment, "late_cancel", {});
     }
-    if (clinic) await notifyWaitlistOpening(ctx, clinic, appointment);
+    if (visitPractice) await notifyWaitlistOpening(ctx, visitPractice, appointment);
 
     // Get physiotherapist info for notification
     const physiotherapist = await ctx.db.get(appointment.physiotherapistId);

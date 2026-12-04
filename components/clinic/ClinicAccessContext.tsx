@@ -75,6 +75,8 @@ interface ClinicAccessContextType {
   nonMember: NonMemberAccess | null
   requireFullAccess: (actionName?: string, callback?: () => void, options?: { allowBillingReadOnly?: boolean }) => boolean
   openOnboardingWizard: () => void
+  /** An independent physio's own practice (SoloPracticeAccessProvider), not a clinic */
+  isSoloPractice?: boolean
 }
 
 const ClinicAccessContext = createContext<ClinicAccessContextType | undefined>(undefined)
@@ -270,6 +272,7 @@ export function SoloPracticeAccessProvider({ name, logoUrl, children }: { name: 
       return true
     },
     openOnboardingWizard: () => {},
+    isSoloPractice: true,
   }
   return <ClinicAccessContext.Provider value={value}>{children}</ClinicAccessContext.Provider>
 }

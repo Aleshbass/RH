@@ -1,24 +1,29 @@
 /**
- * Session packages and vouchers for clinics (owner, 4 Dec 2026). Clinics sell "5 sessions" or
- * "10 sessions" paid upfront: the package is sold on an invoice (asked for or recorded as paid),
- * and every visit the patient attends at the clinic uses one session until none are left. Visits
- * billed to an HMO don't use one. Vouchers are discount codes the clinic gives out, taken off a
- * payment request, a recorded payment or a package sale.
+ * Session packages and vouchers for clinics and independent physios (owner, 4 Dec 2026). A
+ * practice sells "5 sessions" or "10 sessions" paid upfront: the package is sold on an invoice
+ * (asked for or recorded as paid), and every visit the patient attends with the practice uses one
+ * session until none are left. Visits billed to an HMO don't use one. Vouchers are discount codes
+ * the practice gives out, taken off a payment request, a recorded payment or a package sale.
+ * A practice is a clinic or a solo physio (helpers/practiceScope.ts); Rehabify patients pay
+ * Rehabify's prices and are never sold a package.
  */
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { offlinePaidAt } from "./helpers/clinicOfflinePayment";
+import { findVoucher, normaliseVoucherCode, redeemVoucher, voucherFor, voucherProblem } from "./helpers/clinicVouchers";
 import {
-  assertPatientInClinic,
-  canUseArea,
-  getClinicMemberOrNull,
-  insertClinicInvoice,
-  requireClinicWrite,
-  type ClinicMember,
-} from "./clinicTools";
-import { offlinePaidAt, settleClinicInvoiceOffline } from "./helpers/clinicOfflinePayment";
-import { logClinicActivity } from "./helpers/clinicActivity";
-import { normaliseVoucherCode, redeemVoucher, voucherFor, voucherProblem } from "./helpers/clinicVouchers";
+  assertPatientInPractice,
+  fullName,
+  getPractice,
+  getPracticeOrNull,
+  inPractice,
+  logPracticeActivity,
+  practiceCan,
+  practiceKey,
+  type Practice,
+} from "./helpers/practiceScope";
+import { insertPracticeInvoice, settlePracticeInvoiceOffline } from "./helpers/practiceInvoices";
 import { isUsablePackage, releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,8 +37,44 @@ function requiredText(value: string, label: string, max = 80) {
   return text;
 }
 
-async function log(ctx: MutationCtx, member: ClinicMember, action: string, entityType: string, entityId: string, details: Record<string, unknown>, patientId?: Id<"users">) {
-  await logClinicActivity(ctx, { clinicId: member.clinic._id, actorUserId: member.user._id, action, entityType, entityId, patientId, details });
+async function log(ctx: MutationCtx, practice: Practice, action: string, entityType: string, entityId: string, details: Record<string, unknown>, patientId?: Id<"users">) {
+  await logPracticeActivity(ctx, practice, { action, entityType, entityId, patientId, details });
+}
+
+async function practiceVouchers(ctx: QueryCtx, practice: Practice) {
+  if (practice.clinicId) {
+    const clinicId = practice.clinicId;
+    return await ctx.db.query("clinicVouchers").withIndex("by_clinic", (q) => q.eq("clinicId", clinicId)).collect();
+  }
+  const physioId = practice.physioId!;
+  return (await ctx.db.query("clinicVouchers").withIndex("by_physio", (q) => q.eq("physioId", physioId)).collect()).filter((x) => !x.clinicId);
+}
+
+async function practicePackages(ctx: QueryCtx, practice: Practice) {
+  if (practice.clinicId) {
+    const clinicId = practice.clinicId;
+    return await ctx.db.query("clinicPackages").withIndex("by_clinic", (q) => q.eq("clinicId", clinicId)).collect();
+  }
+  const physioId = practice.physioId!;
+  return (await ctx.db.query("clinicPackages").withIndex("by_physio", (q) => q.eq("physioId", physioId)).collect()).filter((x) => !x.clinicId);
+}
+
+/** Packages patients bought from this practice (one patient, or all). */
+async function soldPackages(ctx: QueryCtx, practice: { clinicId?: Id<"clinics">; physioId?: Id<"users"> }, patientId?: Id<"users">) {
+  if (practice.clinicId) {
+    const clinicId = practice.clinicId;
+    return await ctx.db
+      .query("patientPackages")
+      .withIndex("by_clinic_and_patient", (q) => (patientId ? q.eq("clinicId", clinicId).eq("patientId", patientId) : q.eq("clinicId", clinicId)))
+      .collect();
+  }
+  const physioId = practice.physioId!;
+  return (
+    await ctx.db
+      .query("patientPackages")
+      .withIndex("by_physio_and_patient", (q) => (patientId ? q.eq("physioId", physioId).eq("patientId", patientId) : q.eq("physioId", physioId)))
+      .collect()
+  ).filter((p) => !p.clinicId);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -44,10 +85,10 @@ async function log(ctx: MutationCtx, member: ClinicMember, action: string, entit
 export const checkVoucher = query({
   args: { code: v.string(), amountNaira: v.number() },
   handler: async (ctx, { code, amountNaira }) => {
-    const member = await getClinicMemberOrNull(ctx, "billing");
-    if (!member) return { ok: false as const, message: "Sign in to your clinic." };
+    const practice = await getPracticeOrNull(ctx, "billing");
+    if (!practice) return { ok: false as const, message: "Sign in to your practice." };
     try {
-      const found = await voucherFor(ctx, member.clinic._id, code, toKobo(Math.max(0, amountNaira)));
+      const found = await voucherFor(ctx, practice, code, toKobo(Math.max(0, amountNaira)));
       if (!found) return { ok: false as const, message: "Enter a code." };
       return { ok: true as const, discountNaira: toNaira(found.discountKobo), label: found.label, code: found.voucher.code };
     } catch (err) {
@@ -59,10 +100,10 @@ export const checkVoucher = query({
 export const listVouchers = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx, "billing");
-    if (!member) return [];
+    const practice = await getPracticeOrNull(ctx, "billing");
+    if (!practice) return [];
     const now = Date.now();
-    const vouchers = await ctx.db.query("clinicVouchers").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).collect();
+    const vouchers = await practiceVouchers(ctx, practice);
     return vouchers
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((voucher) => ({
@@ -92,7 +133,7 @@ export const saveVoucher = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const code = normaliseVoucherCode(args.code);
     if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new ConvexError("Use 3 to 24 letters or numbers for the code, e.g. JAN10.");
     if (args.kind === "percent" && !(args.value > 0 && args.value <= 90)) throw new ConvexError("A percentage voucher takes 1% to 90% off.");
@@ -101,10 +142,7 @@ export const saveVoucher = mutation({
       throw new ConvexError("Uses must be a whole number from 1.");
     }
     if (args.expiresAt !== undefined && !Number.isFinite(args.expiresAt)) throw new ConvexError("Pick a valid end date.");
-    const clash = await ctx.db
-      .query("clinicVouchers")
-      .withIndex("by_clinic_and_code", (q) => q.eq("clinicId", member.clinic._id).eq("code", code))
-      .first();
+    const clash = await findVoucher(ctx, practice, code);
     if (clash && clash._id !== args.voucherId) throw new ConvexError(`You already have a voucher ${code}.`);
     const fields = {
       code,
@@ -116,12 +154,12 @@ export const saveVoucher = mutation({
     };
     if (args.voucherId) {
       const voucher = await ctx.db.get(args.voucherId);
-      if (!voucher || voucher.clinicId !== member.clinic._id) throw new ConvexError("Voucher not found.");
+      if (!voucher || !inPractice(practice, voucher)) throw new ConvexError("Voucher not found.");
       await ctx.db.patch(voucher._id, { ...fields, active: args.active ?? voucher.active });
       return { voucherId: voucher._id };
     }
-    const voucherId = await ctx.db.insert("clinicVouchers", { clinicId: member.clinic._id, ...fields, uses: 0, active: true, createdAt: Date.now() });
-    await log(ctx, member, "clinic_voucher_created", "clinicVoucher", voucherId, { code });
+    const voucherId = await ctx.db.insert("clinicVouchers", { ...practiceKey(practice), ...fields, uses: 0, active: true, createdAt: Date.now() });
+    await log(ctx, practice, "clinic_voucher_created", "clinicVoucher", voucherId, { code });
     return { voucherId };
   },
 });
@@ -133,9 +171,9 @@ export const saveVoucher = mutation({
 export const listPackages = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member) return [];
-    const packages = await ctx.db.query("clinicPackages").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).collect();
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice) return [];
+    const packages = await practicePackages(ctx, practice);
     return packages
       .sort((a, b) => Number(b.active) - Number(a.active) || a.sessions - b.sessions)
       .map((p) => ({ _id: p._id, name: p.name, sessions: p.sessions, priceNaira: p.priceNaira, validDays: p.validDays ?? null, active: p.active }));
@@ -152,7 +190,7 @@ export const savePackage = mutation({
     active: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const name = requiredText(args.name, "Package name");
     if (!Number.isInteger(args.sessions) || args.sessions < 2 || args.sessions > 100) throw new ConvexError("A package has 2 to 100 sessions.");
     if (!(args.priceNaira > 0) || args.priceNaira > 100_000_000) throw new ConvexError("Enter the package price.");
@@ -162,14 +200,14 @@ export const savePackage = mutation({
     const fields = { name, sessions: args.sessions, priceNaira: args.priceNaira, validDays: args.validDays, updatedAt: Date.now() };
     if (args.packageId) {
       const existing = await ctx.db.get(args.packageId);
-      if (!existing || existing.clinicId !== member.clinic._id) throw new ConvexError("Package not found.");
+      if (!existing || !inPractice(practice, existing)) throw new ConvexError("Package not found.");
       await ctx.db.patch(existing._id, { ...fields, active: args.active ?? existing.active });
       return { packageId: existing._id };
     }
-    const count = (await ctx.db.query("clinicPackages").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).collect()).length;
+    const count = (await practicePackages(ctx, practice)).length;
     if (count >= 50) throw new ConvexError("You can keep up to 50 packages.");
-    const packageId = await ctx.db.insert("clinicPackages", { clinicId: member.clinic._id, ...fields, active: true, createdAt: Date.now() });
-    await log(ctx, member, "clinic_package_created", "clinicPackage", packageId, { name, sessions: args.sessions });
+    const packageId = await ctx.db.insert("clinicPackages", { ...practiceKey(practice), ...fields, active: true, createdAt: Date.now() });
+    await log(ctx, practice, "clinic_package_created", "clinicPackage", packageId, { name, sessions: args.sessions });
     return { packageId };
   },
 });
@@ -201,13 +239,10 @@ function packageView(pkg: Doc<"patientPackages">, now: number) {
 export const getPatientPackages = query({
   args: { patientId: v.id("users") },
   handler: async (ctx, { patientId }) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member || (!canUseArea(member, "billing") && !canUseArea(member, "appointments") && !canUseArea(member, "patients"))) return null;
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice || (!practiceCan(practice, "billing") && !practiceCan(practice, "appointments") && !practiceCan(practice, "patients"))) return null;
     const now = Date.now();
-    const packages = await ctx.db
-      .query("patientPackages")
-      .withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", member.clinic._id).eq("patientId", patientId))
-      .collect();
+    const packages = await soldPackages(ctx, practice, patientId);
     const rows = [];
     for (const pkg of packages.sort((a, b) => b.soldAt - a.soldAt)) {
       const uses = (await ctx.db.query("packageUses").withIndex("by_package", (q) => q.eq("patientPackageId", pkg._id)).collect()).filter((u) => !u.skipped);
@@ -221,17 +256,14 @@ export const getPatientPackages = query({
           .sort((a, b) => b.at - a.at),
       });
     }
-    return { canSell: canUseArea(member, "billing"), packages: rows };
+    return { canSell: practiceCan(practice, "billing"), packages: rows };
   },
 });
 
 /** Sessions left for a patient's usable package, for the booking and visit screens. */
-export async function activePackageSummary(ctx: QueryCtx, clinicId: Id<"clinics">, patientId: Id<"users">) {
+export async function activePackageSummary(ctx: QueryCtx, owner: Id<"clinics"> | { clinicId?: Id<"clinics">; physioId?: Id<"users"> }, patientId: Id<"users">) {
   const now = Date.now();
-  const packages = await ctx.db
-    .query("patientPackages")
-    .withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId))
-    .collect();
+  const packages = await soldPackages(ctx, typeof owner === "string" ? { clinicId: owner } : owner, patientId);
   const usable = packages.filter((p) => isUsablePackage(p, now));
   if (usable.length === 0) return null;
   return { name: usable[0].name, sessionsLeft: usable.reduce((s, p) => s + p.sessionsTotal - p.sessionsUsed, 0) };
@@ -240,9 +272,9 @@ export async function activePackageSummary(ctx: QueryCtx, clinicId: Id<"clinics"
 export const getPatientPackageSummary = query({
   args: { patientId: v.id("users") },
   handler: async (ctx, { patientId }) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member) return null;
-    return await activePackageSummary(ctx, member.clinic._id, patientId);
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice) return null;
+    return await activePackageSummary(ctx, practice, patientId);
   },
 });
 
@@ -264,14 +296,13 @@ export const sellPackage = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const { clinic } = member;
-    await assertPatientInClinic(ctx, clinic, args.patientId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    await assertPatientInPractice(ctx, practice, args.patientId);
 
     let spec: { name: string; sessions: number; priceNaira: number; validDays?: number; packageId?: Id<"clinicPackages"> };
     if (args.packageId) {
       const pkg = await ctx.db.get(args.packageId);
-      if (!pkg || pkg.clinicId !== clinic._id) throw new ConvexError("Package not found.");
+      if (!pkg || !inPractice(practice, pkg)) throw new ConvexError("Package not found.");
       if (!pkg.active) throw new ConvexError(`${pkg.name} is no longer sold.`);
       spec = { name: pkg.name, sessions: pkg.sessions, priceNaira: pkg.priceNaira, validDays: pkg.validDays, packageId: pkg._id };
     } else if (args.custom) {
@@ -287,13 +318,12 @@ export const sellPackage = mutation({
     }
 
     const priceKobo = toKobo(spec.priceNaira);
-    const voucher = await voucherFor(ctx, clinic._id, args.voucherCode, priceKobo);
+    const voucher = await voucherFor(ctx, practice, args.voucherCode, priceKobo);
     const description = `${spec.name} (${spec.sessions} sessions)`;
     const paidAt = args.payment.mode === "record" ? offlinePaidAt(args.payment.paidAt) : undefined;
-    const created = await insertClinicInvoice(ctx, clinic, {
+    const created = await insertPracticeInvoice(ctx, practice, {
       patientId: args.patientId,
       items: [{ description, quantity: 1, unitPrice: priceKobo, totalPrice: priceKobo }],
-      issuedById: member.user._id,
       notifyPatient: args.payment.mode === "request",
       discountKobo: voucher?.discountKobo,
       notes: voucher ? `Voucher ${voucher.voucher.code} (${voucher.label})` : undefined,
@@ -302,13 +332,13 @@ export const sellPackage = mutation({
     if (args.payment.mode === "record") {
       const invoice = await ctx.db.get(created.invoiceId);
       if (!invoice) throw new ConvexError("Could not save the payment, please try again.");
-      await settleClinicInvoiceOffline(ctx, clinic, invoice, args.payment.method, paidAt!);
+      await settlePracticeInvoiceOffline(ctx, practice, invoice, args.payment.method, paidAt!);
     }
     if (voucher) await redeemVoucher(ctx, voucher.voucher);
 
     const soldAt = paidAt ?? Date.now();
     const patientPackageId = await ctx.db.insert("patientPackages", {
-      clinicId: clinic._id,
+      ...practiceKey(practice),
       patientId: args.patientId,
       packageId: spec.packageId,
       name: spec.name,
@@ -317,13 +347,13 @@ export const sellPackage = mutation({
       priceKobo: priceKobo - (voucher?.discountKobo ?? 0),
       invoiceId: created.invoiceId,
       soldAt,
-      soldBy: member.user._id,
+      soldBy: practice.user._id,
       // To the end of the last day
       expiresAt: spec.validDays ? soldAt + spec.validDays * DAY : undefined,
       status: "active",
       note: args.note?.trim().slice(0, 300) || undefined,
     });
-    await log(ctx, member, "clinic_package_sold", "patientPackage", patientPackageId, { name: spec.name, sessions: spec.sessions, invoiceNumber: created.invoiceNumber }, args.patientId);
+    await log(ctx, practice, "clinic_package_sold", "patientPackage", patientPackageId, { name: spec.name, sessions: spec.sessions, invoiceNumber: created.invoiceNumber }, args.patientId);
     return { patientPackageId, invoiceId: created.invoiceId, invoiceNumber: created.invoiceNumber };
   },
 });
@@ -332,25 +362,26 @@ export const sellPackage = mutation({
 export const setVisitPackageUse = mutation({
   args: { appointmentId: v.id("appointments"), use: v.boolean() },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, undefined, { allowBillingReadOnly: true });
-    if (!canUseArea(member, "billing") && !canUseArea(member, "appointments")) {
+    const practice = await getPractice(ctx, undefined, { write: true, allowBillingReadOnly: true });
+    if (!practiceCan(practice, "billing") && !practiceCan(practice, "appointments")) {
       throw new ConvexError("Your role doesn't include Billing or Appointments.");
     }
     const visit = await ctx.db.get(args.appointmentId);
-    if (!visit || visit.clinicId !== member.clinic._id) throw new ConvexError("Visit not found.");
+    const ours = visit && (practice.clinicId ? visit.clinicId === practice.clinicId : !visit.clinicId && visit.physiotherapistId === practice.physioId);
+    if (!visit || !ours) throw new ConvexError("Visit not found.");
     if (args.use) {
       if (visit.status !== "completed") throw new ConvexError("Mark the visit as attended first.");
       // Taken off by hand before: counting it again is a fresh decision
       const skipped = await ctx.db.query("packageUses").withIndex("by_appointment", (q) => q.eq("appointmentId", visit._id)).first();
       if (skipped?.skipped) await ctx.db.delete(skipped._id);
-      const result = await usePackageForVisit(ctx, visit, "manual", member.user._id);
+      const result = await usePackageForVisit(ctx, visit, "manual", practice.user._id);
       if (!result) throw new ConvexError("No package with sessions left covers this visit, or it's already counted or billed to an HMO.");
-      await log(ctx, member, "clinic_package_session_used", "appointment", visit._id, { sessionsLeft: result.sessionsLeft }, visit.patientId);
+      await log(ctx, practice, "clinic_package_session_used", "appointment", visit._id, { sessionsLeft: result.sessionsLeft }, visit.patientId);
       return { sessionsLeft: result.sessionsLeft };
     }
     const released = await releasePackageUse(ctx, visit._id, "clinic");
     if (!released) throw new ConvexError("This visit isn't counted against a package.");
-    await log(ctx, member, "clinic_package_session_returned", "appointment", visit._id, {}, visit.patientId);
+    await log(ctx, practice, "clinic_package_session_returned", "appointment", visit._id, {}, visit.patientId);
     return { sessionsLeft: null };
   },
 });
@@ -359,12 +390,12 @@ export const setVisitPackageUse = mutation({
 export const cancelPatientPackage = mutation({
   args: { patientPackageId: v.id("patientPackages"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const pkg = await ctx.db.get(args.patientPackageId);
-    if (!pkg || pkg.clinicId !== member.clinic._id) throw new ConvexError("Package not found.");
+    if (!pkg || !inPractice(practice, pkg)) throw new ConvexError("Package not found.");
     if (pkg.status === "cancelled") return { success: true };
     await ctx.db.patch(pkg._id, { status: "cancelled", note: [pkg.note, args.reason?.trim() && `Stopped: ${args.reason.trim()}`].filter(Boolean).join(" · ").slice(0, 400) || undefined });
-    await log(ctx, member, "clinic_package_cancelled", "patientPackage", pkg._id, { name: pkg.name, used: pkg.sessionsUsed }, pkg.patientId);
+    await log(ctx, practice, "clinic_package_cancelled", "patientPackage", pkg._id, { name: pkg.name, used: pkg.sessionsUsed }, pkg.patientId);
     return { success: true };
   },
 });
@@ -398,7 +429,7 @@ export const countRecentPackageVisits = internalMutation({
     let counted = 0;
     const seen = new Set<string>();
     for (const pkg of active) {
-      const key = `${pkg.clinicId}:${pkg.patientId}`;
+      const key = `${pkg.clinicId ?? pkg.physioId}:${pkg.patientId}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const visits = await ctx.db
@@ -406,7 +437,8 @@ export const countRecentPackageVisits = internalMutation({
         .withIndex("by_patient_id_and_time", (q) => q.eq("patientId", pkg.patientId).gte("startTime", Math.max(pkg.soldAt - 7 * DAY, now - 2 * DAY)).lte("startTime", now))
         .collect();
       for (const visit of visits) {
-        if (visit.clinicId !== pkg.clinicId || visit.status !== "completed") continue;
+        const ours = pkg.clinicId ? visit.clinicId === pkg.clinicId : !visit.clinicId && visit.physiotherapistId === pkg.physioId;
+        if (!ours || visit.status !== "completed") continue;
         if (await usePackageForVisit(ctx, visit, "auto")) counted++;
       }
     }
@@ -418,19 +450,16 @@ export const countRecentPackageVisits = internalMutation({
 export const getPackagesOverview = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx, "billing");
-    if (!member) return null;
+    const practice = await getPracticeOrNull(ctx, "billing");
+    if (!practice) return null;
     const now = Date.now();
     const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
-    const all = await ctx.db
-      .query("patientPackages")
-      .withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", member.clinic._id))
-      .collect();
+    const all = await soldPackages(ctx, practice);
     const active = all.filter((p) => p.status === "active");
     const names = new Map<string, string>();
     for (const id of new Set(active.map((p) => p.patientId))) {
       const patient = await ctx.db.get(id);
-      names.set(id, patient ? `${patient.firstName ?? ""} ${patient.lastName ?? ""}`.trim() || "Patient" : "Patient");
+      names.set(id, fullName(patient, "Patient"));
     }
     const rows = active
       .map((p) => ({ ...packageView(p, now), patientId: p.patientId, patientName: names.get(p.patientId) ?? "Patient" }))

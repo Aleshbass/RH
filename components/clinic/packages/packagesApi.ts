@@ -100,6 +100,13 @@ export const packagesApi = {
   >('clinicPackages:getPackagesOverview'),
 }
 
+/** An independent physio's own patients, for pickers (practice.listPracticePatients). */
+export const practicePatientsRef = makeFunctionReference<
+  'query',
+  Record<string, never>,
+  { _id: Id<'users'>; firstName?: string; lastName?: string; email?: string; phoneNumber?: string }[]
+>('practice:listPracticePatients')
+
 /** The clinic's patients, for pickers (clinics.getClinicPatients). */
 export const clinicPatientsRef = makeFunctionReference<
   'query',
