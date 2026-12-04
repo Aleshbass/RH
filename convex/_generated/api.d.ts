@@ -170,6 +170,8 @@ import type * as exerciseTemplates from "../exerciseTemplates.js";
 import type * as exercises from "../exercises.js";
 import type * as featureIntros from "../featureIntros.js";
 import type * as files from "../files.js";
+import type * as finance from "../finance.js";
+import type * as financeReports from "../financeReports.js";
 import type * as findHelp from "../findHelp.js";
 import type * as flexRenewal from "../flexRenewal.js";
 import type * as fraudFlags from "../fraudFlags.js";
@@ -607,6 +609,8 @@ declare const fullApi: ApiFromModules<{
   exercises: typeof exercises;
   featureIntros: typeof featureIntros;
   files: typeof files;
+  finance: typeof finance;
+  financeReports: typeof financeReports;
   findHelp: typeof findHelp;
   flexRenewal: typeof flexRenewal;
   fraudFlags: typeof fraudFlags;
