@@ -37,6 +37,7 @@ import { playSound } from '@/lib/sounds'
 import { ClockSettingsPanel } from '@/components/clinic/attendance/ClockSettingsPanel'
 import { PublicPagePanel } from '@/components/clinic/settings/PublicPagePanel'
 import { VisitPolicyPanel } from '@/components/clinic/policies/VisitPolicyPanel'
+import { RoomsPanel } from '@/components/clinic/rooms/RoomsPanel'
 import { Quiet } from '@/components/physio/schedule/shared'
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
@@ -412,6 +413,9 @@ export default function ClinicSettingsPage() {
 
       {/* Late cancellations, no-shows and deposits */}
       <VisitPolicyPanel />
+
+      {/* Treatment rooms visits are booked into */}
+      <RoomsPanel />
 
       <PayoutSection />
 

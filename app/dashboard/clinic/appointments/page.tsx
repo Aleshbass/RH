@@ -65,6 +65,8 @@ import { packagesApi } from '@/components/clinic/packages/packagesApi'
 import { policiesApi } from '@/components/clinic/policies/policiesApi'
 import { WaitlistPanel } from '@/components/clinic/policies/WaitlistPanel'
 import { ChargeFeeDrawer, type FeeTarget } from '@/components/clinic/policies/ChargeFeeDrawer'
+import { roomsApi } from '@/components/clinic/rooms/RoomsPanel'
+import { ChangeRoomDrawer, RoomSelect } from '@/components/clinic/rooms/RoomPicker'
 import {
   EmptyState,
   PageShell,
@@ -97,6 +99,8 @@ type Appointment = AppointmentLike & {
   repeatGroup?: string
   /** The front desk checked them in */
   arrivedAt?: number
+  /** Its room (clinicRooms.ts), among other resources */
+  selectedResources?: string[]
   patient?: Person
   physiotherapist?: Person
 }
@@ -247,6 +251,10 @@ export default function ClinicAppointmentsPage() {
   const [cancelRepeats, setCancelRepeats] = useState(false)
   // A missed-visit fee to ask for (Clinic settings › Missed visits)
   const [feeTarget, setFeeTarget] = useState<FeeTarget | null>(null)
+  // Treatment rooms (Clinic settings › Rooms)
+  const rooms = useQuery(roomsApi.listRooms, {})
+  const roomNames = useMemo(() => new Map((rooms ?? []).map((r) => [r._id as string, r.name])), [rooms])
+  const [roomFor, setRoomFor] = useState<{ appointmentId: Id<'appointments'>; start: number; end: number; currentRoomId: string | null; label: string } | null>(null)
 
   const appointments = useMemo(() => {
     const byId = new Map<string, Appointment>()
@@ -407,6 +415,23 @@ export default function ClinicAppointmentsPage() {
                 </DropdownMenuItem>
               )}
             </>
+          )}
+          {isOpen && (rooms?.length ?? 0) > 0 && (
+            <DropdownMenuItem
+              onClick={() =>
+                requireFullAccess('Room', () =>
+                  setRoomFor({
+                    appointmentId: apt._id as Id<'appointments'>,
+                    start: apt.startTime,
+                    end: apt.endTime,
+                    currentRoomId: (apt.selectedResources ?? []).find((id) => roomNames.has(id)) ?? null,
+                    label: `${personName(apt.patient, 'Patient')} · ${format(apt.startTime, 'EEE d MMM, HH:mm')}`,
+                  })
+                )
+              }
+            >
+              {(apt.selectedResources ?? []).some((id) => roomNames.has(id)) ? 'Change room' : 'Put in a room'}
+            </DropdownMenuItem>
           )}
           {(apt.status === 'no_show' || apt.status === 'cancelled_by_patient') && (
             <DropdownMenuItem
@@ -573,6 +598,7 @@ export default function ClinicAppointmentsPage() {
               <AppointmentRow
                 key={apt._id}
                 apt={apt}
+                room={(apt.selectedResources ?? []).map((id) => roomNames.get(id)).find(Boolean) ?? null}
                 showDate={listTab !== 'today'}
                 menu={actionsMenu(
                   apt,
@@ -684,6 +710,7 @@ export default function ClinicAppointmentsPage() {
       <WaitlistPanel patients={patients} clinicians={clinicians} clinicName={clinicName} onBook={bookFor} />
 
       <ChargeFeeDrawer target={feeTarget} onClose={() => setFeeTarget(null)} />
+      <ChangeRoomDrawer visit={roomFor} onClose={() => setRoomFor(null)} />
 
       <BookDialog
         open={bookOpen}
@@ -778,10 +805,12 @@ function Segmented({
 
 function AppointmentRow({
   apt,
+  room,
   showDate,
   menu,
 }: {
   apt: Appointment
+  room?: string | null
   showDate: boolean
   menu: React.ReactNode
 }) {
@@ -815,6 +844,12 @@ function AppointmentRow({
             {isVideo && <Video className="h-3 w-3" />}
             {isVideo ? 'Video' : apt.location ? 'In person' : 'In clinic'}
           </span>
+          {room && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="truncate">{room}</span>
+            </>
+          )}
           {apt.serviceType && (
             <>
               <span aria-hidden>·</span>
@@ -857,6 +892,8 @@ function BookDialog({
   const requestDeposit = useMutation(depositRequestRef)
   const policy = useQuery(policiesApi.getPolicy, open ? {} : 'skip')
   const [askDeposit, setAskDeposit] = useState(false)
+  const setVisitRoom = useMutation(roomsApi.setVisitRoom)
+  const [roomId, setRoomId] = useState('')
 
   const empty = {
     patientId: '',
@@ -977,6 +1014,15 @@ function BookDialog({
         }
       }
       setAskDeposit(false)
+      // The room for the (first) visit
+      if (roomId && result?.appointmentId) {
+        try {
+          await setVisitRoom({ appointmentId: result.appointmentId as Id<'appointments'>, roomId: roomId as Id<'resources'> })
+        } catch (err: any) {
+          toast.error(friendlyError(err, 'The visit is booked, but the room could not be saved.'))
+        }
+      }
+      setRoomId('')
       const skipped = ((result?.skipped ?? []) as number[]).map((t) => format(t, 'EEE d MMM'))
       if (repeat.total > 1) {
         toast.success(`${result?.booked ?? repeat.total} visits booked`, {
@@ -1193,6 +1239,14 @@ function BookDialog({
           )}
 
           <RepeatPlanner repeat={repeat} />
+
+          {/* A treatment room that's free then (Clinic settings › Rooms) */}
+          <RoomSelect
+            start={Number.isNaN(startAt) ? null : startAt}
+            end={Number.isNaN(startAt) ? null : startAt + form.duration * 60000}
+            value={roomId}
+            onChange={setRoomId}
+          />
 
           {policy?.depositNaira && !isPast ? (
             <label className="flex items-start gap-2 text-sm text-pt-ink">

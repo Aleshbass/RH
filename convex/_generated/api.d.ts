@@ -133,6 +133,7 @@ import type * as clinicPlans from "../clinicPlans.js";
 import type * as clinicPolicies from "../clinicPolicies.js";
 import type * as clinicPublic from "../clinicPublic.js";
 import type * as clinicReports from "../clinicReports.js";
+import type * as clinicRooms from "../clinicRooms.js";
 import type * as clinicSelfServe from "../clinicSelfServe.js";
 import type * as clinicSms from "../clinicSms.js";
 import type * as clinicTeamChat from "../clinicTeamChat.js";
@@ -552,6 +553,7 @@ declare const fullApi: ApiFromModules<{
   clinicPolicies: typeof clinicPolicies;
   clinicPublic: typeof clinicPublic;
   clinicReports: typeof clinicReports;
+  clinicRooms: typeof clinicRooms;
   clinicSelfServe: typeof clinicSelfServe;
   clinicSms: typeof clinicSms;
   clinicTeamChat: typeof clinicTeamChat;
