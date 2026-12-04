@@ -14,6 +14,7 @@ import { requireClinicCareAccess } from "./helpers/careAccess";
 import { isRehabifyCare } from "./rehabifyFollowUps";
 import { isRehabifyCareInvoice, rehabifyCarePayoutKobo } from "./helpers/marketplaceInvoices";
 import { alertAdminsOfPayment } from "./helpers/adminPaymentAlerts";
+import { issueManualInvoiceReceipt } from "./helpers/receipts";
 import { formatMoney, practiceSettings } from "../lib/practiceCountries";
 
 /**
@@ -360,6 +361,12 @@ export async function settlePhysioInvoiceOffline(ctx: MutationCtx, user: Doc<"us
     status: "paid",
   });
   await alertManualPayment(ctx, user, invoice, remaining, method);
+  await issueManualInvoiceReceipt(ctx, invoice, {
+    amountKobo: remaining,
+    method,
+    paidAt,
+    recordedBy: [user.firstName, user.lastName].filter(Boolean).join(" ") || "Your physiotherapist",
+  });
   await closeInvoicePaymentLinks(ctx, invoice._id);
   await recordInvoicePartnerCommission(ctx, {
     invoice,
@@ -1358,6 +1365,14 @@ export const recordPayment = mutation({
     };
     await ctx.db.patch(args.invoiceId, updates);
     await alertManualPayment(ctx, user, invoice, amt, args.paymentMethod);
+    // The patient gets a receipt for money they paid in person too
+    const recordedBy =
+      user.role === "admin"
+        ? "Rehabify"
+        : invoice.clinicId
+          ? (await ctx.db.get(invoice.clinicId))?.name ?? "Your clinic"
+          : [user.firstName, user.lastName].filter(Boolean).join(" ") || "Your physiotherapist";
+    await issueManualInvoiceReceipt(ctx, invoice, { amountKobo: amt, method: args.paymentMethod, paidAt, recordedBy });
     if (isFullPayment) {
       // Paid by hand: the online link must not collect again, and a referrer's commission waits
       // for an admin's approval

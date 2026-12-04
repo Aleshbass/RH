@@ -33,6 +33,10 @@ export type ReceiptInput = {
   paidAt: number;
   /** Email the receipt (default). Off where the flow already sends its own receipt email. */
   notify?: boolean;
+  /** Paid to the clinic or physio directly (cash, transfer, POS) and recorded by them */
+  paidOutside?: { by: string; method: string };
+  /** Tell the admins (default). Off where the flow already alerted them. */
+  alertAdmins?: boolean;
 };
 
 const RECEIPT_START = 100001;
@@ -41,6 +45,37 @@ const sendEmail = makeFunctionReference<
   "action",
   { to: string; subject: string; greetingName?: string; heading: string; paragraphs: string[]; buttonLabel?: string; buttonUrl?: string; footnote?: string }
 >("actions/emails/sendPatientCareEmail:sendPatientCareEmail");
+
+const METHOD: Record<string, string> = { cash: "cash", bank_transfer: "bank transfer", pos: "card at POS", transfer: "bank transfer" };
+
+/**
+ * A receipt for an invoice paid outside Paystack and recorded by the clinic or physio (cash,
+ * transfer, POS): one per recorded payment, emailed to the patient.
+ */
+export async function issueManualInvoiceReceipt(
+  ctx: MutationCtx,
+  invoice: { _id: Id<"invoices">; patientId: Id<"users">; clinicId?: Id<"clinics">; invoiceNumber?: string },
+  input: { amountKobo: number; method: string; paidAt: number; recordedBy: string }
+) {
+  if (!(input.amountKobo > 0)) return null;
+  const payer = await ctx.db.get(invoice.patientId);
+  return await issueReceipt(ctx, {
+    kind: "payment",
+    payerUserId: invoice.patientId,
+    email: payer?.email,
+    name: payer ? [payer.firstName, payer.lastName].filter(Boolean).join(" ") || undefined : undefined,
+    relatedType: "invoice",
+    relatedId: invoice._id,
+    relationship: invoice.clinicId ? "clinic" : "independent",
+    description: `invoice ${invoice.invoiceNumber ?? ""}`.trim(),
+    lines: [{ label: `Invoice ${invoice.invoiceNumber ?? ""}`.trim(), amountKobo: input.amountKobo }],
+    dedupeKey: `manual:${invoice._id}:${input.paidAt}`,
+    paidAt: input.paidAt,
+    paidOutside: { by: input.recordedBy, method: input.method },
+    // The recording flows already alerted the team (alertManualPayment, settleClinicInvoiceOffline)
+    alertAdmins: false,
+  });
+}
 
 const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
@@ -84,10 +119,11 @@ export async function issueReceipt(ctx: MutationCtx, input: ReceiptInput): Promi
     paidAt: input.paidAt,
     accessToken,
     issuedAt: Date.now(),
+    paidOutside: input.paidOutside,
   });
 
   // The team hears about every payment once (bell, phone push, email)
-  if (input.kind === "payment") {
+  if (input.kind === "payment" && input.alertAdmins !== false) {
     await alertAdminsOfPayment(ctx, {
       amountKobo: totalKobo,
       description: input.description,
@@ -111,7 +147,9 @@ export async function issueReceipt(ctx: MutationCtx, input: ReceiptInput): Promi
       paragraphs: [
         refund
           ? `We've sent ${naira(totalKobo)} back to the card or account you paid with, for ${input.description}. Banks usually show it within 5 to 10 business days.`
-          : `We've received ${naira(totalKobo)} for ${input.description}.`,
+          : input.paidOutside
+            ? `${input.paidOutside.by} recorded your payment of ${naira(totalKobo)} (${METHOD[input.paidOutside.method] ?? input.paidOutside.method}) for ${input.description}.`
+            : `We've received ${naira(totalKobo)} for ${input.description}.`,
         `Your receipt number is ${number}. You can view or print it any time.`,
       ],
       buttonLabel: "View receipt",

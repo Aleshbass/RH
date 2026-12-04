@@ -10,6 +10,7 @@ import type { Doc } from "../_generated/dataModel";
 import { closeInvoicePaymentLinks } from "./paymentLinks";
 import { recordInvoicePartnerCommission } from "./partnerLedger";
 import { alertAdminsOfPayment } from "./adminPaymentAlerts";
+import { issueManualInvoiceReceipt } from "./receipts";
 
 export type ClinicOfflineMethod = "cash" | "bank_transfer" | "pos";
 
@@ -63,6 +64,13 @@ export async function settleClinicInvoiceOffline(
     paidKobo: invoice.subtotalAmount > 0 ? invoice.subtotalAmount : invoice.totalAmount,
     paymentReference: earlier?.status === "reversed" ? `manual:${invoice._id}:${paidAt}` : `manual:${invoice._id}`,
     verified: false,
+  });
+  // The patient gets a receipt for money they paid at the clinic too
+  await issueManualInvoiceReceipt(ctx, invoice, {
+    amountKobo: Math.max(0, invoice.totalAmount - (invoice.paidAmount ?? 0)),
+    method,
+    paidAt,
+    recordedBy: clinic.name ?? "Your clinic",
   });
   // The team sees money taken outside Rehabify
   await alertAdminsOfPayment(ctx, {

@@ -1196,6 +1196,8 @@ function receiptView(row: Doc<"receipts">) {
     relationship: row.relationship ?? null,
     paidAt: row.paidAt,
     token: row.accessToken,
+    // Paid in person (cash, transfer, POS) and recorded by the clinic or physio
+    paidOutside: row.paidOutside ?? null,
   };
 }
 

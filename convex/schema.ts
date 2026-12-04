@@ -672,6 +672,8 @@ export default defineSchema({
     paidAt: v.number(), // when the money moved
     accessToken: v.string(), // for the emailed link (/receipt/<token>), so guests can open it
     issuedAt: v.number(),
+    // Paid to the clinic or physio directly (cash, transfer, POS) and recorded by them
+    paidOutside: v.optional(v.object({ by: v.string(), method: v.string() })),
   })
     .index("by_dedupe", ["dedupeKey"])
     .index("by_related", ["relatedType", "relatedId", "kind"])
