@@ -151,6 +151,33 @@ export const platformOpsTables = {
     .index("by_patient", ["patientId", "at"])
     .index("by_viewer", ["viewerId", "at"]),
 
+  // The incident register (incidents.ts): personal-data breaches (NDPA: the regulator within 72
+  // hours of becoming aware, people affected without delay when the risk is high) and clinical
+  // incidents physios report (a fall, a bad reaction, a near miss). Kept 6 years after closing.
+  incidents: defineTable({
+    kind: v.union(v.literal("data_breach"), v.literal("clinical"), v.literal("security"), v.literal("other")),
+    title: v.string(),
+    description: v.string(),
+    severity: v.union(v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("critical")),
+    status: v.union(v.literal("open"), v.literal("investigating"), v.literal("closed")),
+    occurredAt: v.optional(v.number()),
+    awareAt: v.number(), // when Rehabify became aware (starts the 72-hour clock for breaches)
+    reportedBy: v.id("users"),
+    reporterRole: v.string(),
+    patientId: v.optional(v.id("users")),
+    physiotherapistId: v.optional(v.id("users")),
+    appointmentId: v.optional(v.id("appointments")),
+    peopleAffected: v.optional(v.number()),
+    regulatorNotifiedAt: v.optional(v.number()),
+    peopleNotifiedAt: v.optional(v.number()),
+    actions: v.optional(v.array(v.object({ at: v.number(), by: v.id("users"), text: v.string() }))),
+    closedAt: v.optional(v.number()),
+    closedBy: v.optional(v.id("users")),
+    outcome: v.optional(v.string()),
+  })
+    .index("by_status", ["status", "awareAt"])
+    .index("by_reporter", ["reportedBy"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),

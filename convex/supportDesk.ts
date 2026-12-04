@@ -94,6 +94,11 @@ async function collect(ctx: QueryCtx): Promise<DeskItem[]> {
       items.push({ kind: "review", refId: r._id, title: `${status === "pending" ? "Review to check" : "Review hidden by reports"} (${r.overallRating}★)`, detail: r.reviewText.slice(0, 160), createdAt: r.createdAt, link: "/dashboard/admin/reviews" });
     }
   }
+  for (const status of ["open", "investigating"] as const) {
+    for (const r of await ctx.db.query("incidents").withIndex("by_status", (q) => q.eq("status", status)).take(CAP)) {
+      items.push({ kind: "incident", refId: r._id, title: `${r.kind === "data_breach" ? "Data breach" : r.kind === "clinical" ? "Clinical incident" : "Incident"} (${r.severity}): ${r.title}`, detail: r.description.slice(0, 160), createdAt: r.awareAt, link: "/dashboard/admin/incidents" });
+    }
+  }
   for (const r of await ctx.db.query("dataRequests").withIndex("by_status", (q) => q.eq("status", "open")).take(CAP)) {
     items.push({ kind: "data_request", refId: r._id, title: `Data request (${r.kind}): ${r.name}`, detail: r.details.slice(0, 160), createdAt: r.receivedAt, link: "/dashboard/admin/data-requests" });
   }

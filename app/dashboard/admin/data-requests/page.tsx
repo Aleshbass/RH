@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AdminPage, EmptyState, PageHeader, Panel, StatusBadge } from '@/components/admin/ui'
 import type { Id } from '@/convex/_generated/dataModel'
+import { RetentionPanel } from '@/components/admin/RetentionPanel'
 
 type Kind = 'access' | 'correction' | 'deletion' | 'objection' | 'other'
 type Row = {
@@ -242,6 +243,8 @@ export default function AdminDataRequestsPage() {
           </ul>
         )}
       </Panel>
+
+      <RetentionPanel />
     </AdminPage>
   )
 }

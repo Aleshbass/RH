@@ -42,6 +42,7 @@ const GROUPS: { label: string; items: SettingsLink[] }[] = [
             { label: 'Payout schedule', href: `${BASE}/fee-schedule`, network: true },
             { label: 'Payouts', href: `${BASE}/payout`, setupItem: 'payout' },
             { label: 'Calendar sync', href: `${BASE}/calendar`, clinic: true },
+            { label: 'Report an incident', href: `${BASE}/incidents`, clinic: true },
         ],
     },
     {

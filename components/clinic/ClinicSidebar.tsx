@@ -50,6 +50,7 @@ import {
   PlayCircle,
   ShieldCheck,
   Star,
+  TriangleAlert,
   UserCheck,
   Users,
   type IconComponent,
@@ -90,13 +91,14 @@ const NAV = {
   settings: { title: 'Clinic settings', href: `${CLINIC_HOME}/settings`, icon: Building2, hint: 'Profile, hours and payouts', area: 'settings' },
   agreement: { title: 'Agreement', href: `${CLINIC_HOME}/agreement`, icon: FileSignature, hint: 'Your agreement with Rehabify', area: 'settings' },
   activity: { title: 'Activity', href: `${CLINIC_HOME}/activity`, icon: History, hint: 'Who changed or opened what', area: 'settings' },
+  incidents: { title: 'Report an incident', href: `${CLINIC_HOME}/incidents`, icon: TriangleAlert, hint: 'A fall, a bad reaction or a near miss' },
 } satisfies Record<string, NavItem>
 
 const GROUPS: { label?: string; items: NavItem[] }[] = [
   { items: [NAV.home] },
   { label: 'Care', items: [NAV.appointments, NAV.patients, NAV.messages, NAV.forms, NAV.recall] },
   { label: 'Business', items: [NAV.billing, NAV.plan, NAV.reports, NAV.inventory] },
-  { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement, NAV.activity] },
+  { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement, NAV.activity, NAV.incidents] },
 ]
 
 /** The phone tab bar: the places owners go most (when their role includes them), then "More". */
