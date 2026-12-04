@@ -448,17 +448,22 @@ export const clinicBusinessTables = {
 
   // A letter the clinic writes again and again, with {{placeholders}} filled from the record
   clinicLetterTemplates: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     title: v.string(),
     body: v.string(),
     active: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_clinic", ["clinicId"]),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
 
   // A letter written for a patient: kept as it was printed
   clinicLetters: defineTable({
-    clinicId: v.id("clinics"),
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     patientId: v.id("users"),
     templateId: v.optional(v.id("clinicLetterTemplates")),
     title: v.string(),
@@ -470,7 +475,9 @@ export const clinicBusinessTables = {
     createdAt: v.number(),
     createdBy: v.id("users"),
     voidedAt: v.optional(v.number()),
-  }).index("by_clinic_and_patient", ["clinicId", "patientId"]),
+  })
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_physio_and_patient", ["physioId", "patientId"]),
 
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
