@@ -38,6 +38,7 @@ import { programError } from './errors'
 import { ProgramPlayer } from './ProgramPlayer'
 import { SendProgramDialog, type ProgramDialogMode } from './SendProgramDialog'
 import { ShareLinkDialog } from './ShareLinkDialog'
+import { PrintProgramButton } from './PrintProgramButton'
 import { itemsSummary, type CareTeamProgram } from './types'
 
 function PreviewDialog({ program, onOpenChange }: { program: CareTeamProgram | null; onOpenChange: (open: boolean) => void }) {
@@ -130,7 +131,9 @@ function ProgramCard({
   onEdit,
   onAdd,
   waiting,
+  patientName,
 }: {
+  patientName?: string
   program: CareTeamProgram
   /** Camera-coach sessions of this programme, newest first */
   cameraSessions: CareTeamSessionRow[]
@@ -172,6 +175,7 @@ function ProgramCard({
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="outline" className="rounded-xl" onClick={onPreview}><Eye className="mr-1.5 h-4 w-4" /> Preview</Button>
+          <PrintProgramButton program={program} patientName={patientName} />
           {canWrite && !archived && (
             <>
               <Button size="sm" variant="outline" className="rounded-xl" onClick={onAdd} disabled={Boolean(waiting)}><ListPlus className="mr-1.5 h-4 w-4" /> Add exercises</Button>
@@ -367,6 +371,7 @@ export function ExerciseProgramsPanel({
                 onEdit={() => openDialog('edit', program)}
                 onAdd={() => openDialog('send', program)}
                 waiting={waitingFor(program._id)}
+                patientName={patientName}
               />
             ))}
           </ul>

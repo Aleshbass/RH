@@ -18,6 +18,7 @@ import { motionExerciseForClip } from '@/lib/motion/exercises'
 import { youtubeIdFrom } from '@/lib/youtube'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
+import { PrintProgramButton } from './PrintProgramButton'
 import { PdfViewer } from './PdfViewer'
 import { OwnMediaView } from './OwnMediaView'
 import { useExerciseMediaLinks } from './ownMedia'
@@ -531,6 +532,8 @@ export function ProgramPlayer({
             <p className="text-[11px] font-semibold uppercase tracking-wider text-rh-ink dark:text-rh-lime">Home exercise programme</p>
             <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-rh-ink dark:text-white">{program.title}</h2>
             <p className="text-sm text-neutral-500">From {from} · {format(program.createdAt, 'd MMM yyyy')}</p>
+            {/* On paper, or saved as a PDF (the steps and a tick box per day) */}
+            <PrintProgramButton program={program} className="mt-2 h-8" label="Print or save as PDF" />
           </div>
           {exerciseItems.length > 0 && !locked && (
             <div className="flex items-center gap-2 rounded-2xl bg-rh-canvas px-3 py-2 dark:bg-white/[0.04]">
