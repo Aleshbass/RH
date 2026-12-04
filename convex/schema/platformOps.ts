@@ -138,6 +138,19 @@ export const platformOpsTables = {
     .index("by_patient", ["patientId"])
     .index("by_code", ["code", "status"]),
 
+  // Who opened a patient's record, when (recordAccess.ts): physios, clinic teams and admins.
+  // The patient can see it; admins see it per patient. At most one row per viewer, patient and hour.
+  recordAccessLog: defineTable({
+    patientId: v.id("users"),
+    viewerId: v.id("users"),
+    viewerRole: v.string(),
+    clinicId: v.optional(v.id("clinics")),
+    context: v.string(), // "physio_workspace", "clinic_record", "admin_patient"…
+    at: v.number(),
+  })
+    .index("by_patient", ["patientId", "at"])
+    .index("by_viewer", ["viewerId", "at"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),

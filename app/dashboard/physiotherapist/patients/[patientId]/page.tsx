@@ -68,6 +68,7 @@ import { SOURCE_LABELS, fullName, type Workspace } from '@/components/physio/wor
 import { MedicalHistoryLine, PatientFacts } from '@/components/physio/workspace/PatientGlance';
 import { RehabifyId } from '@/components/shared/RehabifyId';
 import { PracticeAccess } from '@/components/physio/PracticeAccess';
+import { RecordViewLogger } from '@/components/security/RecordAccess';
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel';
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel';
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel';
@@ -373,6 +374,9 @@ export default function PatientWorkspacePage() {
           </div>
         )}
       </section>
+
+      {/* Opening the record is logged (the patient can see who looked: recordAccess.ts) */}
+      <RecordViewLogger patientId={patientId} context="physio_workspace" />
 
       {/* Tabs */}
       <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">

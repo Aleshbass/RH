@@ -46,6 +46,7 @@ import { careMomentsApi } from '@/lib/careMomentsApi'
 import { useAppSetup } from '@/components/pwa/AppSetup'
 import { openAppSetup } from '@/lib/pwa'
 import { OfflineUseSettings, WhenOfflineAvailable } from '@/components/offline/OfflineUseSettings'
+import { MyRecordAccess } from '@/components/security/RecordAccess'
 import {
   IconChip,
   InfoTip,
@@ -598,6 +599,10 @@ export default function PatientSettingsPage() {
               </Button>
             }
           />
+          <div className="py-3">
+            <p className="mb-2 text-sm font-semibold text-pt-ink">Who has opened your record</p>
+            <MyRecordAccess />
+          </div>
           <div className="py-3">
             <div className="flex items-start gap-3">
               <IconChip icon={Trash2} tone="rose" size="sm" />

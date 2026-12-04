@@ -82,6 +82,8 @@ import { cn } from '@/lib/utils'
 import { DeleteAccountDialog } from '@/components/admin/DeleteAccountDialog'
 import { SuspendAccountDialog } from '@/components/admin/SuspendAccountDialog'
 import { ViewAsButton } from '@/components/admin/ViewAsButton'
+import { RecordAccessList, RecordViewLogger } from '@/components/security/RecordAccess'
+import { useAdminAccess } from '@/components/admin/shell/consoleRole'
 
 /** Row shapes returned by api.admin.getAdminUserDetails. */
 type PatientLink = { _id: string; patientId: string; status: string; name: string; email?: string; imageUrl?: string }
@@ -296,6 +298,7 @@ export default function AdminUserDetailPage() {
     | undefined
   const me = useQuery(myUserRef)
   const deleteUser = useMutation(adminDeleteUserRef)
+  const adminAccess = useAdminAccess()
 
   const copyToClipboard = async (text: string, fieldName: string) => {
     try {
@@ -964,6 +967,19 @@ export default function AdminUserDetailPage() {
         destructive
         onConfirm={confirmDelete}
       />
+      )}
+      {/* A patient's record: this view is logged, and full admins see who else opened it */}
+      {user.role === 'patient' && (
+        <>
+          <RecordViewLogger patientId={user._id} context="admin_patient" />
+          {adminAccess.full && (
+            <Panel>
+              <div className="px-5 py-4 sm:px-6">
+                <RecordAccessList patientId={user._id} />
+              </div>
+            </Panel>
+          )}
+        </>
       )}
     </AdminPage>
   )

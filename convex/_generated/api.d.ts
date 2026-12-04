@@ -389,6 +389,7 @@ import type * as push from "../push.js";
 import type * as pushAlerts from "../pushAlerts.js";
 import type * as queries from "../queries.js";
 import type * as questionnaires from "../questionnaires.js";
+import type * as recordAccess from "../recordAccess.js";
 import type * as recurringAppointments from "../recurringAppointments.js";
 import type * as rehabifyAccess from "../rehabifyAccess.js";
 import type * as rehabifyFollowUps from "../rehabifyFollowUps.js";
@@ -831,6 +832,7 @@ declare const fullApi: ApiFromModules<{
   pushAlerts: typeof pushAlerts;
   queries: typeof queries;
   questionnaires: typeof questionnaires;
+  recordAccess: typeof recordAccess;
   recurringAppointments: typeof recurringAppointments;
   rehabifyAccess: typeof rehabifyAccess;
   rehabifyFollowUps: typeof rehabifyFollowUps;

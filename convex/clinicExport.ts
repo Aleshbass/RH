@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { assertPatientInClinic, getClinicMember, getClinicMemberOrNull, getClinicStaffUserIds, isClinicAdmin } from "./clinicTools";
 import { isLiveNote } from "./helpers/liveNotes";
 import { logClinicActivity } from "./helpers/clinicActivity";
+import { noteRecordView } from "./recordAccess";
 
 const CAP = 5000;
 const HOUR = 60 * 60 * 1000;
@@ -206,6 +207,8 @@ export const recordViewed = mutation({
       entityId: patientId,
       patientId,
     });
+    // The patient's own "who opened my record" list (recordAccess.ts)
+    await noteRecordView(ctx, member.user, patientId, "clinic_record");
     return { logged: true };
   },
 });
