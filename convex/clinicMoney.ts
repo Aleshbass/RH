@@ -111,7 +111,7 @@ async function moneyOut(ctx: QueryCtx, clinic: Doc<"clinics">, start: number, en
  * What an attended visit brought in, for pay that's a share: its HMO bill, its share of a package,
  * the invoice it was billed on, or the clinic's price for the service.
  */
-async function visitValues(ctx: QueryCtx, clinic: Doc<"clinics">, visits: Doc<"appointments">[]) {
+export async function visitValues(ctx: QueryCtx, clinic: Doc<"clinics">, visits: Doc<"appointments">[]) {
   const invoiceShare = new Map<string, number>();
   if (visits.length > 0) {
     const invoices = await ctx.db.query("invoices").withIndex("by_clinic_id_and_status", (q) => q.eq("clinicId", clinic._id).eq("status", "paid")).collect();

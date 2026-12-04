@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TourGuide } from '@/components/shared/TourGuide'
 import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { PageShell, Panel, StatTile, formatNaira } from '@/components/clinic/ui'
+import { DetailedReports } from '@/components/clinic/reporting/DetailedReports'
 
 const pct = (value: number) => `${Number(value || 0).toFixed(1)}%`
 
@@ -167,6 +168,9 @@ export default function OwnerAnalyticsPage() {
           </Panel>
         </div>
       )}
+
+      {/* Any period up to six months, by clinician, service and referral source, with spreadsheets */}
+      <DetailedReports />
 
       <TourGuide
         tourId="clinic-analytics-tour"
