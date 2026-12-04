@@ -1,0 +1,28 @@
+/**
+ * Small admin switches and values (opsSettings table), one row per key, e.g. whether a lapsed
+ * licence pauses a physio's listing by itself. Read with a default so a missing row is "off".
+ */
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+
+export const OPS_KEYS = {
+  /** Pause a physio's listing by itself when their licence lapses (licences.ts) */
+  licenceAutoPause: "licence_auto_pause",
+  /** Admins must use two-step sign-in (adminSecurity.ts) */
+  adminTwoFactorRequired: "admin_two_factor_required",
+  /** Minutes of no activity before the admin console signs out (0 = never) */
+  adminIdleMinutes: "admin_idle_minutes",
+  /** Minutes of no activity before clinician and clinic dashboards sign out (0 = never) */
+  staffIdleMinutes: "staff_idle_minutes",
+} as const;
+
+export async function getOpsSetting<T>(ctx: QueryCtx, key: string, fallback: T): Promise<T> {
+  const row = await ctx.db.query("opsSettings").withIndex("by_key", (q) => q.eq("key", key)).first();
+  return row ? (row.value as T) : fallback;
+}
+
+export async function setOpsSetting(ctx: MutationCtx, key: string, value: unknown, by?: Id<"users">) {
+  const row = await ctx.db.query("opsSettings").withIndex("by_key", (q) => q.eq("key", key)).first();
+  if (row) await ctx.db.patch(row._id, { value, updatedAt: Date.now(), updatedBy: by });
+  else await ctx.db.insert("opsSettings", { key, value, updatedAt: Date.now(), updatedBy: by });
+}

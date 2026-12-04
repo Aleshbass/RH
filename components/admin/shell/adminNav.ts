@@ -47,7 +47,7 @@ import {
   UserX,
   Users,
   WalletCards,
-  type IconComponent, Crown, LayoutDashboard, ListChecks, Star, UserCog } from '@/components/icons'
+  type IconComponent, BadgeCheck, Crown, LayoutDashboard, ListChecks, Star, UserCog } from '@/components/icons'
 
 export const ADMIN_HOME = '/dashboard/admin'
 
@@ -151,6 +151,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     items: [
       { title: 'All physiotherapists', href: a('/physiotherapists'), icon: Stethoscope, keywords: ['physio', 'clinicians'] },
       { title: 'Approvals', href: a('/approvals'), icon: UserCheck, badgeKey: 'approvals', keywords: ['pending', 'review', 'verify'] },
+      { title: 'Licences', href: a('/licences'), icon: BadgeCheck, keywords: ['licence', 'license', 'mrtb', 'expiry', 'expired', 'renewal'] },
       { title: 'Visit safety', href: a('/safety'), icon: ShieldAlert, badgeKey: 'safety', keywords: ['home visit', 'panic', 'help button', 'sos', 'overdue', 'check-in', 'door code', 'location'] },
       { title: 'Declined', href: a('/declined-physios'), icon: UserX, keywords: ['rejected'] },
       { title: 'Marketplace listing', href: a('/marketplace-listing'), icon: Store, keywords: ['find a physio', 'live', 'hidden', 'setup'] },

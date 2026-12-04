@@ -32,4 +32,29 @@ export const platformOpsTables = {
   })
     .index("by_user", ["userId"])
     .index("by_token", ["token"]),
+
+  // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
+  opsSettings: defineTable({
+    key: v.string(),
+    value: v.any(),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.id("users")),
+  }).index("by_key", ["key"]),
+
+  // A physio's renewed licence, waiting for an admin to check it (licences.ts). Approving sets the
+  // new expiry on their profile and lifts a listing paused for the lapsed licence.
+  licenceRenewals: defineTable({
+    userId: v.id("users"),
+    profileId: v.id("physiotherapistProfiles"),
+    licenseNumber: v.string(),
+    expiryDate: v.string(), // YYYY-MM-DD
+    documentId: v.optional(v.id("physiotherapistDocuments")),
+    status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
+    submittedAt: v.number(),
+    decidedAt: v.optional(v.number()),
+    decidedBy: v.optional(v.id("users")),
+    note: v.optional(v.string()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_status", ["status"]),
 };

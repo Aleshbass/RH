@@ -4,6 +4,7 @@ import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SettingsPageHeader, SettingsSection } from '@/components/physio/SettingsUI';
+import { LicenceCard } from '@/components/physio/LicenceCard';
 import {
     DocumentRow,
     usePhysioDocumentUpload,
@@ -67,6 +68,7 @@ export default function DocumentsSettingsPage() {
                 title="Documents"
                 description="Only Rehabify’s verification team can see these. PDF, JPG or PNG, up to 10 MB each."
             />
+            <LicenceCard />
             <SettingsSection title="Required" description="Needed before patients can book you.">
                 {rows(REQUIRED, true)}
             </SettingsSection>

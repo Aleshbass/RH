@@ -823,6 +823,10 @@ export default defineSchema({
     certificationBoard: v.optional(v.string()),
     certificationYear: v.optional(v.float64()),
     licenseExpiryDate: v.optional(v.string()),
+    // The licence ran out with no renewal checked (licences.ts): when, and whether their listing was
+    // switched off for it (switched back on when a renewal is approved)
+    licenceLapsedAt: v.optional(v.number()),
+    listingPausedForLicence: v.optional(v.boolean()),
     cpdPoints: v.optional(v.float64()),
     yearsOfExperience: v.optional(v.float64()),
     availabilitySchedule: v.optional(v.any()), // More complex availability rules

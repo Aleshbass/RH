@@ -42,7 +42,10 @@ export const upsertPhysiotherapistProfessionalDetails = mutation({
       ...(args.location && { location: args.location }), // Include location if provided
       ...(args.offersInPersonSessions !== undefined && { offersInPersonSessions: args.offersInPersonSessions }),
       ...(args.offersOnlineSessions !== undefined && { offersOnlineSessions: args.offersOnlineSessions }),
-      ...(args.isAvailableOnMarketplace !== undefined && { isAvailableOnMarketplace: args.isAvailableOnMarketplace }),
+      // A listing paused for a lapsed licence stays off until a renewal is approved (licences.ts)
+      ...(args.isAvailableOnMarketplace !== undefined && {
+        isAvailableOnMarketplace: args.isAvailableOnMarketplace && !existingProfile?.listingPausedForLicence,
+      }),
     };
 
     if (existingProfile) {

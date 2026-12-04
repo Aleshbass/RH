@@ -474,7 +474,8 @@ export const setMyPracticeMode = mutation({
     await ctx.db.patch(profile._id, {
       practiceMode: args.practiceMode,
       // Listed again when taking Rehabify Care patients (search still waits for approval and setup)
-      isAvailableOnMarketplace: args.practiceMode !== "independent",
+      // A listing paused for a lapsed licence stays off until a renewal is approved (licences.ts)
+      isAvailableOnMarketplace: args.practiceMode !== "independent" && !profile.listingPausedForLicence,
     });
     return { practiceMode: args.practiceMode };
   },
@@ -503,7 +504,8 @@ export const adminSetPracticeMode = mutation({
     if (profile.clinicId) throw new ConvexError("They work with a clinic, so their clinic decides how they see patients.");
     await ctx.db.patch(profile._id, {
       practiceMode: args.practiceMode,
-      isAvailableOnMarketplace: args.practiceMode !== "independent",
+      // A listing paused for a lapsed licence stays off until a renewal is approved (licences.ts)
+      isAvailableOnMarketplace: args.practiceMode !== "independent" && !profile.listingPausedForLicence,
     });
     return { practiceMode: args.practiceMode };
   },

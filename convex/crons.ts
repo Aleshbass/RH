@@ -117,6 +117,8 @@ crons.interval("expire-booking-requests", { minutes: 5 }, internal.rehabifyFollo
 // expired, and patients who stopped exercising, checked each morning (08:05 / 08:15 WAT)
 crons.interval("push-session-starting", { minutes: 5 }, internal.pushAlerts.sessionStartingSoon, {});
 crons.daily("push-licence-expiry", { hourUTC: 7, minuteUTC: 5 }, internal.pushAlerts.checkLicenceExpiry, {});
+// Lapsed licences are marked, and listings paused when the admin switch is on (licences.ts)
+crons.daily("licence-lapse-sweep", { hourUTC: 7, minuteUTC: 10 }, internal.licences.sweepLapsedLicences, {});
 crons.daily("push-exercise-inactivity", { hourUTC: 7, minuteUTC: 15 }, internal.pushAlerts.checkExerciseInactivity, {});
 crons.interval("retry-joy-event-outbox", { minutes: 1 }, internal.joyIntegration.retryJoyEvents, {});
 // Joy hears about visits booked, moved or cancelled anywhere on the website, and nudges unpaid holds
