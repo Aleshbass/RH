@@ -32,10 +32,18 @@ const zone = { name: "Zone B", surchargeKobo: naira(5_000), physioTravelSharePer
 
 console.log("rehabify pricing");
 
-test("catalogue prices match the 19 October 2026 pricing model", () => {
+test("catalogue prices match the pricing model (19 Oct 2026, plus the review visits)", () => {
   assert.deepEqual(
     Object.fromEntries(BOOKABLE_SERVICE_IDS.map((id) => [id, tariffs[id].priceKobo / 100])),
-    { recovery_consultation: 6_000, virtual_assessment: 20_000, home_assessment: 30_000, virtual_treatment: 12_000, home_treatment: 30_000 }
+    {
+      recovery_consultation: 6_000,
+      virtual_assessment: 20_000,
+      home_assessment: 30_000,
+      virtual_treatment: 12_000,
+      home_treatment: 30_000,
+      virtual_review: 15_000,
+      home_review: 30_000,
+    }
   );
   assert.ok(!BOOKABLE_SERVICE_IDS.includes("automated_screening" as never), "screening isn't bookable yet");
 });
@@ -77,10 +85,10 @@ test("home treatment adds the zone's travel charge; the physio gets their share"
   assert.equal(half.travelPhysioShareKobo, naira(2_500));
 });
 
-test("home assessment has no travel charge until an admin turns it on", () => {
-  assert.equal(quoteService({ serviceId: "home_assessment", tariffs, zone }).chargeKobo, naira(30_000));
-  const withTravel = mergeTariffs({ home_assessment: { travelApplies: true } });
-  assert.equal(quoteService({ serviceId: "home_assessment", tariffs: withTravel, zone }).chargeKobo, naira(35_000));
+test("home assessment adds the travel charge (business model, Oct 2026) unless an admin turns it off", () => {
+  assert.equal(quoteService({ serviceId: "home_assessment", tariffs, zone }).chargeKobo, naira(35_000));
+  const noTravel = mergeTariffs({ home_assessment: { travelApplies: false } });
+  assert.equal(quoteService({ serviceId: "home_assessment", tariffs: noTravel, zone }).chargeKobo, naira(30_000));
 });
 
 test("home services need a zone; virtual ones ignore travel", () => {
@@ -125,11 +133,14 @@ test("old booking links map to a service", () => {
 test("travel zones: area lookup is case-insensitive and active-only", () => {
   const zones = [
     { city: "Lagos", areas: ["Lekki", "Ajah"], active: true, name: "B" },
+    { city: "Lagos", areas: ["Yaba"], active: true, name: "C" },
     { city: "Lagos", areas: ["Ikeja"], active: false, name: "A" },
   ];
   assert.equal(zoneForArea(zones, "lagos", " LEKKI ")?.name, "B");
-  assert.equal(zoneForArea(zones, "Lagos", "Ikeja"), null);
-  assert.equal(zoneForArea(zones, "Abuja", "Lekki"), null);
+  assert.equal(zoneForArea(zones, "Lagos", "Ikeja"), null, "only in an inactive zone");
+  assert.equal(zoneForArea(zones, "Abuja", "Lekki"), null, "never another city");
+  // A city with a single active zone: it covers every area there (3f026583)
+  assert.equal(zoneForArea(zones.filter((z) => z.name !== "C"), "Lagos", "Ikeja")?.name, "B");
 });
 
 test("slot holds: overlap and expiry", () => {

@@ -40,6 +40,8 @@ jobs:
         run: pnpm lint
       - name: Partner API contract (routes, OpenAPI, docs, Postman, error codes, changelog)
         run: pnpm test:api
+      - name: Money rules (cancellation refunds, splits, fees, payouts, promo codes, prices)
+        run: pnpm test:money
 
   smoke:
     name: Production smoke tests

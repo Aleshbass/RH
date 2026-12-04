@@ -16,6 +16,7 @@ import { requireAdmin } from "./helpers/partnerAccess";
 import { currentUser } from "./helpers/careAccess";
 import { getOpsSetting, setOpsSetting } from "./helpers/opsSettings";
 import { insertNotification } from "./helpers/pushNotify";
+import { codeDiscountKobo, maxDiscountKobo, withDiscount, withoutDiscount } from "./helpers/promoMath";
 
 const DAY = 24 * 60 * 60 * 1000;
 const REFERRAL_KEY = "referral_programme";
@@ -34,14 +35,6 @@ async function hasPaidBefore(ctx: QueryCtx, patientId: Id<"users">, exceptBookin
   return bookings.some((b) => b._id !== exceptBookingId && b.paymentStatus === "completed");
 }
 
-/** The most Rehabify can take off this booking: its own share after the card fee. */
-function maxDiscount(booking: Doc<"marketplaceBookings">) {
-  const base = booking.undiscountedKobo ?? booking.serviceAmount;
-  const rehabify = (booking.rehabifyEarnings ?? booking.platformFee ?? 0) + (booking.promoDiscountKobo ?? 0);
-  const fee = booking.paystackFeeEstimateKobo ?? booking.paystackFee ?? 0;
-  return Math.max(0, Math.min(rehabify - fee, base - 100));
-}
-
 type Resolved = { discountKobo: number; label: string; promo: Doc<"promoCodes"> | null; referrerUserId?: Id<"users"> };
 
 /** What a code takes off this booking for this patient, or a clear reason it can't be used. */
@@ -49,7 +42,7 @@ async function resolveCode(ctx: QueryCtx, booking: Doc<"marketplaceBookings">, p
   const code = clean(raw);
   if (code.length < 3) throw new ConvexError("Enter the code.");
   const base = booking.undiscountedKobo ?? booking.serviceAmount;
-  const cap = maxDiscount(booking);
+  const cap = maxDiscountKobo(booking);
   if (cap <= 0) throw new ConvexError("Codes can't be used on this booking.");
 
   // An invite code from another patient
@@ -70,8 +63,7 @@ async function resolveCode(ctx: QueryCtx, booking: Doc<"marketplaceBookings">, p
   if (promo.newPatientsOnly && (await hasPaidBefore(ctx, patient._id, booking._id))) throw new ConvexError("That code is for a first booking.");
   const used = await ctx.db.query("promoRedemptions").withIndex("by_patient", (q) => q.eq("patientId", patient._id)).collect();
   if (used.some((r) => r.code === code && r.status === "paid")) throw new ConvexError("You've already used that code.");
-  const raw2 = promo.kind === "percent" ? Math.round((base * promo.value) / 100) : Math.round(promo.value * 100);
-  const discountKobo = Math.min(cap, raw2);
+  const discountKobo = codeDiscountKobo(promo.kind, promo.value, base, cap);
   if (discountKobo <= 0) throw new ConvexError("That code doesn't take anything off this booking.");
   return { discountKobo, label: promo.kind === "percent" ? `${promo.value}% off` : `₦${promo.value.toLocaleString("en-NG")} off`, promo };
 }
@@ -88,17 +80,7 @@ async function bookingForPatient(ctx: QueryCtx, bookingId: Id<"marketplaceBookin
 /** Puts the booking back to its price without a code. */
 async function clearCode(ctx: MutationCtx, booking: Doc<"marketplaceBookings">) {
   if (!booking.promoCode || !booking.promoDiscountKobo) return booking;
-  const d = booking.promoDiscountKobo;
-  await ctx.db.patch(booking._id, {
-    serviceAmount: booking.serviceAmount + d,
-    totalAmount: booking.totalAmount + d,
-    platformFee: (booking.platformFee ?? 0) + d,
-    rehabifyEarnings: (booking.rehabifyEarnings ?? 0) + d,
-    promoCode: undefined,
-    promoDiscountKobo: undefined,
-    undiscountedKobo: undefined,
-    updatedAt: Date.now(),
-  });
+  await ctx.db.patch(booking._id, { ...withoutDiscount(booking), promoCode: undefined, updatedAt: Date.now() });
   const applied = await ctx.db.query("promoRedemptions").withIndex("by_booking", (q) => q.eq("bookingId", booking._id)).collect();
   for (const r of applied) if (r.status === "applied") await ctx.db.patch(r._id, { status: "removed" });
   return (await ctx.db.get(booking._id))!;
@@ -131,16 +113,7 @@ export const applyCode = mutation({
     const booking = await clearCode(ctx, start);
     const r = await resolveCode(ctx, booking, user, args.code);
     const d = r.discountKobo;
-    await ctx.db.patch(booking._id, {
-      undiscountedKobo: booking.serviceAmount,
-      serviceAmount: booking.serviceAmount - d,
-      totalAmount: booking.totalAmount - d,
-      platformFee: Math.max(0, (booking.platformFee ?? 0) - d),
-      rehabifyEarnings: (booking.rehabifyEarnings ?? 0) - d,
-      promoCode: clean(args.code),
-      promoDiscountKobo: d,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.patch(booking._id, { ...withDiscount(booking, d), promoCode: clean(args.code), updatedAt: Date.now() });
     await ctx.db.insert("promoRedemptions", {
       bookingId: booking._id,
       patientId: user._id,
