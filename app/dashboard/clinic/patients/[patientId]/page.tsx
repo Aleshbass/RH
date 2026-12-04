@@ -65,6 +65,7 @@ import { RehabifyId } from '@/components/shared/RehabifyId'
 import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
 import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel'
+import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel'
 import { useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
@@ -556,7 +557,10 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
           <ClinicFollowUpsTab patientId={patientId} calls={followUps} nextCheckInAt={isActive ? record.nextCheckInAt : null} phone={patient.phoneNumber} />
         )}
         {tab === 'payments' && canUse('billing') && (
-          <ClinicPatientPayments workspace={workspace} requestHref={requestHref} recordHref={recordHref} />
+          <>
+            <ClinicPatientPayments workspace={workspace} requestHref={requestHref} recordHref={recordHref} />
+            <PatientPackagesPanel patientId={patientId} patientName={name} />
+          </>
         )}
         {tab === 'hmo' && <PatientHmoPanel patientId={patientId} patientName={name} />}
 

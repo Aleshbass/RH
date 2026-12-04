@@ -13,6 +13,7 @@ import { awaitingConfirmationFrom, isOpenAppointment } from "./helpers/appointme
 import { isGoogleBusy } from "./helpers/slotHolds";
 import { requireClinicCareAccess } from "./helpers/careAccess";
 import { pastVisitDaysOf, pastVisitRefusal } from "./helpers/careTeam";
+import { usePackageForVisit } from "./helpers/packageSessions";
 import {
   CLEAR_PROPOSAL,
   emailAboutAppointment,
@@ -658,6 +659,8 @@ export const updateAppointmentStatus = mutation({
       await onPatientSessionCompleted(ctx, appointment.patientId);
       // A Rehabify patient is asked privately whether they paid the provider directly
       await startVisitPaymentCheckIn(ctx, appointment);
+      // A clinic patient's package: one session used
+      await usePackageForVisit(ctx, { ...appointment, status: "completed" }, "auto", user._id);
     }
 
     // Create notification for patient

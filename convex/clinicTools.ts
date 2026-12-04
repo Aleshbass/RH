@@ -36,6 +36,8 @@ import { publicAppUrl } from "./helpers/appUrl";
 import { normalizePhone } from "./helpers/partnerShared";
 import { PAST_VISIT_CHOICES, careTeamLinks, leadLink, pastVisitDaysOf } from "./helpers/careTeam";
 import { afterPatientPhoneChanged, scheduleJoyAutoInvite } from "./joyAutoInvite";
+import { releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
+import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -1486,6 +1488,12 @@ export const updateAppointmentStatus = mutation({
     if (status === "completed") {
       await advanceClinicReferral(ctx, clinic, appointment.patientId, "attended", user._id);
     }
+    // Packages: an attended visit uses a session; one no longer marked attended gives it back
+    if (status === "completed" && appointment.status !== "completed") {
+      await usePackageForVisit(ctx, { ...appointment, status }, "auto", user._id);
+    } else if (status !== "completed" && appointment.status === "completed") {
+      await releasePackageUse(ctx, args.appointmentId, "unattended");
+    }
     if (status === "cancelled_by_therapist") {
       await syncGoogleCalendarEvent(ctx, args.appointmentId, "delete");
       await notifyClinicVisitChange(ctx, clinic, user._id, appointment, {
@@ -2164,6 +2172,8 @@ export async function insertClinicInvoice(
     issuedById?: Id<"users">;
     /** false: money the clinic already has (Record payment), so the patient isn't asked to pay */
     notifyPatient?: boolean;
+    /** Taken off the items' total (a voucher): the patient sees the full price, then the discount */
+    discountKobo?: number;
   }
 ) {
     // Clinic-owned and Rehabify-sent patients are billed apart, so the invoice keeps the source. Any
@@ -2171,8 +2181,16 @@ export async function insertClinicInvoice(
     // or moving them to another clinician, can't turn them into the clinic's own patient.
     const patientSource = (await clinicReferralSource(ctx, clinic._id, input.patientId)) ? "rehabify_referral" : "clinic_direct";
 
-    const totalKobo = input.items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const itemsKobo = input.items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const discountKobo = Math.min(Math.max(0, Math.round(input.discountKobo ?? 0)), itemsKobo);
+    const totalKobo = itemsKobo - discountKobo;
+    if (totalKobo <= 0) throw new ConvexError("After the discount there's nothing to pay. Record it without an invoice instead.");
     const money = await clinicInvoiceMoney(ctx, patientSource, totalKobo, input.appointmentIds?.length ?? 0);
+    // The full price and the discount, as the patient's invoice and receipt show them
+    const discounted =
+      discountKobo > 0
+        ? { subtotalAmount: itemsKobo, discountAmount: discountKobo, feeBreakdown: { ...money.feeBreakdown, subtotal: itemsKobo, discount: discountKobo } }
+        : {};
 
     const now = Date.now();
     let invoiceNumber = "";
@@ -2205,6 +2223,7 @@ export async function insertClinicInvoice(
       dueDate: due,
       items: input.items,
       ...money,
+      ...discounted,
       currency: "NGN",
       status: "sent",
       patientSource,
@@ -2273,6 +2292,8 @@ export const createClinicPaymentRequest = mutation({
     dueDate: v.optional(v.number()),
     // The visit this payment is for, when there is one
     appointmentId: v.optional(v.id("appointments")),
+    // A clinic voucher (discount code) taken off the amount
+    voucherCode: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Billing its own patients keeps working while the clinic is read-only for Rehabify's invoice
@@ -2282,14 +2303,18 @@ export const createClinicPaymentRequest = mutation({
       throw new ConvexError("Pick a valid due date");
     }
     const item = await checkedClinicPaymentLine(ctx, clinic, args);
-    return await insertClinicInvoice(ctx, clinic, {
+    const voucher = await voucherFor(ctx, clinic._id, args.voucherCode, item.totalPrice);
+    const created = await insertClinicInvoice(ctx, clinic, {
       patientId: args.patientId,
       items: [item],
-      notes: args.notes,
+      notes: [args.notes?.trim(), voucher && `Voucher ${voucher.voucher.code} (${voucher.label})`].filter(Boolean).join(" · ") || undefined,
       dueDate: args.dueDate,
       appointmentIds: args.appointmentId ? [args.appointmentId] : undefined,
       issuedById: member.user._id,
+      discountKobo: voucher?.discountKobo,
     });
+    if (voucher) await redeemVoucher(ctx, voucher.voucher);
+    return created;
   },
 });
 
@@ -2332,6 +2357,8 @@ export const recordClinicPayment = mutation({
     paidAt: v.optional(v.number()),
     notes: v.optional(v.string()),
     appointmentId: v.optional(v.id("appointments")),
+    // A clinic voucher (discount code) taken off the amount
+    voucherCode: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Recording a patient's payment keeps working while the clinic is read-only
@@ -2339,15 +2366,18 @@ export const recordClinicPayment = mutation({
     const { clinic } = member;
     const item = await checkedClinicPaymentLine(ctx, clinic, args);
     const paidAt = offlinePaidAt(args.paidAt);
+    const voucher = await voucherFor(ctx, clinic._id, args.voucherCode, item.totalPrice);
     const created = await insertClinicInvoice(ctx, clinic, {
       patientId: args.patientId,
       items: [item],
-      notes: args.notes?.trim() || undefined,
+      notes: [args.notes?.trim(), voucher && `Voucher ${voucher.voucher.code} (${voucher.label})`].filter(Boolean).join(" · ") || undefined,
       dueDate: paidAt,
       appointmentIds: args.appointmentId ? [args.appointmentId] : undefined,
       issuedById: member.user._id,
       notifyPatient: false,
+      discountKobo: voucher?.discountKobo,
     });
+    if (voucher) await redeemVoucher(ctx, voucher.voucher);
     const invoice = await ctx.db.get(created.invoiceId);
     if (!invoice) throw new ConvexError("Could not save the payment, please try again");
     // Throws for a patient Rehabify referred (they pay online), which also undoes the insert above
@@ -2391,6 +2421,9 @@ export const updateClinicPaymentRequest = mutation({
     }
     if (invoice.items.length > 1) {
       throw new ConvexError("This invoice has several lines. Cancel it and create a new payment request instead.");
+    }
+    if ((invoice.discountAmount ?? 0) > 0) {
+      throw new ConvexError("This invoice has a voucher discount. Cancel it and create a new payment request instead.");
     }
     // A pay-later application was made for the old amount
     const loans = await ctx.db

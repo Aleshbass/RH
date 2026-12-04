@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Field, FormDrawer, inputClass } from '@/components/clinic/formKit'
 import { formatNaira } from '@/components/clinic/ui'
 import { playSound } from '@/lib/sounds'
-import { dateInputToMs, errorText, hmoApi, msToDateInput, numberOrUndefined } from './hmoApi'
+import { errorText, hmoApi, msToDateInput, numberOrUndefined, paidDayToMs } from './hmoApi'
 
 type Adjust = { approved: string; rejected: boolean; reason: string }
 
@@ -70,7 +70,7 @@ export function ClaimPaymentDrawer({
       const result = await record({
         batchId: claim._id,
         paidNaira,
-        paidAt: dateInputToMs(date),
+        paidAt: paidDayToMs(date),
         reference: reference || undefined,
         lineAdjustments: lineAdjustments.length ? lineAdjustments : undefined,
       })
@@ -86,7 +86,7 @@ export function ClaimPaymentDrawer({
   }
 
   const setLine = (id: string, patch: Partial<Adjust>) =>
-    setAdjust((prev) => ({ ...prev, [id]: { approved: '', rejected: false, reason: '', ...prev[id], ...patch } }))
+    setAdjust((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { approved: '', rejected: false, reason: '' }), ...patch } }))
 
   return (
     <FormDrawer

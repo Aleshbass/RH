@@ -60,6 +60,7 @@ import AddPatientModal from '@/components/clinic/patients/AddPatientModal'
 import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPlanner'
 import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
 import { freeStartsForDay, overlapping, type BusyTime } from '@/lib/freeTimes'
+import { packagesApi } from '@/components/clinic/packages/packagesApi'
 import {
   EmptyState,
   PageShell,
@@ -815,6 +816,8 @@ function BookDialog({
       )
     : patients
   const selectedPatient = patients.find((p) => p.id === form.patientId) ?? (added?.id === form.patientId ? added : undefined)
+  // A package they bought: each attended visit uses a session
+  const packageLeft = useQuery(packagesApi.getPatientPackageSummary, form.patientId ? { patientId: form.patientId as Id<'users'> } : 'skip')
 
   const startAt = form.date && form.time ? toTimestamp(form.date, form.time) : NaN
   // Already over: a visit that happened but was never entered. It is saved as attended.
@@ -973,6 +976,12 @@ function BookDialog({
                   </SelectContent>
                 </Select>
               </>
+            )}
+            {packageLeft && (
+              <p className="text-xs text-pt-muted">
+                {packageLeft.name}: <span className="font-medium text-pt-ink">{packageLeft.sessionsLeft} session{packageLeft.sessionsLeft === 1 ? '' : 's'} left</span>. This visit
+                uses one once it&apos;s attended.
+              </p>
             )}
           </div>
 

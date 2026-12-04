@@ -164,7 +164,8 @@ export const clinicBusinessTables = {
     note: v.optional(v.string()),
   })
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
-    .index("by_clinic_and_status", ["clinicId", "status"]),
+    .index("by_clinic_and_status", ["clinicId", "status"])
+    .index("by_status", ["status"]),
 
   // A visit counted against a package (one per visit)
   packageUses: defineTable({
@@ -175,6 +176,8 @@ export const clinicBusinessTables = {
     // "auto": counted when the visit was marked attended; "manual": by the clinic
     how: v.union(v.literal("auto"), v.literal("manual")),
     by: v.optional(v.id("users")),
+    // The clinic took this visit off the package on purpose: it isn't counted, and isn't counted again
+    skipped: v.optional(v.boolean()),
   })
     .index("by_package", ["patientPackageId"])
     .index("by_appointment", ["appointmentId"])

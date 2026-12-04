@@ -317,4 +317,9 @@ crons.interval("ses-suppressions-sync", { minutes: 30 }, internal.emailSuppressi
 crons.hourly("physio-nudges", { minuteUTC: 5 }, internal.nudges.runHourly, {});
 crons.weekly("physio-nudges-refresh", { dayOfWeek: "monday", hourUTC: 5, minuteUTC: 30 }, internal.nudges.weeklyRefresh, {});
 
+// Clinic session packages (clinicPackages.ts): visits attended any way count against a package
+// within 15 minutes, and packages past their end date close each night
+crons.interval("clinic-package-visits", { minutes: 15 }, internal.clinicPackages.countRecentPackageVisits, {});
+crons.daily("clinic-packages-expire", { hourUTC: 23, minuteUTC: 10 }, internal.clinicPackages.closeExpiredPackages, {});
+
 export default crons;

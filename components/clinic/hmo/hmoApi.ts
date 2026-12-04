@@ -285,6 +285,11 @@ export function errorText(err: unknown, fallback: string) {
   return err instanceof ConvexError ? String(err.data) : fallback
 }
 
+/** A payment day from a date input: now for today (midday could still be ahead), else midday that day. */
+export function paidDayToMs(value: string): number | undefined {
+  return value === msToDateInput(Date.now()) ? undefined : dateInputToMs(value)
+}
+
 /** A date input's "yyyy-MM-dd" as a timestamp at midday, so time zones never shift the day. */
 export function dateInputToMs(value: string): number | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined

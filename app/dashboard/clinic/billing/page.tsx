@@ -53,6 +53,7 @@ import {
 } from '@/components/clinic/clinicEvents'
 import { ChoiceChips } from '@/components/clinic/attendance/shared'
 import { BillingTabs } from '@/components/clinic/billing/BillingTabs'
+import { VoucherField, useVoucher } from '@/components/clinic/billing/VoucherField'
 
 // Correcting a mistake on an invoice (by name: the generated `api` type is at TypeScript's depth limit)
 const updatePaymentRequestRef = makeFunctionReference<
@@ -71,7 +72,7 @@ const markPaidRef = makeFunctionReference<
 // Money the clinic already has: saved as paid in one step, nothing sent to the patient
 const recordPaymentRef = makeFunctionReference<
   'mutation',
-  { patientId: Id<'users'>; serviceName: string; amountNaira: number; method: OfflineMethod; paidAt?: number; notes?: string },
+  { patientId: Id<'users'>; serviceName: string; amountNaira: number; method: OfflineMethod; paidAt?: number; notes?: string; voucherCode?: string },
   { success: boolean; invoiceId: Id<'invoices'>; invoiceNumber: string; paidAt: number }
 >('clinicTools:recordClinicPayment')
 // A bank account saved under Paystack test keys is made again under the live key, quietly
@@ -948,6 +949,8 @@ function PaymentDialog({
   const [customService, setCustomService] = useState('')
   const [amount, setAmount] = useState(priceList[0] ? String(priceList[0].priceNaira) : '')
   const [note, setNote] = useState('')
+  // A clinic voucher (Billing › Packages & vouchers), taken off the amount
+  const [voucherCode, setVoucherCode] = useState('')
   const [method, setMethod] = useState<OfflineMethod>('bank_transfer')
   const [when, setWhen] = useState<PaidWhen>('today')
   const [paidOn, setPaidOn] = useState('')
@@ -960,6 +963,7 @@ function PaymentDialog({
     setCustomService('')
     setAmount(priceList[0] ? String(priceList[0].priceNaira) : '')
     setNote('')
+    setVoucherCode('')
     setMethod('bank_transfer')
     setWhen('today')
     setPaidOn('')
@@ -984,6 +988,9 @@ function PaymentDialog({
 
   const serviceName = service === CUSTOM_SERVICE ? customService.trim() : service
   const amountNaira = Number(amount)
+  const voucher = useVoucher(voucherCode, amountNaira)
+  // What the patient pays after the voucher
+  const payNaira = Math.max(0, amountNaira - voucher.discountNaira)
   const patient = patients?.find((p: any) => p._id === patientId)
   const patientName = patient ? `${patient.firstName} ${patient.lastName}`.trim() || 'Patient' : 'Patient'
   const firstName = patient?.firstName?.trim() || null
@@ -1011,10 +1018,11 @@ function PaymentDialog({
       serviceName,
       amountNaira,
       notes: note.trim() || undefined,
+      voucherCode: voucherCode.trim() || undefined,
     })
     try {
       const { paymentLink } = await createPaymentLink({ invoiceId })
-      setResult({ kind: 'link', link: paymentLink, patientName, phone, service: serviceName, amount: amountNaira })
+      setResult({ kind: 'link', link: paymentLink, patientName, phone, service: serviceName, amount: payNaira })
     } catch (err) {
       setResult({
         kind: 'link',
@@ -1023,7 +1031,7 @@ function PaymentDialog({
         patientName,
         phone,
         service: serviceName,
-        amount: amountNaira,
+        amount: payNaira,
       })
     }
   }
@@ -1036,6 +1044,7 @@ function PaymentDialog({
       method,
       paidAt,
       notes: note.trim() || undefined,
+      voucherCode: voucherCode.trim() || undefined,
     })
     playSound('paid')
     onRecorded()
@@ -1044,7 +1053,7 @@ function PaymentDialog({
       patientName,
       phone,
       service: serviceName,
-      amount: amountNaira,
+      amount: payNaira,
       method,
       paidAt: saved.paidAt,
       invoiceNumber: saved.invoiceNumber,
@@ -1056,6 +1065,9 @@ function PaymentDialog({
     if (!patientId) return toast.error('Choose a patient')
     if (!serviceName) return toast.error('Describe what the payment is for')
     if (!(amountNaira > 0)) return toast.error('Enter an amount')
+    if (voucherCode.trim() && (voucher.checking || !voucher.result?.ok)) {
+      return toast.error(voucher.checking ? 'Still checking the voucher code' : voucher.result && !voucher.result.ok ? voucher.result.message : 'Check the voucher code')
+    }
     const paidAt = recording ? paidAtFor(when, paidOn) : undefined
     if (paidAt === null) return toast.error('Pick the day they paid')
 
@@ -1321,6 +1333,8 @@ function PaymentDialog({
                 <PaidWhenField when={when} onWhen={setWhen} date={paidOn} onDate={setPaidOn} />
               </>
             )}
+
+            <VoucherField value={voucherCode} onChange={setVoucherCode} amountNaira={amountNaira} />
 
             <div className="space-y-1.5">
               <Label htmlFor="note">Note (optional)</Label>
