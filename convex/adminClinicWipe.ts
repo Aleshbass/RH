@@ -231,6 +231,16 @@ const CLINIC_ROWS: [string, string, string][] = [
   ["exercisePrograms", "by_clinic", "clinicId"],
   ["programTemplates", "by_clinic", "clinicId"],
   ["agreementSignatures", "by_clinic_agreement", "clinicId"],
+  // HMO claims, packages and vouchers (schema/clinicBusiness.ts)
+  ["hmoClaimLines", "by_clinic_and_batch", "clinicId"],
+  ["hmoClaimBatches", "by_clinic", "clinicId"],
+  ["hmoAuthorisations", "by_clinic_and_patient", "clinicId"],
+  ["hmoCovers", "by_clinic_and_patient", "clinicId"],
+  ["clinicHmos", "by_clinic", "clinicId"],
+  ["packageUses", "by_clinic", "clinicId"],
+  ["patientPackages", "by_clinic_and_patient", "clinicId"],
+  ["clinicPackages", "by_clinic", "clinicId"],
+  ["clinicVouchers", "by_clinic", "clinicId"],
 ];
 
 /** Rows that carry an uploaded file: the file goes with the row. */

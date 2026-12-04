@@ -1,0 +1,199 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+/**
+ * What a clinic runs as a business beyond invoices (owner, 4 Dec 2026: "build all" from the
+ * comparison with the leading clinic platforms). Money is kept in kobo, like invoices.
+ */
+export const clinicBusinessTables = {
+  // ─── HMO and insurance billing (convex/clinicHmo.ts) ───
+
+  // An HMO or insurer the clinic bills, with the prices agreed with it
+  clinicHmos: defineTable({
+    clinicId: v.id("clinics"),
+    name: v.string(),
+    contactName: v.optional(v.string()),
+    contactEmail: v.optional(v.string()),
+    contactPhone: v.optional(v.string()),
+    // Where claims are sent: the HMO's portal or claims email
+    claimsPortal: v.optional(v.string()),
+    // The patient's share of each visit (0-100) unless their cover says otherwise
+    copayPercent: v.optional(v.number()),
+    // How many days after a claim is sent the HMO usually pays
+    paymentTermsDays: v.optional(v.number()),
+    // Agreed prices. A service not listed here is billed at the clinic's own price.
+    tariffs: v.array(v.object({ name: v.string(), priceNaira: v.number() })),
+    active: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_clinic", ["clinicId"]),
+
+  // A patient's cover with one HMO: their enrollee ID and plan
+  hmoCovers: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    hmoId: v.id("clinicHmos"),
+    enrolleeId: v.string(),
+    plan: v.optional(v.string()),
+    // The company that pays for the cover, when it's an employer plan
+    employer: v.optional(v.string()),
+    // A dependant's principal (the employee), as HMOs ask for it on claims
+    principalName: v.optional(v.string()),
+    // Overrides the HMO's usual co-pay for this patient
+    copayPercent: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
+    active: v.boolean(),
+    createdAt: v.number(),
+    createdBy: v.id("users"),
+    updatedAt: v.number(),
+  })
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_hmo", ["hmoId"]),
+
+  // A pre-authorisation (PA) code the HMO gave for a course of treatment
+  hmoAuthorisations: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    hmoId: v.id("clinicHmos"),
+    coverId: v.id("hmoCovers"),
+    code: v.string(),
+    // Visits the code covers; not set = no limit given
+    sessionsApproved: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
+    diagnosis: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+    createdBy: v.id("users"),
+  })
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_cover", ["coverId"]),
+
+  // One visit billed to an HMO. Not in a batch yet = still to be claimed.
+  hmoClaimLines: defineTable({
+    clinicId: v.id("clinics"),
+    hmoId: v.id("clinicHmos"),
+    patientId: v.id("users"),
+    coverId: v.id("hmoCovers"),
+    authorisationId: v.optional(v.id("hmoAuthorisations")),
+    appointmentId: v.optional(v.id("appointments")),
+    serviceDate: v.number(),
+    serviceName: v.string(),
+    diagnosis: v.optional(v.string()),
+    // The HMO's price for the visit, the patient's co-pay, and what the HMO owes (amount - co-pay)
+    amountKobo: v.number(),
+    copayKobo: v.number(),
+    claimKobo: v.number(),
+    // The co-pay's invoice, when the clinic asked for it or recorded it
+    copayInvoiceId: v.optional(v.id("invoices")),
+    batchId: v.optional(v.id("hmoClaimBatches")),
+    // After the HMO vets the claim: what it accepted for this line, or why it refused it
+    approvedKobo: v.optional(v.number()),
+    rejected: v.optional(v.boolean()),
+    rejectionReason: v.optional(v.string()),
+    createdAt: v.number(),
+    createdBy: v.id("users"),
+  })
+    .index("by_clinic_and_batch", ["clinicId", "batchId"])
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_appointment", ["appointmentId"])
+    .index("by_authorisation", ["authorisationId"]),
+
+  // A claim sent to one HMO: the visits in it, where it stands, and what was paid
+  hmoClaimBatches: defineTable({
+    clinicId: v.id("clinics"),
+    hmoId: v.id("clinicHmos"),
+    claimNumber: v.string(),
+    // The period it covers, e.g. "November 2026"
+    periodLabel: v.string(),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("submitted"),
+      v.literal("queried"),
+      v.literal("part_paid"),
+      v.literal("paid"),
+      v.literal("rejected")
+    ),
+    lineCount: v.number(),
+    claimedKobo: v.number(),
+    approvedKobo: v.optional(v.number()),
+    paidKobo: v.number(),
+    // Each payment the HMO made on it (they often pay in parts)
+    payments: v.optional(v.array(v.object({ amountKobo: v.number(), paidAt: v.number(), reference: v.optional(v.string()) }))),
+    submittedAt: v.optional(v.number()),
+    paidAt: v.optional(v.number()),
+    paymentReference: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+    createdBy: v.id("users"),
+    updatedAt: v.number(),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_clinic_and_hmo", ["clinicId", "hmoId"]),
+
+  // ─── Packages and vouchers (convex/clinicPackages.ts) ───
+
+  // A package the clinic sells, e.g. "10 sessions" for ₦150,000
+  clinicPackages: defineTable({
+    clinicId: v.id("clinics"),
+    name: v.string(),
+    sessions: v.number(),
+    priceNaira: v.number(),
+    // Days it can be used from the day it's sold; not set = no expiry
+    validDays: v.optional(v.number()),
+    active: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_clinic", ["clinicId"]),
+
+  // A package a patient bought, and how many visits it has left
+  patientPackages: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    packageId: v.optional(v.id("clinicPackages")),
+    name: v.string(),
+    sessionsTotal: v.number(),
+    sessionsUsed: v.number(),
+    priceKobo: v.number(),
+    // The invoice it was sold on (requested or recorded)
+    invoiceId: v.optional(v.id("invoices")),
+    soldAt: v.number(),
+    soldBy: v.id("users"),
+    expiresAt: v.optional(v.number()),
+    status: v.union(v.literal("active"), v.literal("used_up"), v.literal("expired"), v.literal("cancelled")),
+    note: v.optional(v.string()),
+  })
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_clinic_and_status", ["clinicId", "status"]),
+
+  // A visit counted against a package (one per visit)
+  packageUses: defineTable({
+    clinicId: v.id("clinics"),
+    patientPackageId: v.id("patientPackages"),
+    appointmentId: v.id("appointments"),
+    usedAt: v.number(),
+    // "auto": counted when the visit was marked attended; "manual": by the clinic
+    how: v.union(v.literal("auto"), v.literal("manual")),
+    by: v.optional(v.id("users")),
+  })
+    .index("by_package", ["patientPackageId"])
+    .index("by_appointment", ["appointmentId"])
+    .index("by_clinic", ["clinicId"]),
+
+  // A discount code the clinic gives out
+  clinicVouchers: defineTable({
+    clinicId: v.id("clinics"),
+    code: v.string(),
+    // Percent off (1-100) or naira off
+    kind: v.union(v.literal("percent"), v.literal("amount")),
+    value: v.number(),
+    maxUses: v.optional(v.number()),
+    uses: v.number(),
+    expiresAt: v.optional(v.number()),
+    active: v.boolean(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_clinic_and_code", ["clinicId", "code"]),
+};

@@ -52,6 +52,7 @@ import {
   takeQueryParam,
 } from '@/components/clinic/clinicEvents'
 import { ChoiceChips } from '@/components/clinic/attendance/shared'
+import { BillingTabs } from '@/components/clinic/billing/BillingTabs'
 
 // Correcting a mistake on an invoice (by name: the generated `api` type is at TypeScript's depth limit)
 const updatePaymentRequestRef = makeFunctionReference<
@@ -484,6 +485,7 @@ export default function ClinicBillingPage() {
         </>
       }
     >
+      <BillingTabs />
       <PaystackTestModeBanner />
 
       {/* No card while a saved account is being renewed; only a real problem asks the owner to act */}

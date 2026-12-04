@@ -64,6 +64,7 @@ import { MedicalHistoryLine, PatientFacts } from '@/components/physio/workspace/
 import { RehabifyId } from '@/components/shared/RehabifyId'
 import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
 import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
+import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel'
 import { useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
@@ -90,6 +91,7 @@ const TABS = [
   { id: 'documents', label: 'Documents' },
   { id: 'followups', label: 'Follow-up calls' },
   { id: 'payments', label: 'Payments' },
+  { id: 'hmo', label: 'HMO' },
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
@@ -556,6 +558,7 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
         {tab === 'payments' && canUse('billing') && (
           <ClinicPatientPayments workspace={workspace} requestHref={requestHref} recordHref={recordHref} />
         )}
+        {tab === 'hmo' && <PatientHmoPanel patientId={patientId} patientName={name} />}
 
         {workspace.pastEpisodes.length > 0 && tab === 'overview' && (
           <Panel title="Earlier courses of care">
