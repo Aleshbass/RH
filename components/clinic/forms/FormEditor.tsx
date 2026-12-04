@@ -178,6 +178,7 @@ export function FormEditor({ open, onClose, form }: { open: boolean; onClose: ()
                 </label>
                 {field.purpose === 'red_flags' && <span className="text-xs text-pt-muted">Warns the clinician when ticked</span>}
                 {field.purpose === 'referral_source' && <span className="text-xs text-pt-muted">Saved as how they heard of you</span>}
+                {field.purpose === 'recommend' && <span className="text-xs text-pt-muted">Counts in your recommend score; 9 or 10 offers your review link</span>}
               </div>
               {(field.type === 'choice' || field.type === 'multi_choice') && (
                 <div className="pl-7">

@@ -279,7 +279,12 @@ export const getFormByToken = query({
     if (!request) return null;
     const [clinic, patient] = await Promise.all([ctx.db.get(request.clinicId), ctx.db.get(request.patientId)]);
     if (!clinic) return null;
+    // Offered after a 9 or 10 on "would you recommend us"
+    const page = request.snapshot.fields.some((f) => f.purpose === "recommend")
+      ? await ctx.db.query("clinicPublicPages").withIndex("by_clinic", (q) => q.eq("clinicId", clinic._id)).first()
+      : null;
     return {
+      reviewLink: page?.reviewLink ?? null,
       status: request.status,
       clinicName: clinic.name,
       clinicLogoUrl: clinic.logoUrl ?? null,

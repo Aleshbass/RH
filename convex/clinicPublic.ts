@@ -299,6 +299,7 @@ export const getMyPublicPage = query({
             showTeam: page.showTeam,
             bookingOn: page.bookingOn,
             minNoticeHours: page.minNoticeHours ?? 2,
+            reviewLink: page.reviewLink ?? null,
           }
         : null,
     };
@@ -314,9 +315,14 @@ export const saveMyPublicPage = mutation({
     showTeam: v.boolean(),
     bookingOn: v.boolean(),
     minNoticeHours: v.optional(v.number()),
+    reviewLink: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const member = await requireClinicWrite(ctx, "settings");
+    const reviewLink = args.reviewLink?.trim() || undefined;
+    if (reviewLink && (!/^https:\/\/\S+$/.test(reviewLink) || reviewLink.length > 500)) {
+      throw new ConvexError("The review link should start with https:// (copy it from your Google Business Profile).");
+    }
     const slug = slugify(args.slug);
     if (slug.length < 3) throw new ConvexError("The link needs at least 3 letters or numbers.");
     if (RESERVED_SLUGS.has(slug)) throw new ConvexError("That link is reserved. Try another.");
@@ -332,6 +338,7 @@ export const saveMyPublicPage = mutation({
       showTeam: args.showTeam,
       bookingOn: args.bookingOn,
       minNoticeHours: notice,
+      reviewLink,
       updatedAt: Date.now(),
     };
     const existing = await ctx.db.query("clinicPublicPages").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).first();

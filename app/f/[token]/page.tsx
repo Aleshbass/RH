@@ -14,6 +14,7 @@ import type { AnswerValue, FormAnswer, FormField, FormSnapshot } from '@/compone
 import { cn } from '@/lib/utils'
 
 type FormPage = {
+  reviewLink: string | null
   status: 'sent' | 'completed' | 'cancelled'
   clinicName: string
   clinicLogoUrl: string | null
@@ -81,6 +82,10 @@ export default function PatientFormPage() {
   )
 
   if (done || page.status === 'completed') {
+    // A 9 or 10 on "would you recommend us": the clinic's review link, if it has one
+    const recommend = page.snapshot.fields.find((f) => f.purpose === 'recommend')
+    const score = recommend ? answers[recommend.id] : null
+    const happy = done && typeof score === 'number' && score >= 9 && page.reviewLink
     return (
       <Shell>
         {header}
@@ -89,6 +94,20 @@ export default function PatientFormPage() {
         <p className="mt-2 text-rh-ink/70">
           {page.snapshot.title} is with {page.clinicName}. You can close this page.
         </p>
+        {happy && (
+          <div className="mt-6 rounded-2xl border border-rh-ink/10 bg-white p-5">
+            <p className="font-semibold">Glad we could help</p>
+            <p className="mt-1 text-sm text-rh-ink/70">Would you share that in a Google review? It helps other people find {page.clinicName}.</p>
+            <a
+              href={page.reviewLink!}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 flex h-11 items-center justify-center rounded-full bg-rh-ink text-sm font-semibold text-white"
+            >
+              Leave a review
+            </a>
+          </div>
+        )}
       </Shell>
     )
   }

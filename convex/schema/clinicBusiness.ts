@@ -19,8 +19,9 @@ export const formFieldValidator = v.object({
   help: v.optional(v.string()),
   required: v.boolean(),
   options: v.optional(v.array(v.string())),
-  // What the answer fills in on the patient's record: their referral source, or a red-flag check
-  purpose: v.optional(v.union(v.literal("referral_source"), v.literal("red_flags"))),
+  // What the answer is used for: their referral source, a red-flag check, or the 0-10
+  // "would you recommend us" score (reports, and a review request when it's 9 or 10)
+  purpose: v.optional(v.union(v.literal("referral_source"), v.literal("red_flags"), v.literal("recommend"))),
 });
 
 /** What a form looked like when it was sent: the patient's answers are kept against this copy */
@@ -234,6 +235,8 @@ export const clinicBusinessTables = {
     bookingOn: v.boolean(),
     // Hours' notice before the first time a visitor can pick
     minNoticeHours: v.optional(v.number()),
+    // The clinic's Google review link, offered to happy patients (clinicGrowth.ts)
+    reviewLink: v.optional(v.string()),
     updatedAt: v.number(),
   })
     .index("by_slug", ["slug"])
@@ -403,6 +406,20 @@ export const clinicBusinessTables = {
     createdBy: v.id("users"),
     handledAt: v.optional(v.number()),
   }).index("by_clinic_and_status", ["clinicId", "status"]),
+
+  // ─── Recall and reviews (convex/clinicGrowth.ts) ───
+
+  // The clinic contacted a patient: to come back (recall) or to leave a review
+  clinicOutreachLog: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    kind: v.union(v.literal("recall"), v.literal("review")),
+    channel: v.union(v.literal("whatsapp"), v.literal("form"), v.literal("call"), v.literal("other")),
+    at: v.number(),
+    by: v.id("users"),
+  })
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_clinic_and_at", ["clinicId", "at"]),
 
   // A discount code the clinic gives out
   clinicVouchers: defineTable({

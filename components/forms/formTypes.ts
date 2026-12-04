@@ -9,7 +9,7 @@ export type FormField = {
   help?: string
   required: boolean
   options?: string[]
-  purpose?: 'referral_source' | 'red_flags'
+  purpose?: 'referral_source' | 'red_flags' | 'recommend'
 }
 
 export type FormSnapshot = {

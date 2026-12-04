@@ -11,7 +11,7 @@ type Field = {
   help?: string;
   required: boolean;
   options?: string[];
-  purpose?: "referral_source" | "red_flags";
+  purpose?: "referral_source" | "red_flags" | "recommend";
 };
 
 export type StarterForm = {
@@ -116,6 +116,26 @@ export const FORM_STARTERS = (clinicName: string): StarterForm[] => [
       "You can ask to see your record, have mistakes corrected, or have it deleted when we no longer need to keep it. Ask at the front desk.",
     ].join("\n\n"),
     fields: [],
+  },
+  {
+    key: "feedback",
+    title: "How was your care?",
+    kind: "other",
+    intro: `Two minutes to tell ${clinicName} how we did. It helps us get better.`,
+    requireSignature: false,
+    autoSend: false,
+    fields: [
+      {
+        id: "recommend",
+        type: "scale",
+        label: "How likely are you to recommend us to a friend or family member?",
+        help: "0 is not at all, 10 is extremely likely.",
+        required: true,
+        purpose: "recommend",
+      },
+      { id: "better", type: "long_text", label: "What could we do better?", required: false },
+      { id: "praise", type: "long_text", label: "Anything you'd like to tell your physiotherapist?", required: false },
+    ],
   },
   {
     key: "photo_consent",

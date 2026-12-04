@@ -22,6 +22,7 @@ type PageSettings = {
   showTeam: boolean
   bookingOn: boolean
   minNoticeHours: number
+  reviewLink: string | null
 }
 
 const getRef = makeFunctionReference<
@@ -31,7 +32,16 @@ const getRef = makeFunctionReference<
 >('clinicPublic:getMyPublicPage')
 const saveRef = makeFunctionReference<
   'mutation',
-  { slug: string; enabled: boolean; headline?: string; showPrices: boolean; showTeam: boolean; bookingOn: boolean; minNoticeHours?: number },
+  {
+    slug: string
+    enabled: boolean
+    headline?: string
+    showPrices: boolean
+    showTeam: boolean
+    bookingOn: boolean
+    minNoticeHours?: number
+    reviewLink?: string
+  },
   { slug: string }
 >('clinicPublic:saveMyPublicPage')
 
@@ -56,6 +66,7 @@ export function PublicPagePanel() {
         showTeam: true,
         bookingOn: true,
         minNoticeHours: 2,
+        reviewLink: null,
       }
     )
   }, [data, form])
@@ -76,6 +87,7 @@ export function PublicPagePanel() {
         showTeam: form.showTeam,
         bookingOn: form.bookingOn,
         minNoticeHours: form.minNoticeHours,
+        reviewLink: form.reviewLink || undefined,
       })
       setForm({ ...form, slug })
       playSound('success')
@@ -178,6 +190,18 @@ export function PublicPagePanel() {
             </select>
           </label>
         )}
+        <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-pt-ink">Google review link (optional)</span>
+          <Input
+            value={form.reviewLink ?? ''}
+            onChange={(e) => setForm({ ...form, reviewLink: e.target.value })}
+            placeholder="https://g.page/r/…/review"
+            className="h-10 text-sm"
+          />
+          <span className="block text-xs text-pt-muted">
+            From your Google Business Profile (Ask for reviews). Offered to patients who rate you 9 or 10, and in Recall &amp; reviews.
+          </span>
+        </label>
         {(!data.hasHours || !data.hasServices) && (
           <p className="rounded-xl bg-pt-sunken px-3 py-2 text-xs text-pt-muted">
             {!data.hasHours ? 'Add your opening hours above so visitors can pick a time. ' : ''}
