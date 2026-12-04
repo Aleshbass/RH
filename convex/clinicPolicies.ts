@@ -9,6 +9,7 @@ import type { Id } from "./_generated/dataModel";
 import { assertPatientInClinic, getClinicMemberOrNull, getClinicStaffUserIds, requireClinicWrite } from "./clinicTools";
 import { applyMissedVisit, clinicPolicyOf, slotStillFree, waitlistFits } from "./helpers/visitPolicy";
 import { logClinicActivity } from "./helpers/clinicActivity";
+import { smsConfigured } from "./clinicSms";
 
 const DAY = 24 * 60 * 60 * 1000;
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -30,6 +31,9 @@ export const getPolicy = query({
       autoCharge: policy?.autoCharge ?? false,
       missedUsesPackage: policy?.missedUsesPackage ?? false,
       depositNaira: policy?.depositNaira ?? null,
+      smsReminders: policy?.smsReminders ?? false,
+      // Rehabify has a texting service set up (Twilio); without it no text can be sent
+      smsAvailable: smsConfigured(),
       saved: Boolean(policy),
     };
   },
@@ -43,6 +47,7 @@ export const savePolicy = mutation({
     autoCharge: v.boolean(),
     missedUsesPackage: v.boolean(),
     depositNaira: v.optional(v.number()),
+    smsReminders: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const member = await requireClinicWrite(ctx, "settings");

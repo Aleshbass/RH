@@ -21,7 +21,15 @@ export function VisitPolicyPanel() {
   const { requireFullAccess } = useClinicAccess()
   const policy = useQuery(policiesApi.getPolicy, {})
   const save = useMutation(policiesApi.savePolicy)
-  const [form, setForm] = useState<{ hours: string; lateFee: string; noShowFee: string; deposit: string; autoCharge: boolean; usesPackage: boolean } | null>(null)
+  const [form, setForm] = useState<{
+    hours: string
+    lateFee: string
+    noShowFee: string
+    deposit: string
+    autoCharge: boolean
+    usesPackage: boolean
+    sms: boolean
+  } | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!policy || form) return
@@ -32,6 +40,7 @@ export function VisitPolicyPanel() {
       deposit: policy.depositNaira ? String(policy.depositNaira) : '',
       autoCharge: policy.autoCharge,
       usesPackage: policy.missedUsesPackage,
+      sms: policy.smsReminders,
     })
   }, [policy, form])
   if (!policy || !form) return null
@@ -47,6 +56,7 @@ export function VisitPolicyPanel() {
         depositNaira: numberOrUndefined(form.deposit),
         autoCharge: form.autoCharge,
         missedUsesPackage: form.usesPackage,
+        smsReminders: form.sms,
       })
       playSound('success')
       toast.success('Saved')
@@ -96,6 +106,17 @@ export function VisitPolicyPanel() {
               <span className="block text-xs text-pt-muted">Patients with a package lose a session rather than paying a fee.</span>
             </span>
             <Switch checked={form.usesPackage} onCheckedChange={(v) => setForm({ ...form, usesPackage: v })} />
+          </label>
+          <label className="flex items-center justify-between gap-3 py-3 text-sm text-pt-ink">
+            <span>
+              Text reminders (SMS)
+              <span className="block text-xs text-pt-muted">
+                {policy.smsAvailable
+                  ? 'A text the day before each visit, to patients who aren’t on WhatsApp with Joy (Joy reminds the rest).'
+                  : 'Not available yet: Rehabify is setting up texting. Joy already reminds patients on WhatsApp.'}
+              </span>
+            </span>
+            <Switch checked={form.sms} disabled={!policy.smsAvailable && !form.sms} onCheckedChange={(v) => setForm({ ...form, sms: v })} />
           </label>
         </div>
         <p className="text-xs text-pt-muted">Tell patients your rule before they book. Patients Rehabify referred are never charged fees automatically.</p>

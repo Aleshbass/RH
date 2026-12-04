@@ -374,8 +374,25 @@ export const clinicBusinessTables = {
     missedUsesPackage: v.boolean(),
     // Offered when booking: a deposit to hold the visit
     depositNaira: v.optional(v.number()),
+    // A text (SMS) the day before each visit, to patients Joy can't reach on WhatsApp
+    smsReminders: v.optional(v.boolean()),
     updatedAt: v.number(),
-  }).index("by_clinic", ["clinicId"]),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_sms_reminders", ["smsReminders"]),
+
+  // Texts sent for clinic visits (one reminder per visit)
+  clinicSmsLog: defineTable({
+    clinicId: v.id("clinics"),
+    appointmentId: v.id("appointments"),
+    patientId: v.id("users"),
+    to: v.string(),
+    status: v.union(v.literal("queued"), v.literal("sent"), v.literal("failed"), v.literal("not_set_up")),
+    createdAt: v.number(),
+    sentAt: v.optional(v.number()),
+  })
+    .index("by_appointment", ["appointmentId"])
+    .index("by_clinic", ["clinicId"]),
 
   // A fee asked for a missed visit (one per visit)
   clinicVisitFees: defineTable({

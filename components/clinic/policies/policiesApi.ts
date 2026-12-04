@@ -10,6 +10,8 @@ export type VisitPolicy = {
   autoCharge: boolean
   missedUsesPackage: boolean
   depositNaira: number | null
+  smsReminders: boolean
+  smsAvailable: boolean
   saved: boolean
 }
 
@@ -37,6 +39,7 @@ export const policiesApi = {
       autoCharge: boolean
       missedUsesPackage: boolean
       depositNaira?: number
+      smsReminders?: boolean
     },
     { success: boolean }
   >('clinicPolicies:savePolicy'),

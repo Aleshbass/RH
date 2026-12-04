@@ -325,4 +325,7 @@ crons.daily("clinic-packages-expire", { hourUTC: 23, minuteUTC: 10 }, internal.c
 // Clinic expenses marked monthly (rent, internet…) are copied into each new month (clinicMoney.ts)
 crons.daily("clinic-monthly-expenses", { hourUTC: 0, minuteUTC: 20 }, internal.clinicMoney.repeatMonthlyExpenses, {});
 
+// Clinic SMS reminders (clinicSms.ts): visits about a day away, for patients not on WhatsApp
+crons.hourly("clinic-sms-reminders", { minuteUTC: 40 }, internal.clinicSms.queueReminders, {});
+
 export default crons;
