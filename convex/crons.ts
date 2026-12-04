@@ -322,4 +322,7 @@ crons.weekly("physio-nudges-refresh", { dayOfWeek: "monday", hourUTC: 5, minuteU
 crons.interval("clinic-package-visits", { minutes: 15 }, internal.clinicPackages.countRecentPackageVisits, {});
 crons.daily("clinic-packages-expire", { hourUTC: 23, minuteUTC: 10 }, internal.clinicPackages.closeExpiredPackages, {});
 
+// Clinic expenses marked monthly (rent, internet…) are copied into each new month (clinicMoney.ts)
+crons.daily("clinic-monthly-expenses", { hourUTC: 0, minuteUTC: 20 }, internal.clinicMoney.repeatMonthlyExpenses, {});
+
 export default crons;

@@ -304,6 +304,58 @@ export const clinicBusinessTables = {
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
     .index("by_clinic_and_status", ["clinicId", "status"]),
 
+  // ─── Staff pay, expenses and profit (convex/clinicMoney.ts) ───
+
+  // How a clinician is paid: per attended visit, a share of what their visits bring in, or a salary
+  clinicPayRules: defineTable({
+    clinicId: v.id("clinics"),
+    clinicianId: v.id("users"),
+    kind: v.union(v.literal("per_visit"), v.literal("percent"), v.literal("salary")),
+    // Naira per visit, percent (0-100), or naira a month
+    amount: v.number(),
+    // A salary can come with a per-visit or percent top-up
+    bonusKind: v.optional(v.union(v.literal("per_visit"), v.literal("percent"))),
+    bonusAmount: v.optional(v.number()),
+    updatedAt: v.number(),
+    updatedBy: v.id("users"),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_clinic_and_clinician", ["clinicId", "clinicianId"]),
+
+  // A clinician's pay for a month, marked paid by the clinic
+  clinicPayRuns: defineTable({
+    clinicId: v.id("clinics"),
+    clinicianId: v.id("users"),
+    // "2026-11"
+    month: v.string(),
+    amountKobo: v.number(),
+    visits: v.number(),
+    paidAt: v.number(),
+    method: v.optional(v.string()),
+    note: v.optional(v.string()),
+    createdBy: v.id("users"),
+  })
+    .index("by_clinic_and_month", ["clinicId", "month"])
+    .index("by_clinic_and_clinician", ["clinicId", "clinicianId"]),
+
+  // Money the clinic spends: rent, power and diesel, equipment, marketing…
+  clinicExpenses: defineTable({
+    clinicId: v.id("clinics"),
+    spentAt: v.number(),
+    category: v.string(),
+    amountKobo: v.number(),
+    paidTo: v.optional(v.string()),
+    note: v.optional(v.string()),
+    // Copied into each new month by itself (rent, internet…)
+    monthly: v.optional(v.boolean()),
+    // The monthly expense this one was copied from
+    repeatOf: v.optional(v.id("clinicExpenses")),
+    createdAt: v.number(),
+    createdBy: v.optional(v.id("users")),
+  })
+    .index("by_clinic_and_date", ["clinicId", "spentAt"])
+    .index("by_monthly", ["monthly"]),
+
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
     clinicId: v.id("clinics"),
