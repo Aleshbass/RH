@@ -10,7 +10,7 @@ import { getClinicMemberOrNull } from "./clinicTools";
 import { visitValues } from "./clinicMoney";
 
 const DAY = 24 * 60 * 60 * 1000;
-const MAX_VISITS = 6000;
+const MAX_VISITS = 4000;
 const toNaira = (kobo: number) => Math.round(kobo) / 100;
 
 /** Where a patient came from, in words: what they told the clinic, else how they were added. */

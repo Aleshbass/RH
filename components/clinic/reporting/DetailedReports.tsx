@@ -110,7 +110,7 @@ export function DetailedReports() {
             <StatTile label="New patients" value={report.totals.newPatients} />
             <StatTile label="Visits worth" value={formatNaira(report.totals.valueNaira)} tone="green" hint={report.totals.unpricedVisits ? `${report.totals.unpricedVisits} visits had no price` : undefined} />
           </div>
-          {report.truncated && <p className="text-xs text-pt-amber-fg">This period has a lot of visits; only the first 6,000 are counted. Pick a shorter period.</p>}
+          {report.truncated && <p className="text-xs text-pt-amber-fg">This period has a lot of visits; only the first 4,000 are counted. Pick a shorter period.</p>}
 
           <Panel
             title="By clinician"

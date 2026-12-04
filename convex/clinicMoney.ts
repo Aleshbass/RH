@@ -74,11 +74,16 @@ function invoiceNetKobo(inv: Doc<"invoices">) {
 }
 
 /** Money in for a period: patients' payments (net of fees) and HMO payments. */
-async function moneyIn(ctx: QueryCtx, clinic: Doc<"clinics">, start: number, end: number) {
-  const paid = await ctx.db
+/** The clinic's paid invoices (read once per query: a busy clinic has thousands). */
+function paidInvoices(ctx: QueryCtx, clinic: Doc<"clinics">) {
+  return ctx.db
     .query("invoices")
     .withIndex("by_clinic_id_and_status", (q) => q.eq("clinicId", clinic._id).eq("status", "paid"))
     .collect();
+}
+
+async function moneyIn(ctx: QueryCtx, clinic: Doc<"clinics">, start: number, end: number, preloaded?: Doc<"invoices">[]) {
+  const paid = preloaded ?? (await paidInvoices(ctx, clinic));
   let patientsKobo = 0;
   let grossKobo = 0;
   let count = 0;
@@ -252,12 +257,13 @@ export const getTrend = query({
     const member = await adminMember(ctx);
     if (!member) return null;
     const last = args.month ?? thisMonth();
+    const paid = await paidInvoices(ctx, member.clinic);
     const rows = [];
     for (let i = 5; i >= 0; i--) {
       const month = shiftMonth(last, -i);
       const { start, end } = monthRange(month);
       const [money, out, runs] = await Promise.all([
-        moneyIn(ctx, member.clinic, start, end),
+        moneyIn(ctx, member.clinic, start, end, paid),
         moneyOut(ctx, member.clinic, start, end),
         ctx.db.query("clinicPayRuns").withIndex("by_clinic_and_month", (q) => q.eq("clinicId", member.clinic._id).eq("month", month)).collect(),
       ]);
