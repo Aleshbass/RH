@@ -34,6 +34,7 @@ import { WebsiteLink } from '@/components/dashboard/shared/WebsiteLink'
 import { AppIconBadge, AppSetupButton, AppSetupPrompt } from '@/components/pwa/AppSetup'
 import { SafetyAlertBanner } from '@/components/visit-safety/SafetyAlertBanner'
 import { AdminTwoFactorGate } from '@/components/admin/shell/AdminTwoFactorGate'
+import { IdleSignOut } from '@/components/security/IdleSignOut'
 
 function ShellSkeleton() {
   return (
@@ -265,6 +266,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </Suspense>
           {/* Once per admin after a release: what each new feature needs from them */}
           {access.full && <AdminWhatsNew role={role} />}
+          {/* Signs out after no activity (Admin › Admin access › Security; 30 minutes unless changed) */}
+          <IdleSignOut />
         </AdminAccessContext.Provider>
       </ConsoleRoleContext.Provider>
     )

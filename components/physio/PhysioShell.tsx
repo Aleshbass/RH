@@ -32,6 +32,7 @@ import { Quiet } from '@/components/physio/schedule/shared'
 import { ScribeIntro } from '@/components/physio/notes/scribe/ScribeIntro'
 import { VisitSafetyBar } from '@/components/visit-safety/VisitSafetyBar'
 import { practiceDisplayKey, setPracticeDisplay } from '@/lib/practiceDisplay'
+import { IdleSignOut } from '@/components/security/IdleSignOut'
 
 /** The top bar's main action: book a patient in, in a drawer, without leaving the page. */
 function NewAppointmentButton() {
@@ -130,6 +131,8 @@ export function PhysioShell({ children }: { children: ReactNode }) {
   return (
     <OfflineGate>
       <PhysioPortal>{children}</PhysioPortal>
+      {/* Signs out after no activity, when an admin set it (Admin › Admin access › Security) */}
+      <IdleSignOut />
     </OfflineGate>
   )
 }

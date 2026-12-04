@@ -32,6 +32,7 @@ import { OfflineGate } from '@/components/offline/OfflineGate'
 import { useOfflineSession } from '@/lib/offline/session'
 import { usePortalHome } from '@/lib/pwa'
 import { cn } from '@/lib/utils'
+import { IdleSignOut } from '@/components/security/IdleSignOut'
 
 export default function ClinicLayout({ children }: { children: ReactNode }) {
   return (
@@ -40,6 +41,8 @@ export default function ClinicLayout({ children }: { children: ReactNode }) {
       <OfflineGate>
         <ClinicAccessProvider>
           <ClinicPortal>{children}</ClinicPortal>
+          {/* Signs out after no activity, when an admin set it (Admin › Admin access › Security) */}
+          <IdleSignOut />
         </ClinicAccessProvider>
       </OfflineGate>
     </ClinicThemeProvider>
