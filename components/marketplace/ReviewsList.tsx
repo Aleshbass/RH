@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
+import { makeFunctionReference } from "convex/server";
 import { Id } from "@/convex/_generated/dataModel";
 import Image from "next/image";
 import { Star, ThumbsUp, Loader2 } from "@/components/icons";
@@ -10,12 +10,36 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 
+type PublicReview = {
+  _id: Id<"marketplaceReviews">;
+  _creationTime: number;
+  overallRating: number;
+  communicationRating?: number;
+  treatmentEffectivenessRating?: number;
+  professionalismRating?: number;
+  valueForMoneyRating?: number;
+  reviewTitle?: string;
+  reviewText: string;
+  response?: { text: string; respondedAt: number };
+  isVerifiedBooking: boolean;
+  helpfulCount: number;
+  createdAt: number;
+  patient: { fullName: string; firstName: string | null; imageUrl: string | null };
+};
+
+// By name: the generated `api` type is at TypeScript's depth limit (TS2589)
+const reviewsRef = makeFunctionReference<
+  "query",
+  { physiotherapistId: Id<"users">; limit?: number; offset?: number },
+  { reviews: PublicReview[]; total: number; offset: number; limit: number; hasMore: boolean }
+>("marketplace/reviews:getPhysiotherapistReviews");
+
 interface ReviewsListProps {
   physiotherapistId: Id<"users">;
 }
 
 export default function ReviewsList({ physiotherapistId }: ReviewsListProps) {
-  const reviews = useQuery(api.marketplace.reviews.getPhysiotherapistReviews, {
+  const reviews = useQuery(reviewsRef, {
     physiotherapistId,
     limit: 10,
   });

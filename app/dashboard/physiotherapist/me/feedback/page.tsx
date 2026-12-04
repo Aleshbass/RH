@@ -9,6 +9,7 @@ import { ArrowRight, MessageCircle, Quote, Share2, Star } from '@/components/ico
 import { Button } from '@/components/ui/button'
 import { EmptyState, PageContainer, PageHeader, PageSkeleton, Panel, StatTile, StatusBadge, primaryButtonClass } from '@/components/physio/ui'
 import { FeedbackCardComposer } from '@/components/outcomes/FeedbackCardComposer'
+import { MyPublicReviews } from '@/components/physio/MyPublicReviews'
 import type { Id } from '@/convex/_generated/dataModel'
 import { globalChangeLabel } from '@/lib/outcomes/moments'
 import { cn } from '@/lib/utils'
@@ -126,6 +127,8 @@ export default function MyFeedbackPage() {
           ))}
         </div>
       )}
+
+      <MyPublicReviews />
 
       <FeedbackCardComposer checkId={cardFor} onClose={() => setCardFor(null)} />
     </PageContainer>

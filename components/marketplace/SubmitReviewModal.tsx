@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { api } from "@/convex/_generated/api";
+import { makeFunctionReference } from "convex/server";
 import { Id } from "@/convex/_generated/dataModel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,32 @@ import { Label } from "@/components/ui/label";
 import { Star } from "@/components/icons";
 import { toast } from "sonner";
 
+// By name: the generated `api` type is at TypeScript's depth limit (TS2589)
+const submitReviewRef = makeFunctionReference<
+  "mutation",
+  {
+    physiotherapistId: Id<"users">;
+    bookingId?: Id<"marketplaceBookings">;
+    appointmentId?: Id<"appointments">;
+    overallRating: number;
+    communicationRating?: number;
+    treatmentEffectivenessRating?: number;
+    professionalismRating?: number;
+    valueForMoneyRating?: number;
+    reviewTitle?: string;
+    reviewText: string;
+  },
+  { reviewId: Id<"marketplaceReviews">; success: boolean; status: "pending" | "approved" }
+>("marketplace/reviews:submitReview");
+
 interface SubmitReviewModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   physiotherapistId: Id<"users">;
   physiotherapistName: string;
   bookingId?: Id<"marketplaceBookings">;
+  /** Their earlier review, to change it */
+  initial?: { overallRating: number; reviewTitle: string | null; reviewText: string } | null;
   onSuccess?: () => void;
 }
 
@@ -27,19 +47,20 @@ export default function SubmitReviewModal({
   physiotherapistId,
   physiotherapistName,
   bookingId,
+  initial,
   onSuccess,
 }: SubmitReviewModalProps) {
-  const [overallRating, setOverallRating] = useState(0);
+  const [overallRating, setOverallRating] = useState(initial?.overallRating ?? 0);
   const [hoveredRating, setHoveredRating] = useState(0);
   const [communicationRating, setCommunicationRating] = useState(0);
   const [treatmentRating, setTreatmentRating] = useState(0);
   const [professionalismRating, setProfessionalismRating] = useState(0);
   const [valueRating, setValueRating] = useState(0);
-  const [reviewTitle, setReviewTitle] = useState("");
-  const [reviewText, setReviewText] = useState("");
+  const [reviewTitle, setReviewTitle] = useState(initial?.reviewTitle ?? "");
+  const [reviewText, setReviewText] = useState(initial?.reviewText ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const submitReview = useMutation(api.marketplace.reviews.submitReview);
+  const submitReview = useMutation(submitReviewRef);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +77,7 @@ export default function SubmitReviewModal({
 
     setIsSubmitting(true);
     try {
-      await submitReview({
+      const result = await submitReview({
         physiotherapistId,
         bookingId,
         overallRating,
@@ -68,8 +89,11 @@ export default function SubmitReviewModal({
         reviewText,
       });
 
-      toast.success("Review submitted successfully!", {
-        description: "Thank you for your feedback",
+      toast.success("Thank you for your review", {
+        description:
+          result?.status === "pending"
+            ? "It will show once Rehabify has checked it (reviews with links or phone numbers are checked first)."
+            : "It now shows on their profile.",
       });
 
       // Reset form
@@ -84,8 +108,8 @@ export default function SubmitReviewModal({
       onOpenChange(false);
       onSuccess?.();
     } catch (error: any) {
-      toast.error("Failed to submit review", {
-        description: error.message || "Please try again",
+      toast.error("Could not save your review", {
+        description: (error?.data as string) || error?.message || "Please try again",
       });
     } finally {
       setIsSubmitting(false);

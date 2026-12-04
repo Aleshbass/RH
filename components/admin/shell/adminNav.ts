@@ -47,7 +47,7 @@ import {
   UserX,
   Users,
   WalletCards,
-  type IconComponent, Crown, LayoutDashboard, ListChecks, UserCog } from '@/components/icons'
+  type IconComponent, Crown, LayoutDashboard, ListChecks, Star, UserCog } from '@/components/icons'
 
 export const ADMIN_HOME = '/dashboard/admin'
 
@@ -171,6 +171,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Patient journeys', href: a('/journeys'), icon: ListChecks, keywords: ['booked', 'started', 'finished', 'treatment', 'paid', 'payout', 'sessions', 'progress', 'tracking'] },
       { title: 'Inbound referrals', href: a('/referrals'), icon: Inbox, keywords: ['intake', 'routing'] },
       { title: 'Patient feedback', href: a('/patient-feedback'), icon: Quote, keywords: ['testimonials', 'reviews', 'feedback cards', 'home page', 'consent'] },
+      { title: 'Public reviews', href: a('/reviews'), icon: Star, keywords: ['reviews', 'ratings', 'reported', 'moderation', 'stars'] },
       { title: 'Care follow-ups', href: a('/care-follow-ups'), icon: HeartPulse, keywords: ['check-ins', 'discharge'] },
       { title: 'Family & caregivers', href: a('/caregivers'), icon: Users, keywords: ['care circle', 'family', 'carer', 'relative', 'guardian'] },
       { title: 'Patient plans', href: a('/patient-plans'), icon: Layers, keywords: ['flex', 'flex max', 'basic', 'launch', 'recovery', 'subscription', 'free activation'] },

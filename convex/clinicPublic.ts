@@ -160,6 +160,8 @@ export const getPublicClinic = query({
       const byDay = new Map(schedule.weeklyHours.map((d) => [d.dayOfWeek, d]));
       return {
         kind: "solo" as const,
+        // For the reviews on the page (marketplace/reviews.ts)
+        physioId: physio._id,
         slug: page.slug,
         name: owner.name,
         headline: page.headline ?? null,

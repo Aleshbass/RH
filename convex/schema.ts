@@ -15,6 +15,7 @@ import { visitSafetyTables } from "./schema/visitSafety";
 import { presenceTables } from "./schema/presence";
 import { joySyncTables } from "./schema/joySync";
 import { clinicBusinessTables } from "./schema/clinicBusiness";
+import { platformOpsTables } from "./schema/platformOps";
 import { measureValidator } from "./helpers/clinicalMeasures";
 import { goalMeasureValidator } from "./helpers/goalMeasures";
 import { reportSnapshotValidator } from "./helpers/progressReport";
@@ -4873,6 +4874,7 @@ export default defineSchema({
   ...joySyncTables,
   // HMO claims, packages, vouchers and the rest of a clinic's business (schema/clinicBusiness.ts)
   ...clinicBusinessTables,
+  ...platformOpsTables,
 
   partnershipInquiries: defineTable({
     // "demo" = Book a demo on the partners page; "employer_pilot" = Request a pilot on

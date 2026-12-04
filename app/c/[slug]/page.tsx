@@ -10,10 +10,13 @@ import { ConvexError } from 'convex/values'
 import { Check, CheckCircle2, Clock, Globe, Loader2, MapPin, Phone, WhatsApp } from '@/components/icons'
 import { RehabifyLoader } from '@/components/brand/RehabifyLoader'
 import { cn } from '@/lib/utils'
+import type { Id } from '@/convex/_generated/dataModel'
+import ReviewsList from '@/components/marketplace/ReviewsList'
 
 type PublicClinic = {
   /** A clinic, or an independent physio's own page (/p/<slug>) */
   kind?: 'clinic' | 'solo'
+  physioId?: Id<'users'>
   languages?: string[]
   yearsOfExperience?: number | null
   slug: string
@@ -201,6 +204,13 @@ export default function PublicClinicPage() {
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+
+            {clinic.kind === 'solo' && clinic.physioId && (
+              <div className={cardClass}>
+                <h2 className="mb-3 text-lg font-semibold">Reviews</h2>
+                <ReviewsList physiotherapistId={clinic.physioId} />
               </div>
             )}
 

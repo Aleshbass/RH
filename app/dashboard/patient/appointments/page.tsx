@@ -53,6 +53,7 @@ import {
 } from '@/components/patient/AppointmentDetailsModal'
 import { OpenBookingsCard } from '@/components/patient/OpenBookingsCard'
 import { BookingDecisionCard } from '@/components/patient/BookingDecisionCard'
+import { ReviewMyPhysios } from '@/components/patient/ReviewMyPhysios'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -372,6 +373,9 @@ function AppointmentsView() {
               <EmptyState icon={History} title="No past visits yet" description="Visits you’ve had will show here, with any summary from your physio." />
             )}
           </Panel>
+          <div className="mt-4">
+            <ReviewMyPhysios />
+          </div>
         </TabsContent>
 
         <TabsContent value="cancelled" className="mt-0 focus-visible:outline-none">

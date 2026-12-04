@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
+import { makeFunctionReference } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { useParams, useRouter } from "next/navigation";
 import { Id } from "@/convex/_generated/dataModel";
@@ -15,6 +16,18 @@ import { cn } from "@/lib/utils";
 import { PublicProof } from "@/components/outcomes/PublicProof";
 import { rememberViewedPhysio } from "@/lib/viewedPhysios";
 import { RehabifyLoader } from "@/components/brand/RehabifyLoader";
+
+// By name: the generated `api` type is at TypeScript's depth limit (TS2589)
+const ratingBreakdownRef = makeFunctionReference<
+  "query",
+  { physiotherapistId: Id<"users"> },
+  {
+    totalReviews: number;
+    averageRating: number;
+    breakdown: { 5: number; 4: number; 3: number; 2: number; 1: number };
+    categoryAverages: { communication: number; treatmentEffectiveness: number; professionalism: number; valueForMoney: number };
+  }
+>("marketplace/reviews:getRatingBreakdown");
 
 function titleCase(value: string): string {
   return value.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -39,7 +52,7 @@ export default function PhysiotherapistProfilePage() {
   const [activeSection, setActiveSection] = useState<"about" | "reviews">("about");
 
   const profile = useQuery(api.marketplace.search.getPhysiotherapistProfile, { physiotherapistId });
-  const ratingBreakdown = useQuery(api.marketplace.reviews.getRatingBreakdown, { physiotherapistId });
+  const ratingBreakdown = useQuery(ratingBreakdownRef, { physiotherapistId });
 
   // Track profile view (once per session)
   const incrementView = useMutation(api.marketplace.search.incrementProfileView);
