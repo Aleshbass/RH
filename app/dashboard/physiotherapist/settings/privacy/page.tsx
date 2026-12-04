@@ -11,6 +11,7 @@ import { playSound, setSoundsEnabled, soundsEnabled } from '@/lib/sounds';
 import { SettingsPageHeader, SettingsSection } from '@/components/physio/SettingsUI';
 import { SUPPORT_EMAIL } from '@/lib/contact';
 import { DeleteAccountButton } from '@/components/account/DeleteAccountButton';
+import { ExportMyPractice } from '@/components/physio/ExportMyPractice';
 
 function Row({
     title,
@@ -101,6 +102,8 @@ export default function AccountPrivacyPage() {
             <SettingsSection title="Sounds">
                 <SoundsSetting />
             </SettingsSection>
+
+            <ExportMyPractice />
 
             <SettingsSection title="Your data">
                 <div className="divide-y divide-neutral-100 dark:divide-neutral-800">

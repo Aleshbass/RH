@@ -11,7 +11,7 @@
  * - A clinic's clinician adds the patient to the clinic (relationship.clinicId), as the clinic
  *   portal does, with the clinic's rules (team, suspension, read-only, role).
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { mutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -64,20 +64,42 @@ async function invitePatient(
   });
 }
 
+const addArgs = {
+  firstName: v.string(),
+  lastName: v.string(),
+  phoneNumber: v.optional(v.string()),
+  email: v.optional(v.string()),
+  gender: v.optional(v.union(v.literal("male"), v.literal("female"), v.literal("other"), v.literal("prefer_not_to_say"))),
+  mainComplaint: v.optional(v.string()),
+  source: v.optional(v.union(v.literal("referred"), v.literal("existing_patient"))),
+  referredBy: v.optional(v.string()),
+  note: v.optional(v.string()),
+};
+
 export const addPatientRecord = mutation({
-  args: {
-    firstName: v.string(),
-    lastName: v.string(),
-    phoneNumber: v.optional(v.string()),
-    email: v.optional(v.string()),
-    gender: v.optional(v.union(v.literal("male"), v.literal("female"), v.literal("other"), v.literal("prefer_not_to_say"))),
-    mainComplaint: v.optional(v.string()),
-    source: v.optional(v.union(v.literal("referred"), v.literal("existing_patient"))),
-    referredBy: v.optional(v.string()),
-    note: v.optional(v.string()),
-  },
+  args: addArgs,
   handler: async (ctx, args) => {
     const physio = await requirePhysio(ctx);
+    return await addPhysioPatient(ctx, physio, args, { notify: true });
+  },
+});
+
+/**
+ * Adds one patient to a physio's list (addPatientRecord, and the CSV import for independents:
+ * clinicImport.ts). `notify: false`: nobody is emailed (an import the physio will introduce
+ * themselves); an existing Rehabify patient then can't be linked without their invite, so they're
+ * reported back instead. `profile`: extra details from a spreadsheet.
+ */
+export async function addPhysioPatient(
+  ctx: MutationCtx,
+  physio: Doc<"users">,
+  args: ObjectType<typeof addArgs>,
+  options: {
+    notify: boolean;
+    profile?: { dateOfBirth?: string; address?: string; city?: string; medicalHistorySummary?: string };
+  }
+) {
+  {
     // A clinic's clinician adds the patient to the clinic
     const clinicId = physio.clinicId ?? undefined;
     const clinic = clinicId ? await ctx.db.get(clinicId) : null;
@@ -108,6 +130,16 @@ export const addPatientRecord = mutation({
       if (existing) {
         if (existing.role && existing.role !== "patient") {
           throw new ConvexError("This email belongs to a Rehabify account that isn't a patient's. Check the address.");
+        }
+        if (!options.notify) {
+          const already = await ctx.db
+            .query("patientPhysiotherapistRelationships")
+            .withIndex("by_patient_and_physiotherapist", (q) => q.eq("patientId", existing._id).eq("physiotherapistId", physio._id))
+            .collect();
+          if (already.some((r) => r.status === "active")) {
+            return { mode: "existing" as const, patientId: existing._id, name, invited: false };
+          }
+          throw new ConvexError("They already have a Rehabify account. Add them from Patients so they get an invite to accept.");
         }
         const linked = await ctx.db
           .query("patientPhysiotherapistRelationships")
@@ -162,7 +194,10 @@ export const addPatientRecord = mutation({
       userId: patientId,
       clinicId,
       gender: args.gender ?? "prefer_not_to_say",
-      city: clinic?.city,
+      city: options.profile?.city ?? clinic?.city,
+      address: options.profile?.address,
+      dateOfBirth: options.profile?.dateOfBirth,
+      medicalHistorySummary: options.profile?.medicalHistorySummary,
       mainComplaint: cleanText(args.mainComplaint, 300),
     });
     await ctx.db.patch(patientId, { patientProfileId: profileId });
@@ -180,7 +215,7 @@ export const addPatientRecord = mutation({
     });
 
     let invited = false;
-    if (email) {
+    if (email && options.notify) {
       const patient = await ctx.db.get(patientId);
       if (clinic && patient) invited = await schedulePatientInviteEmail(ctx, clinic, patient, physio._id);
       else {
@@ -190,8 +225,8 @@ export const addPatientRecord = mutation({
     }
 
     // A clinic's patient: Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
-    const joyInvite = clinicId ? await scheduleJoyAutoInvite(ctx, { patientId, clinicId, createdBy: physio._id }) : null;
+    const joyInvite = clinicId && options.notify ? await scheduleJoyAutoInvite(ctx, { patientId, clinicId, createdBy: physio._id }) : null;
 
     return { mode: "added" as const, patientId, name, invited, patientNumber, joyInviteAt: joyInvite?.sendAt ?? null };
-  },
-});
+  }
+}

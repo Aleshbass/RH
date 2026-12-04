@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { CheckCircle2, Download, Upload } from '@/components/icons'
 import { Field, FormDrawer, downloadCsv, selectClass } from '@/components/clinic/formKit'
 import { errorText } from '@/components/clinic/hmo/hmoApi'
+import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { parseCsv, spreadsheetDate } from '@/lib/csv'
 import { playSound } from '@/lib/sounds'
 
@@ -33,7 +34,7 @@ type RowResult = { rowNumber: number; status: 'added' | 'linked' | 'existing' | 
 
 const importRef = makeFunctionReference<
   'mutation',
-  { rows: ImportRow[]; defaultClinicianId: Id<'users'>; notify: boolean },
+  { rows: ImportRow[]; defaultClinicianId?: Id<'users'>; notify: boolean },
   { results: RowResult[] }
 >('clinicImport:importClinicPatients')
 const cliniciansRef = makeFunctionReference<'query', Record<string, never>, { id: string; name: string; isOwner?: boolean; isMe?: boolean }[]>(
@@ -91,7 +92,9 @@ function genderOf(value: string): Gender | undefined {
  * like "Add patient" in batches. Nobody is messaged unless the clinic ticks it.
  */
 export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const clinicians = useQuery(cliniciansRef, open ? {} : 'skip')
+  // An independent physio's patients are all their own: no clinician to choose
+  const { isSoloPractice } = useClinicAccess()
+  const clinicians = useQuery(cliniciansRef, open && !isSoloPractice ? {} : 'skip')
   const runImport = useMutation(importRef)
   const fileRef = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
@@ -190,13 +193,17 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
   const unknownClinicians = prepared.filter((p) => p.clinicianUnknown).length
 
   const start = async () => {
-    if (!defaultClinician) return toast.error('Choose the clinician for patients without one')
+    if (!defaultClinician && !isSoloPractice) return toast.error('Choose the clinician for patients without one')
     const rows = ready.map((p) => p.row)
     setProgress({ done: 0, total: rows.length })
     const all: RowResult[] = blocking.map((p) => ({ rowNumber: p.row.rowNumber, status: 'skipped' as const, reason: capitalise(p.problems.join(', ')) }))
     try {
       for (let i = 0; i < rows.length; i += BATCH) {
-        const { results: batch } = await runImport({ rows: rows.slice(i, i + BATCH), defaultClinicianId: defaultClinician as Id<'users'>, notify })
+        const { results: batch } = await runImport({
+          rows: rows.slice(i, i + BATCH),
+          defaultClinicianId: isSoloPractice ? undefined : (defaultClinician as Id<'users'>),
+          notify,
+        })
         all.push(...batch)
         setProgress({ done: Math.min(rows.length, i + BATCH), total: rows.length })
       }
@@ -238,7 +245,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
       submitLabel={results ? undefined : `Import ${ready.length} patient${ready.length === 1 ? '' : 's'}`}
       onSubmit={results ? undefined : start}
       busy={busy}
-      disabled={table.length === 0 || ready.length === 0 || !defaultClinician}
+      disabled={table.length === 0 || ready.length === 0 || (!defaultClinician && !isSoloPractice)}
       wide
       extraFooter={
         results ? (
@@ -346,6 +353,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
                 </div>
               </div>
 
+              {!isSoloPractice && (
               <Field label="Clinician for patients without one" hint={unknownClinicians > 0 ? `${unknownClinicians} row${unknownClinicians === 1 ? ' names a clinician' : 's name clinicians'} not on your team: they go to this clinician.` : 'Rows naming a clinician on your team go to them.'}>
                 <select value={defaultClinician} onChange={(e) => setDefaultClinician(e.target.value)} className={selectClass} disabled={busy}>
                   <option value="">{clinicians === undefined ? 'Loading…' : 'Choose a clinician'}</option>
@@ -356,6 +364,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
                   ))}
                 </select>
               </Field>
+              )}
 
               <label className="flex items-start gap-2 text-sm text-pt-ink">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 accent-pt-ink" checked={notify} onChange={(e) => setNotify(e.target.checked)} disabled={busy} />

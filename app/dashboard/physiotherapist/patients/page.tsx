@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import AddPatientModal from '@/components/dashboard/physiotherapist/AddPatientModal';
+import { ImportMyPatientsButton } from '@/components/physio/ImportMyPatientsButton';
 import { PendingInvitations } from '@/components/physio/PendingInvitations';
 import { EmptyState, PageContainer, PageHeader, Panel, StatusBadge, primaryButtonClass } from '@/components/physio/ui';
 import { OUTCOME_LABELS, type Outcome } from '@/components/physio/workspace/shared';
@@ -125,6 +126,7 @@ export default function PatientsPage() {
         actions={
           <div className="flex items-center gap-4">
             <InviteHowToVideo className="hidden sm:inline-flex" />
+            <ImportMyPatientsButton />
             <AddPatientModal
               trigger={
                 <Button className={primaryButtonClass}>
