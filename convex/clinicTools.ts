@@ -1,6 +1,6 @@
 import { cheapestSessionPriceKobo } from "./helpers/referralFloor";
 import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/rehabifySources";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { isLiveNote } from "./helpers/liveNotes";
 import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
@@ -580,172 +580,189 @@ export async function ensureClinicApproved(
 /**
  * Add a direct clinic patient into EHR
  */
+const clinicPatientArgs = {
+  firstName: v.string(),
+  lastName: v.string(),
+  // Optional: many patients have no email. They get a record without a login; add an email
+  // later (Edit details) to invite them to their account.
+  email: v.optional(v.string()),
+  phoneNumber: v.optional(v.string()),
+  dateOfBirth: v.optional(v.string()),
+  gender: v.optional(v.union(v.literal("male"), v.literal("female"), v.literal("other"), v.literal("prefer_not_to_say"))),
+  address: v.optional(v.string()),
+  city: v.optional(v.string()),
+  medicalHistorySummary: v.optional(v.string()),
+  assignedClinicianId: v.optional(v.id("users")),
+  initialDiagnosis: v.optional(v.string()),
+};
+
 export const addClinicPatient = mutation({
-  args: {
-    firstName: v.string(),
-    lastName: v.string(),
-    // Optional: many patients have no email. They get a record without a login; add an email
-    // later (Edit details) to invite them to their account.
-    email: v.optional(v.string()),
-    phoneNumber: v.optional(v.string()),
-    dateOfBirth: v.optional(v.string()),
-    gender: v.optional(v.union(v.literal("male"), v.literal("female"), v.literal("other"), v.literal("prefer_not_to_say"))),
-    address: v.optional(v.string()),
-    city: v.optional(v.string()),
-    medicalHistorySummary: v.optional(v.string()),
-    assignedClinicianId: v.optional(v.id("users")),
-    initialDiagnosis: v.optional(v.string()),
-  },
+  args: clinicPatientArgs,
   handler: async (ctx, args) => {
     const member = await requireClinicWrite(ctx, "patients");
-    const { user, clinic } = member;
-
-    if (args.assignedClinicianId) {
-      await assertStaffInClinic(ctx, clinic, args.assignedClinicianId);
-    }
-
-    const email = args.email?.trim().toLowerCase() || undefined;
-    if (email && !/^\S+@\S+\.\S+$/.test(email)) {
-      throw new ConvexError("That email address doesn't look right. Check it, or leave it empty.");
-    }
-    // Required: the patient joins from a WhatsApp message and signs in with this number + a PIN
-    const typedPhone = args.phoneNumber?.trim();
-    if (!typedPhone) throw new ConvexError("Enter the patient's phone number. They join and sign in with it.");
-    const phoneNumber = normalizePhone(typedPhone);
-    if (!phoneNumber) throw new ConvexError("That phone number doesn't look right. Check it, e.g. 0803 123 4567.");
-
-    // An email that's already on Rehabify links to that record. Without an email there is
-    // nothing to match on, so a new record is made (never matched on an empty email).
-    let patientUser = email
-      ? await ctx.db
-          .query("users")
-          .withIndex("by_email", (q: any) => q.eq("email", email))
-          .first()
-      : null;
-
-    // No email: the same name and phone already in this clinic is almost certainly a duplicate
-    if (!email && phoneNumber) {
-      const sameName = (u: Doc<"users">) =>
-        (u.firstName ?? "").trim().toLowerCase() === args.firstName.trim().toLowerCase() &&
-        (u.lastName ?? "").trim().toLowerCase() === args.lastName.trim().toLowerCase();
-      const samePhone = await ctx.db
-        .query("users")
-        .withIndex("by_phone_number", (q: any) => q.eq("phoneNumber", phoneNumber))
-        .collect();
-      const duplicate = samePhone.find((u) => u.role === "patient" && u.clinicId === clinic._id && sameName(u));
-      if (duplicate) {
-        throw new ConvexError(
-          `${args.firstName.trim()} ${args.lastName.trim()} is already one of your patients with this phone number. Open their record from Patients.`
-        );
-      }
-    }
-
-    if (patientUser && patientUser.role && patientUser.role !== "patient") {
-      throw new ConvexError("This email belongs to a non-patient account and cannot be enrolled as a patient.");
-    }
-
-    const existingAccount = !!patientUser;
-    if (!patientUser) {
-      const generatedClerkId = `clinic_patient_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const patientUserId = await ctx.db.insert("users", {
-        clerkId: generatedClerkId,
-        email,
-        firstName: args.firstName.trim(),
-        lastName: args.lastName.trim(),
-        phoneNumber,
-        role: "patient",
-        onboarded: true,
-        clinicId: clinic._id,
-        status: "active",
-        joinedAt: Date.now(),
-      });
-      patientUser = await ctx.db.get(patientUserId);
-    }
-
-    if (!patientUser) {
-      throw new ConvexError("Failed to create or locate patient user account");
-    }
-    const { patientNumber } = await ensureUserNumbers(ctx, patientUser._id);
-
-    // Upsert Patient Profile
-    const profile = await ctx.db
-      .query("patientProfiles")
-      .withIndex("by_user_id", (q: any) => q.eq("userId", patientUser._id))
-      .first();
-
-    if (!profile) {
-      const profileId = await ctx.db.insert("patientProfiles", {
-        userId: patientUser._id,
-        clinicId: clinic._id,
-        dateOfBirth: args.dateOfBirth,
-        gender: args.gender || "prefer_not_to_say",
-        address: args.address,
-        city: args.city || clinic.city,
-        medicalHistorySummary: args.medicalHistorySummary || args.initialDiagnosis,
-      });
-      await ctx.db.patch(patientUser._id, { patientProfileId: profileId });
-    } else {
-      // Existing patients may already have a record elsewhere: only fill in missing details
-      await ctx.db.patch(profile._id, {
-        dateOfBirth: profile.dateOfBirth || args.dateOfBirth,
-        gender: profile.gender || args.gender,
-        address: profile.address || args.address,
-        city: profile.city || args.city,
-        medicalHistorySummary: profile.medicalHistorySummary || args.medicalHistorySummary || args.initialDiagnosis,
-      });
-    }
-
-    // Every clinic patient has a treating clinician from the team
-    const targetClinicianId = await requireAssignedClinician(ctx, clinic, args.assignedClinicianId);
-    const patientId = patientUser._id;
-
-    // Check existing relationship
-    const existingRel = await ctx.db
-      .query("patientPhysiotherapistRelationships")
-      .withIndex("by_patient_and_physiotherapist", (q: any) =>
-        q.eq("patientId", patientId).eq("physiotherapistId", targetClinicianId)
-      )
-      .first();
-
-    const alreadyInCare = existingRel?.status === "active" && existingRel.clinicId === clinic._id;
-    if (!existingRel) {
-      // Re-adding a patient Rehabify referred here keeps them a referral (with Rehabify's split),
-      // even after a discharge or under another clinician
-      const referredBefore = await clinicReferralSource(ctx, clinic._id, patientId);
-      // A patient Rehabify sent to a physio recently comes in as a referral too (admins are told)
-      const inherited = referredBefore ? null : await inheritedRehabifySource(ctx, patientId, targetClinicianId, clinic._id);
-      await ctx.db.insert("patientPhysiotherapistRelationships", {
-        patientId,
-        physiotherapistId: targetClinicianId,
-        clinicId: clinic._id,
-        isPrimaryPhysiotherapist: true,
-        startDate: Date.now(),
-        status: "active",
-        source: referredBefore ?? inherited?.source ?? "clinic_direct",
-      });
-      if (inherited) await alertAdminsOfInheritedTag(ctx, { patientId, newPhysioId: targetClinicianId, clinicId: clinic._id, from: inherited.from });
-    } else if (!alreadyInCare) {
-      await ctx.db.patch(existingRel._id, { status: "active", clinicId: clinic._id });
-    }
-
-    // Let the patient know, with their invitation link (it names the clinic and their clinician)
-    const emailSent = alreadyInCare ? false : await schedulePatientInviteEmail(ctx, clinic, patientUser, targetClinicianId);
-    // Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
-    const joyInvite = alreadyInCare ? null : await scheduleJoyAutoInvite(ctx, { patientId, clinicId: clinic._id, createdBy: user._id });
-
-    return {
-      success: true,
-      patientId: patientUser._id,
-      patientNumber,
-      existingAccount,
-      emailSent,
-      joyInviteAt: joyInvite?.sendAt ?? null,
-      // The clinician they were put with, so a booking form can pick them straight away
-      clinicianId: targetClinicianId,
-      message: `Patient ${args.firstName} ${args.lastName} enrolled successfully.`,
-    };
+    return await enrolClinicPatient(ctx, member, args, { notify: true });
   },
 });
+
+/**
+ * Adds a patient to the clinic (or links an existing Rehabify patient by email), with their
+ * profile, Rehabify ID and treating clinician. With notify, they get the email invite and Joy's
+ * WhatsApp hello; a spreadsheet import (clinicImport.ts) can leave both for later.
+ */
+export async function enrolClinicPatient(
+  ctx: MutationCtx,
+  member: ClinicMember,
+  args: ObjectType<typeof clinicPatientArgs>,
+  options: { notify: boolean }
+) {
+  const { user, clinic } = member;
+
+  if (args.assignedClinicianId) {
+    await assertStaffInClinic(ctx, clinic, args.assignedClinicianId);
+  }
+
+  const email = args.email?.trim().toLowerCase() || undefined;
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) {
+    throw new ConvexError("That email address doesn't look right. Check it, or leave it empty.");
+  }
+  // Required: the patient joins from a WhatsApp message and signs in with this number + a PIN
+  const typedPhone = args.phoneNumber?.trim();
+  if (!typedPhone) throw new ConvexError("Enter the patient's phone number. They join and sign in with it.");
+  const phoneNumber = normalizePhone(typedPhone);
+  if (!phoneNumber) throw new ConvexError("That phone number doesn't look right. Check it, e.g. 0803 123 4567.");
+
+  // An email that's already on Rehabify links to that record. Without an email there is
+  // nothing to match on, so a new record is made (never matched on an empty email).
+  let patientUser = email
+    ? await ctx.db
+        .query("users")
+        .withIndex("by_email", (q: any) => q.eq("email", email))
+        .first()
+    : null;
+
+  // No email: the same name and phone already in this clinic is almost certainly a duplicate
+  if (!email && phoneNumber) {
+    const sameName = (u: Doc<"users">) =>
+      (u.firstName ?? "").trim().toLowerCase() === args.firstName.trim().toLowerCase() &&
+      (u.lastName ?? "").trim().toLowerCase() === args.lastName.trim().toLowerCase();
+    const samePhone = await ctx.db
+      .query("users")
+      .withIndex("by_phone_number", (q: any) => q.eq("phoneNumber", phoneNumber))
+      .collect();
+    const duplicate = samePhone.find((u) => u.role === "patient" && u.clinicId === clinic._id && sameName(u));
+    if (duplicate) {
+      throw new ConvexError(
+        `${args.firstName.trim()} ${args.lastName.trim()} is already one of your patients with this phone number. Open their record from Patients.`
+      );
+    }
+  }
+
+  if (patientUser && patientUser.role && patientUser.role !== "patient") {
+    throw new ConvexError("This email belongs to a non-patient account and cannot be enrolled as a patient.");
+  }
+
+  const existingAccount = !!patientUser;
+  if (!patientUser) {
+    const generatedClerkId = `clinic_patient_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const patientUserId = await ctx.db.insert("users", {
+      clerkId: generatedClerkId,
+      email,
+      firstName: args.firstName.trim(),
+      lastName: args.lastName.trim(),
+      phoneNumber,
+      role: "patient",
+      onboarded: true,
+      clinicId: clinic._id,
+      status: "active",
+      joinedAt: Date.now(),
+    });
+    patientUser = await ctx.db.get(patientUserId);
+  }
+
+  if (!patientUser) {
+    throw new ConvexError("Failed to create or locate patient user account");
+  }
+  const { patientNumber } = await ensureUserNumbers(ctx, patientUser._id);
+
+  // Upsert Patient Profile
+  const profile = await ctx.db
+    .query("patientProfiles")
+    .withIndex("by_user_id", (q: any) => q.eq("userId", patientUser._id))
+    .first();
+
+  if (!profile) {
+    const profileId = await ctx.db.insert("patientProfiles", {
+      userId: patientUser._id,
+      clinicId: clinic._id,
+      dateOfBirth: args.dateOfBirth,
+      gender: args.gender || "prefer_not_to_say",
+      address: args.address,
+      city: args.city || clinic.city,
+      medicalHistorySummary: args.medicalHistorySummary || args.initialDiagnosis,
+    });
+    await ctx.db.patch(patientUser._id, { patientProfileId: profileId });
+  } else {
+    // Existing patients may already have a record elsewhere: only fill in missing details
+    await ctx.db.patch(profile._id, {
+      dateOfBirth: profile.dateOfBirth || args.dateOfBirth,
+      gender: profile.gender || args.gender,
+      address: profile.address || args.address,
+      city: profile.city || args.city,
+      medicalHistorySummary: profile.medicalHistorySummary || args.medicalHistorySummary || args.initialDiagnosis,
+    });
+  }
+
+  // Every clinic patient has a treating clinician from the team
+  const targetClinicianId = await requireAssignedClinician(ctx, clinic, args.assignedClinicianId);
+  const patientId = patientUser._id;
+
+  // Check existing relationship
+  const existingRel = await ctx.db
+    .query("patientPhysiotherapistRelationships")
+    .withIndex("by_patient_and_physiotherapist", (q: any) =>
+      q.eq("patientId", patientId).eq("physiotherapistId", targetClinicianId)
+    )
+    .first();
+
+  const alreadyInCare = existingRel?.status === "active" && existingRel.clinicId === clinic._id;
+  if (!existingRel) {
+    // Re-adding a patient Rehabify referred here keeps them a referral (with Rehabify's split),
+    // even after a discharge or under another clinician
+    const referredBefore = await clinicReferralSource(ctx, clinic._id, patientId);
+    // A patient Rehabify sent to a physio recently comes in as a referral too (admins are told)
+    const inherited = referredBefore ? null : await inheritedRehabifySource(ctx, patientId, targetClinicianId, clinic._id);
+    await ctx.db.insert("patientPhysiotherapistRelationships", {
+      patientId,
+      physiotherapistId: targetClinicianId,
+      clinicId: clinic._id,
+      isPrimaryPhysiotherapist: true,
+      startDate: Date.now(),
+      status: "active",
+      source: referredBefore ?? inherited?.source ?? "clinic_direct",
+    });
+    if (inherited) await alertAdminsOfInheritedTag(ctx, { patientId, newPhysioId: targetClinicianId, clinicId: clinic._id, from: inherited.from });
+  } else if (!alreadyInCare) {
+    await ctx.db.patch(existingRel._id, { status: "active", clinicId: clinic._id });
+  }
+
+  // Let the patient know, with their invitation link (it names the clinic and their clinician)
+  const emailSent = alreadyInCare || !options.notify ? false : await schedulePatientInviteEmail(ctx, clinic, patientUser, targetClinicianId);
+  // Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
+  const joyInvite = alreadyInCare || !options.notify ? null : await scheduleJoyAutoInvite(ctx, { patientId, clinicId: clinic._id, createdBy: user._id });
+
+  return {
+    success: true,
+    patientId: patientUser._id,
+    patientNumber,
+    existingAccount,
+    emailSent,
+    joyInviteAt: joyInvite?.sendAt ?? null,
+    // The clinician they were put with, so a booking form can pick them straight away
+    clinicianId: targetClinicianId,
+    alreadyInCare,
+    message: `Patient ${args.firstName} ${args.lastName} enrolled successfully.`,
+  };
+}
 
 // Records a clinic, referral or Joy created before the patient had an account
 // (kept in step with PLACEHOLDER_CLERK_ID_PREFIXES in convex/users.ts)

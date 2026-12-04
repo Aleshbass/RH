@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ChevronRight, Inbox, Phone, Search, UserPlus, Users, WhatsApp } from '@/components/icons'
+import { ChevronRight, Inbox, Phone, Search, Upload, UserPlus, Users, WhatsApp } from '@/components/icons'
+import { ImportPatientsDrawer } from '@/components/clinic/patients/ImportPatientsDrawer'
 import { JoinStatusChip, needsInvite } from '@/components/patient-join/JoinStatusChip'
 import { useSendJoinLink } from '@/components/patient-join/useSendJoinLink'
 import type { PatientJoinState } from '@/components/patient-join/refs'
@@ -155,6 +156,8 @@ function ClinicPatients() {
   const [filter, setFilterState] = useState<SourceFilter>(urlFilter)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active')
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false)
+  // Existing patients from a spreadsheet (a clinic moving from Excel or paper)
+  const [importOpen, setImportOpen] = useState(false)
   // One tap: opens WhatsApp with the patient's chat and their join link
   const sendLink = useSendJoinLink()
   const router = useRouter()
@@ -277,6 +280,15 @@ function ClinicPatients() {
       Add patient
     </Button>
   )
+  const headerActions = (
+    <>
+      <Button size="sm" variant="outline" className="h-9" onClick={() => requireFullAccess('Import patients', () => setImportOpen(true))}>
+        <Upload className="mr-1.5 h-4 w-4" />
+        Import
+      </Button>
+      {addButton}
+    </>
+  )
 
   const dueForCheckIn = (followUpQueue ?? []).slice(0, 5)
   const isSearching = Boolean(searchTerm.trim())
@@ -314,7 +326,7 @@ function ClinicPatients() {
     <PageShell
       title="Patients"
       description={description}
-      actions={addButton}
+      actions={headerActions}
       info="Patients belong to the clinic. Each has a clinician who treats them; their notes, plans and programmes stay with them if that changes."
     >
       {dueForCheckIn.length > 0 && (
@@ -567,6 +579,7 @@ function ClinicPatients() {
       </Panel>
 
       <AddPatientModal isOpen={isAddPatientOpen} onClose={() => setIsAddPatientOpen(false)} />
+      <ImportPatientsDrawer open={importOpen} onClose={() => setImportOpen(false)} />
     </PageShell>
   )
 }
