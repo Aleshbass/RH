@@ -14,6 +14,7 @@ import { EmptyState, PageShell, Panel, StatusBadge, primaryButtonClass } from '@
 import { errorText } from '@/components/clinic/hmo/hmoApi'
 import { FormEditor } from '@/components/clinic/forms/FormEditor'
 import { formsApi, type ClinicForm } from '@/components/clinic/forms/formsApi'
+import { LetterTemplatesPanel } from '@/components/clinic/letters/LetterTemplatesPanel'
 import { playSound } from '@/lib/sounds'
 
 /**
@@ -30,7 +31,7 @@ export default function ClinicFormsPage() {
 
   if (!canUse('patients')) {
     return (
-      <PageShell title="Forms">
+      <PageShell title="Forms & letters">
         <Panel>
           <EmptyState icon={<ClipboardList className="h-8 w-8" />} title="Your role doesn't include Patients" description="Ask the clinic owner for access." />
         </Panel>
@@ -39,7 +40,7 @@ export default function ClinicFormsPage() {
   }
   if (!forms || !waiting) {
     return (
-      <PageShell title="Forms">
+      <PageShell title="Forms & letters">
         <Skeleton className="h-64 rounded-xl" />
       </PageShell>
     )
@@ -63,7 +64,7 @@ export default function ClinicFormsPage() {
 
   return (
     <PageShell
-      title="Forms"
+      title="Forms & letters"
       description="Intake and consent forms patients fill in and sign from a link, before their visit."
       info="Forms marked “send before the first visit” go by themselves (app, email, and a link you can WhatsApp) when a new patient's first visit is booked. Send any form from a patient's record. Warning signs ticked on the intake form alert their clinician."
       actions={
@@ -166,6 +167,8 @@ export default function ClinicFormsPage() {
           </ul>
         )}
       </Panel>
+
+      <LetterTemplatesPanel />
 
       <FormEditor open={editing !== null} onClose={() => setEditing(null)} form={editing === 'new' ? null : editing} />
     </PageShell>

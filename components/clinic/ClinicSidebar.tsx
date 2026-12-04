@@ -78,7 +78,7 @@ const NAV = {
   // Rehabify referrals live inside Patients (the "Referred by Rehabify" filter)
   patients: { title: 'Patients', href: `${CLINIC_HOME}/patients`, icon: Users, hint: 'Records, referrals and invites', area: 'patients', orArea: 'referrals', badge: 'patients' },
   messages: { title: 'Messages', href: `${CLINIC_HOME}/messages`, icon: MessageSquare, hint: 'Patients and your team', area: 'patients', badge: 'messages' },
-  forms: { title: 'Forms', href: `${CLINIC_HOME}/forms`, icon: ClipboardList, hint: 'Intake and consent forms', area: 'patients' },
+  forms: { title: 'Forms & letters', href: `${CLINIC_HOME}/forms`, icon: ClipboardList, hint: 'Intake, consent and letter templates', area: 'patients' },
   recall: { title: 'Recall & reviews', href: `${CLINIC_HOME}/recall`, icon: Star, hint: 'Bring patients back, ask for reviews', area: 'patients' },
   billing: { title: 'Billing', href: `${CLINIC_HOME}/billing`, icon: CreditCard, hint: 'Invoices and payments', area: 'billing' },
   plan: { title: 'Plan', href: `${CLINIC_HOME}/billing/plan`, icon: Layers, hint: 'Your Rehabify plan', area: 'billing' },

@@ -252,6 +252,8 @@ const CLINIC_ROWS: [string, string, string][] = [
   ["clinicVisitFees", "by_clinic", "clinicId"],
   ["clinicWaitlist", "by_clinic_and_status", "clinicId"],
   ["clinicOutreachLog", "by_clinic_and_at", "clinicId"],
+  ["clinicLetters", "by_clinic_and_patient", "clinicId"],
+  ["clinicLetterTemplates", "by_clinic", "clinicId"],
 ];
 
 /** Rows that carry an uploaded file: the file goes with the row. */

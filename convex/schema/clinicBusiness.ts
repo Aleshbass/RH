@@ -421,6 +421,34 @@ export const clinicBusinessTables = {
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
     .index("by_clinic_and_at", ["clinicId", "at"]),
 
+  // ─── Letters and sick notes (convex/clinicLetters.ts) ───
+
+  // A letter the clinic writes again and again, with {{placeholders}} filled from the record
+  clinicLetterTemplates: defineTable({
+    clinicId: v.id("clinics"),
+    title: v.string(),
+    body: v.string(),
+    active: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_clinic", ["clinicId"]),
+
+  // A letter written for a patient: kept as it was printed
+  clinicLetters: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    templateId: v.optional(v.id("clinicLetterTemplates")),
+    title: v.string(),
+    recipient: v.optional(v.string()),
+    body: v.string(),
+    // Who signs it (a clinician on the team, or the owner)
+    signedById: v.optional(v.id("users")),
+    signedByName: v.optional(v.string()),
+    createdAt: v.number(),
+    createdBy: v.id("users"),
+    voidedAt: v.optional(v.number()),
+  }).index("by_clinic_and_patient", ["clinicId", "patientId"]),
+
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
     clinicId: v.id("clinics"),
