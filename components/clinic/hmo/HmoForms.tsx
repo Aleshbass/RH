@@ -167,7 +167,7 @@ export function HmoFormDrawer({
         </div>
         {form.tariffs.length === 0 ? (
           <p className="rounded-xl bg-pt-sunken px-3 py-2 text-xs text-pt-muted">
-            No prices yet. Visits are billed at your own prices (Clinic settings → Services and prices) until you add the HMO&apos;s.
+            No prices yet. Visits are billed at your own prices (a clinic's Services and prices, or your session rates) until you add the HMO&apos;s.
           </p>
         ) : (
           <ul className="space-y-2">

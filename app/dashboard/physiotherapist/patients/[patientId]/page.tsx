@@ -71,6 +71,7 @@ import { PracticeAccess } from '@/components/physio/PracticeAccess';
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel';
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel';
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel';
+import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel';
 import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped';
 import { cn } from '@/lib/utils';
 
@@ -84,6 +85,7 @@ const TABS = [
   { id: 'files', label: 'Files' },
   { id: 'forms', label: 'Forms' },
   { id: 'letters', label: 'Letters' },
+  { id: 'hmo', label: 'HMO' },
   { id: 'payments', label: 'Payments' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -437,6 +439,11 @@ export default function PatientWorkspacePage() {
       {tab === 'letters' && (
         <PracticeAccess>
           <LettersPanel patientId={patientId} patientName={name} />
+        </PracticeAccess>
+      )}
+      {tab === 'hmo' && (
+        <PracticeAccess>
+          <PatientHmoPanel patientId={patientId} patientName={name} />
         </PracticeAccess>
       )}
       {tab === 'payments' && <PaymentsTab workspace={workspace} onRequest={() => setDrawer('payment')} />}

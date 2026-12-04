@@ -184,7 +184,11 @@ export const getLetterContext = query({
       ctx.db.query("careEpisodes").withIndex("by_patient", (q) => q.eq("patientId", patientId)).collect(),
       clinicId
         ? ctx.db.query("hmoCovers").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId)).collect()
-        : Promise.resolve([]),
+        : ctx.db
+            .query("hmoCovers")
+            .withIndex("by_physio_and_patient", (q) => q.eq("physioId", physioId!).eq("patientId", patientId))
+            .collect()
+            .then((rows) => rows.filter((c) => !c.clinicId)),
     ]);
     if (!patient) return null;
     // This practice's visits: the clinic's, or the solo physio's own (no clinic)

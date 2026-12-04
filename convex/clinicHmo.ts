@@ -1,8 +1,9 @@
 /**
- * HMO and insurance billing for clinics (owner, 4 Dec 2026). Many clinic patients in Nigeria come
- * through an HMO: the clinic keeps each patient's cover (enrollee ID, plan), the pre-authorisation
- * (PA) codes the HMO gives, bills each visit to the HMO at the agreed price with the patient's
- * co-pay apart, then sends one claim per HMO (usually monthly) and records what the HMO pays.
+ * HMO and insurance billing for clinics and independent physios (owner, 4 Dec 2026). Many patients
+ * in Nigeria come through an HMO: the practice keeps each patient's cover (enrollee ID, plan), the
+ * pre-authorisation (PA) codes the HMO gives, bills each visit to the HMO at the agreed price with
+ * the patient's co-pay apart, then sends one claim per HMO (usually monthly) and records what the
+ * HMO pays. A practice is a clinic or a solo physio (helpers/practiceScope.ts).
  *
  * Who: HMOs, claims and payments need the Billing page; a patient's cover and PA codes can also
  * be kept by anyone with Patients (the front desk takes them at check-in).
@@ -10,16 +11,19 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { offlinePaidAt } from "./helpers/clinicOfflinePayment";
 import {
-  assertPatientInClinic,
-  canUseArea,
-  getClinicMemberOrNull,
-  insertClinicInvoice,
-  requireClinicWrite,
-  type ClinicMember,
-} from "./clinicTools";
-import { offlinePaidAt, settleClinicInvoiceOffline } from "./helpers/clinicOfflinePayment";
-import { logClinicActivity } from "./helpers/clinicActivity";
+  assertPatientInPractice,
+  getPractice,
+  getPracticeOrNull,
+  inPractice,
+  logPracticeActivity,
+  practiceCan,
+  practiceKey,
+  type Practice,
+} from "./helpers/practiceScope";
+import { insertPracticeInvoice, settlePracticeInvoiceOffline } from "./helpers/practiceInvoices";
+import { visitInPractice } from "./helpers/visitPolicy";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_TEXT = 200;
@@ -58,28 +62,120 @@ const personName = (user: Doc<"users"> | null) =>
   user ? `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "Patient" : "Patient";
 
 /** Covers and PA codes: the front desk (Patients) or whoever runs billing. */
-function assertCoverAccess(member: ClinicMember) {
-  if (!canUseArea(member, "patients") && !canUseArea(member, "billing")) {
+function assertCoverAccess(practice: Practice) {
+  if (!practiceCan(practice, "patients") && !practiceCan(practice, "billing")) {
     throw new ConvexError("Your role doesn't include Patients or Billing. Ask the clinic owner for access.");
   }
 }
 
-async function hmoOfClinic(ctx: QueryCtx, clinicId: Id<"clinics">, hmoId: Id<"clinicHmos">) {
+type Owner = Pick<Practice, "clinicId" | "physioId">;
+
+async function hmoOfClinic(ctx: QueryCtx, owner: Owner, hmoId: Id<"clinicHmos">) {
   const hmo = await ctx.db.get(hmoId);
-  if (!hmo || hmo.clinicId !== clinicId) throw new ConvexError("HMO not found.");
+  if (!hmo || !inPractice(owner, hmo)) throw new ConvexError("HMO not found.");
   return hmo;
 }
 
-async function coverOfClinic(ctx: QueryCtx, clinicId: Id<"clinics">, coverId: Id<"hmoCovers">) {
+async function coverOfClinic(ctx: QueryCtx, owner: Owner, coverId: Id<"hmoCovers">) {
   const cover = await ctx.db.get(coverId);
-  if (!cover || cover.clinicId !== clinicId) throw new ConvexError("HMO cover not found.");
+  if (!cover || !inPractice(owner, cover)) throw new ConvexError("HMO cover not found.");
   return cover;
 }
 
-async function batchOfClinic(ctx: QueryCtx, clinicId: Id<"clinics">, batchId: Id<"hmoClaimBatches">) {
+async function batchOfClinic(ctx: QueryCtx, owner: Owner, batchId: Id<"hmoClaimBatches">) {
   const batch = await ctx.db.get(batchId);
-  if (!batch || batch.clinicId !== clinicId) throw new ConvexError("Claim not found.");
+  if (!batch || !inPractice(owner, batch)) throw new ConvexError("Claim not found.");
   return batch;
+}
+
+// ─── The practice's rows (a clinic's, or a solo physio's own: never another clinic's) ───
+
+async function hmosOf(ctx: QueryCtx, owner: Owner) {
+  if (owner.clinicId) {
+    const clinicId = owner.clinicId;
+    return await ctx.db.query("clinicHmos").withIndex("by_clinic", (q) => q.eq("clinicId", clinicId)).collect();
+  }
+  const physioId = owner.physioId!;
+  return (await ctx.db.query("clinicHmos").withIndex("by_physio", (q) => q.eq("physioId", physioId)).collect()).filter((r) => !r.clinicId);
+}
+
+async function coversOf(ctx: QueryCtx, owner: Owner, patientId?: Id<"users">) {
+  if (owner.clinicId) {
+    const clinicId = owner.clinicId;
+    return await ctx.db
+      .query("hmoCovers")
+      .withIndex("by_clinic_and_patient", (q) => (patientId ? q.eq("clinicId", clinicId).eq("patientId", patientId) : q.eq("clinicId", clinicId)))
+      .collect();
+  }
+  const physioId = owner.physioId!;
+  return (
+    await ctx.db
+      .query("hmoCovers")
+      .withIndex("by_physio_and_patient", (q) => (patientId ? q.eq("physioId", physioId).eq("patientId", patientId) : q.eq("physioId", physioId)))
+      .collect()
+  ).filter((r) => !r.clinicId);
+}
+
+async function authorisationsOf(ctx: QueryCtx, owner: Owner, patientId: Id<"users">) {
+  if (owner.clinicId) {
+    const clinicId = owner.clinicId;
+    return await ctx.db.query("hmoAuthorisations").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId)).collect();
+  }
+  const physioId = owner.physioId!;
+  return (
+    await ctx.db.query("hmoAuthorisations").withIndex("by_physio_and_patient", (q) => q.eq("physioId", physioId).eq("patientId", patientId)).collect()
+  ).filter((r) => !r.clinicId);
+}
+
+async function patientLinesOf(ctx: QueryCtx, owner: Owner, patientId: Id<"users">) {
+  if (owner.clinicId) {
+    const clinicId = owner.clinicId;
+    return await ctx.db.query("hmoClaimLines").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId)).collect();
+  }
+  const physioId = owner.physioId!;
+  return (
+    await ctx.db.query("hmoClaimLines").withIndex("by_physio_and_patient", (q) => q.eq("physioId", physioId).eq("patientId", patientId)).collect()
+  ).filter((r) => !r.clinicId);
+}
+
+/** Lines in a claim, or (batchId undefined) billed but not in a claim yet. */
+async function batchLinesOf(ctx: QueryCtx, owner: Owner, batchId: Id<"hmoClaimBatches"> | undefined) {
+  if (owner.clinicId) {
+    const clinicId = owner.clinicId;
+    return await ctx.db.query("hmoClaimLines").withIndex("by_clinic_and_batch", (q) => q.eq("clinicId", clinicId).eq("batchId", batchId)).collect();
+  }
+  const physioId = owner.physioId!;
+  return (
+    await ctx.db.query("hmoClaimLines").withIndex("by_physio_and_batch", (q) => q.eq("physioId", physioId).eq("batchId", batchId)).collect()
+  ).filter((r) => !r.clinicId);
+}
+
+async function batchesOf(ctx: QueryCtx, owner: Owner, take?: number) {
+  if (owner.clinicId) {
+    const clinicId = owner.clinicId;
+    const q = ctx.db.query("hmoClaimBatches").withIndex("by_clinic", (q) => q.eq("clinicId", clinicId)).order("desc");
+    return take ? await q.take(take) : await q.collect();
+  }
+  const physioId = owner.physioId!;
+  const q = ctx.db.query("hmoClaimBatches").withIndex("by_physio", (q) => q.eq("physioId", physioId)).order("desc");
+  return (take ? await q.take(take) : await q.collect()).filter((r) => !r.clinicId);
+}
+
+/**
+ * The practice's own services and prices: a clinic's price list (Clinic settings), or a solo
+ * physio's own rates (Settings › Profile), to start HMO prices and bills from.
+ */
+async function practicePriceList(ctx: QueryCtx, practice: Practice): Promise<{ name: string; priceNaira: number }[]> {
+  if (practice.clinic) return (practice.clinic.priceList ?? []).map((p) => ({ name: p.name, priceNaira: p.priceNaira }));
+  const profile = practice.user.physiotherapistProfileId ? await ctx.db.get(practice.user.physiotherapistProfileId) : null;
+  if (!profile) return [];
+  const rows: [string, number | undefined][] = [
+    ["Initial assessment", profile.initialConsultRate],
+    ["Follow-up", profile.hourlyRate],
+    ["Home visit", profile.inPersonConsultationRate],
+    ["Online session", profile.virtualConsultationRate],
+  ];
+  return rows.filter(([, kobo]) => typeof kobo === "number" && kobo > 0).map(([name, kobo]) => ({ name, priceNaira: Math.round(kobo!) / 100 }));
 }
 
 /** The co-pay percent that applies to a cover: the patient's own, else the HMO's, else none. */
@@ -87,21 +183,19 @@ function copayPercentOf(cover: Doc<"hmoCovers">, hmo: Doc<"clinicHmos">) {
   return cover.copayPercent ?? hmo.copayPercent ?? 0;
 }
 
-/** The HMO's agreed price for a service, else the clinic's own price, else null. */
-function priceFor(hmo: Doc<"clinicHmos">, clinic: Doc<"clinics">, serviceName: string): number | null {
+/** The HMO's agreed price for a service, else the practice's own price, else null. */
+function priceFor(hmo: Doc<"clinicHmos">, priceList: { name: string; priceNaira: number }[], serviceName: string): number | null {
   const key = serviceName.trim().toLowerCase();
   const tariff = hmo.tariffs.find((t) => t.name.trim().toLowerCase() === key);
   if (tariff) return tariff.priceNaira;
-  const own = (clinic.priceList ?? []).find((p) => p.name.trim().toLowerCase() === key);
+  const own = priceList.find((p) => p.name.trim().toLowerCase() === key);
   return own ? own.priceNaira : null;
 }
 
 /** The clinic's activity log (Activity page). A patientId in details links it to their record. */
-async function audit(ctx: MutationCtx, member: ClinicMember, action: string, entityType: string, entityId: string, details: Record<string, unknown>) {
+async function audit(ctx: MutationCtx, practice: Practice, action: string, entityType: string, entityId: string, details: Record<string, unknown>) {
   const { patientId, ...rest } = details as { patientId?: Id<"users"> } & Record<string, unknown>;
-  await logClinicActivity(ctx, {
-    clinicId: member.clinic._id,
-    actorUserId: member.user._id,
+  await logPracticeActivity(ctx, practice, {
     action,
     entityType,
     entityId,
@@ -131,9 +225,9 @@ async function sessionsUsedByAuthorisation(ctx: QueryCtx, authorisationIds: Id<"
 export const getClinicPriceList = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member) return [];
-    return (member.clinic.priceList ?? []).map((p) => ({ name: p.name, priceNaira: p.priceNaira }));
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice) return [];
+    return await practicePriceList(ctx, practice);
   },
 });
 
@@ -143,12 +237,9 @@ const tariffValidator = v.array(v.object({ name: v.string(), priceNaira: v.numbe
 export const listHmos = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member || (!canUseArea(member, "patients") && !canUseArea(member, "billing"))) return [];
-    const hmos = await ctx.db
-      .query("clinicHmos")
-      .withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id))
-      .collect();
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice || (!practiceCan(practice, "patients") && !practiceCan(practice, "billing"))) return [];
+    const hmos = await hmosOf(ctx, practice);
     return hmos
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
       .map((hmo) => ({
@@ -181,7 +272,7 @@ export const saveHmo = mutation({
     active: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const name = requiredText(args.name, "HMO name", 80);
     if (args.tariffs.length > 60) throw new ConvexError("Keep the price list to 60 services or fewer.");
     const seen = new Set<string>();
@@ -209,28 +300,25 @@ export const saveHmo = mutation({
       updatedAt: Date.now(),
     };
 
-    // One HMO of a name per clinic
-    const existing = await ctx.db
-      .query("clinicHmos")
-      .withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id))
-      .collect();
+    // One HMO of a name per practice
+    const existing = await hmosOf(ctx, practice);
     if (existing.some((h) => h._id !== args.hmoId && h.name.toLowerCase() === name.toLowerCase())) {
       throw new ConvexError(`${name} is already on your list.`);
     }
 
     if (args.hmoId) {
-      await hmoOfClinic(ctx, member.clinic._id, args.hmoId);
+      await hmoOfClinic(ctx, practice, args.hmoId);
       await ctx.db.patch(args.hmoId, { ...fields, active: args.active ?? true });
       return { hmoId: args.hmoId };
     }
     if (existing.length >= 100) throw new ConvexError("You can keep up to 100 HMOs.");
     const hmoId = await ctx.db.insert("clinicHmos", {
-      clinicId: member.clinic._id,
+      ...practiceKey(practice),
       ...fields,
       active: true,
       createdAt: Date.now(),
     });
-    await audit(ctx, member, "clinic_hmo_added", "clinicHmo", hmoId, { name });
+    await audit(ctx, practice, "clinic_hmo_added", "clinicHmo", hmoId, { name });
     return { hmoId };
   },
 });
@@ -243,13 +331,12 @@ export const saveHmo = mutation({
 export const getPatientHmo = query({
   args: { patientId: v.id("users") },
   handler: async (ctx, { patientId }) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member || (!canUseArea(member, "patients") && !canUseArea(member, "billing"))) return null;
-    const clinicId = member.clinic._id;
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice || (!practiceCan(practice, "patients") && !practiceCan(practice, "billing"))) return null;
     const [covers, authorisations, lines] = await Promise.all([
-      ctx.db.query("hmoCovers").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId)).collect(),
-      ctx.db.query("hmoAuthorisations").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId)).collect(),
-      ctx.db.query("hmoClaimLines").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinicId).eq("patientId", patientId)).collect(),
+      coversOf(ctx, practice, patientId),
+      authorisationsOf(ctx, practice, patientId),
+      patientLinesOf(ctx, practice, patientId),
     ]);
     const hmoIds = [...new Set([...covers.map((c) => c.hmoId), ...lines.map((l) => l.hmoId)])];
     const hmos = new Map((await Promise.all(hmoIds.map((id) => ctx.db.get(id)))).filter(Boolean).map((h) => [h!._id, h!]));
@@ -259,7 +346,7 @@ export const getPatientHmo = query({
     const now = Date.now();
 
     return {
-      canBill: canUseArea(member, "billing"),
+      canBill: practiceCan(practice, "billing"),
       covers: covers
         .sort((a, b) => Number(b.active) - Number(a.active) || b.createdAt - a.createdAt)
         .map((cover) => {
@@ -332,11 +419,10 @@ export const savePatientCover = mutation({
     active: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, undefined, { allowBillingReadOnly: true });
-    assertCoverAccess(member);
-    const { clinic } = member;
-    await assertPatientInClinic(ctx, clinic, args.patientId);
-    const hmo = await hmoOfClinic(ctx, clinic._id, args.hmoId);
+    const practice = await getPractice(ctx, undefined, { write: true, allowBillingReadOnly: true });
+    assertCoverAccess(practice);
+    await assertPatientInPractice(ctx, practice, args.patientId);
+    const hmo = await hmoOfClinic(ctx, practice, args.hmoId);
     if (!hmo.active && !args.coverId) throw new ConvexError(`${hmo.name} is switched off in your HMO list.`);
     if (args.validUntil !== undefined && !Number.isFinite(args.validUntil)) throw new ConvexError("Pick a valid expiry date.");
     const fields = {
@@ -350,29 +436,26 @@ export const savePatientCover = mutation({
       updatedAt: Date.now(),
     };
     if (args.coverId) {
-      const cover = await coverOfClinic(ctx, clinic._id, args.coverId);
+      const cover = await coverOfClinic(ctx, practice, args.coverId);
       if (cover.patientId !== args.patientId) throw new ConvexError("That cover belongs to a different patient.");
       await ctx.db.patch(cover._id, { ...fields, active: args.active ?? cover.active });
-      await audit(ctx, member, "clinic_hmo_cover_changed", "hmoCover", cover._id, { patientId: args.patientId, hmo: hmo.name });
+      await audit(ctx, practice, "clinic_hmo_cover_changed", "hmoCover", cover._id, { patientId: args.patientId, hmo: hmo.name });
       return { coverId: cover._id };
     }
-    const existing = await ctx.db
-      .query("hmoCovers")
-      .withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinic._id).eq("patientId", args.patientId))
-      .collect();
+    const existing = await coversOf(ctx, practice, args.patientId);
     if (existing.some((c) => c.active && c.hmoId === args.hmoId)) {
       throw new ConvexError(`This patient already has active cover with ${hmo.name}. Edit that one instead.`);
     }
     if (existing.length >= 20) throw new ConvexError("This patient has too many covers. End an old one first.");
     const coverId = await ctx.db.insert("hmoCovers", {
-      clinicId: clinic._id,
+      ...practiceKey(practice),
       patientId: args.patientId,
       ...fields,
       active: true,
       createdAt: Date.now(),
-      createdBy: member.user._id,
+      createdBy: practice.user._id,
     });
-    await audit(ctx, member, "clinic_hmo_cover_added", "hmoCover", coverId, { patientId: args.patientId, hmo: hmo.name });
+    await audit(ctx, practice, "clinic_hmo_cover_added", "hmoCover", coverId, { patientId: args.patientId, hmo: hmo.name });
     return { coverId };
   },
 });
@@ -389,9 +472,9 @@ export const addAuthorisation = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, undefined, { allowBillingReadOnly: true });
-    assertCoverAccess(member);
-    const cover = await coverOfClinic(ctx, member.clinic._id, args.coverId);
+    const practice = await getPractice(ctx, undefined, { write: true, allowBillingReadOnly: true });
+    assertCoverAccess(practice);
+    const cover = await coverOfClinic(ctx, practice, args.coverId);
     const code = requiredText(args.code, "PA code", 60);
     if (args.sessionsApproved !== undefined && (!Number.isInteger(args.sessionsApproved) || args.sessionsApproved < 1 || args.sessionsApproved > 500)) {
       throw new ConvexError("Visits approved must be a whole number from 1 to 500.");
@@ -408,7 +491,7 @@ export const addAuthorisation = mutation({
       .collect();
     if (existing.some((a) => a.code.toLowerCase() === code.toLowerCase())) throw new ConvexError("That PA code is already saved.");
     const authorisationId = await ctx.db.insert("hmoAuthorisations", {
-      clinicId: member.clinic._id,
+      ...practiceKey(practice),
       patientId: cover.patientId,
       hmoId: cover.hmoId,
       coverId: cover._id,
@@ -419,9 +502,9 @@ export const addAuthorisation = mutation({
       diagnosis: cleanText(args.diagnosis, "Diagnosis", 200),
       note: cleanText(args.note, "Note", 300),
       createdAt: Date.now(),
-      createdBy: member.user._id,
+      createdBy: practice.user._id,
     });
-    await audit(ctx, member, "clinic_hmo_pa_added", "hmoAuthorisation", authorisationId, { patientId: cover.patientId, code });
+    await audit(ctx, practice, "clinic_hmo_pa_added", "hmoAuthorisation", authorisationId, { patientId: cover.patientId, code });
     return { authorisationId };
   },
 });
@@ -430,17 +513,17 @@ export const addAuthorisation = mutation({
 export const removeAuthorisation = mutation({
   args: { authorisationId: v.id("hmoAuthorisations") },
   handler: async (ctx, { authorisationId }) => {
-    const member = await requireClinicWrite(ctx, undefined, { allowBillingReadOnly: true });
-    assertCoverAccess(member);
+    const practice = await getPractice(ctx, undefined, { write: true, allowBillingReadOnly: true });
+    assertCoverAccess(practice);
     const auth = await ctx.db.get(authorisationId);
-    if (!auth || auth.clinicId !== member.clinic._id) throw new ConvexError("PA code not found.");
+    if (!auth || !inPractice(practice, auth)) throw new ConvexError("PA code not found.");
     const used = await ctx.db
       .query("hmoClaimLines")
       .withIndex("by_authorisation", (q) => q.eq("authorisationId", authorisationId))
       .first();
     if (used) throw new ConvexError("Visits are billed under this code, so it stays on the record.");
     await ctx.db.delete(authorisationId);
-    await audit(ctx, member, "clinic_hmo_pa_removed", "hmoAuthorisation", authorisationId, { patientId: auth.patientId, code: auth.code });
+    await audit(ctx, practice, "clinic_hmo_pa_removed", "hmoAuthorisation", authorisationId, { patientId: auth.patientId, code: auth.code });
     return { success: true };
   },
 });
@@ -470,20 +553,19 @@ export const billVisitToHmo = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const { clinic } = member;
-    const cover = await coverOfClinic(ctx, clinic._id, args.coverId);
-    const hmo = await hmoOfClinic(ctx, clinic._id, cover.hmoId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const cover = await coverOfClinic(ctx, practice, args.coverId);
+    const hmo = await hmoOfClinic(ctx, practice, cover.hmoId);
     const serviceName = requiredText(args.serviceName, "Service", 120);
     const amountNaira = checkNaira(args.amountNaira, "The HMO price");
     if (!Number.isFinite(args.serviceDate) || args.serviceDate > Date.now() + DAY || args.serviceDate < Date.now() - 400 * DAY) {
       throw new ConvexError("Pick the day of the visit (within the last year).");
     }
 
-    // The visit: this clinic's, this patient's, billed once
+    // The visit: this practice's, this patient's, billed once
     if (args.appointmentId) {
       const visit = await ctx.db.get(args.appointmentId);
-      if (!visit || visit.clinicId !== clinic._id) throw new ConvexError("Visit not found.");
+      if (!visit || !visitInPractice(practice, visit)) throw new ConvexError("Visit not found.");
       if (visit.patientId !== cover.patientId) throw new ConvexError("That visit belongs to a different patient.");
       const billed = await ctx.db
         .query("hmoClaimLines")
@@ -519,11 +601,10 @@ export const billVisitToHmo = mutation({
 
     let copayInvoiceId: Id<"invoices"> | undefined;
     if (copayKobo > 0 && args.copay.mode !== "none") {
-      const created = await insertClinicInvoice(ctx, clinic, {
+      const created = await insertPracticeInvoice(ctx, practice, {
         patientId: cover.patientId,
         items: [{ description: `Co-pay (${hmo.name}): ${serviceName}`, quantity: 1, unitPrice: copayKobo, totalPrice: copayKobo }],
         appointmentIds: args.appointmentId ? [args.appointmentId] : undefined,
-        issuedById: member.user._id,
         notifyPatient: args.copay.mode === "request",
         notes: `HMO co-pay. Enrollee ID ${cover.enrolleeId}.`,
       });
@@ -531,12 +612,12 @@ export const billVisitToHmo = mutation({
       if (args.copay.mode === "record") {
         const invoice = await ctx.db.get(created.invoiceId);
         if (!invoice) throw new ConvexError("Could not save the co-pay, please try again.");
-        await settleClinicInvoiceOffline(ctx, clinic, invoice, args.copay.method, offlinePaidAt(undefined));
+        await settlePracticeInvoiceOffline(ctx, practice, invoice, args.copay.method, offlinePaidAt(undefined));
       }
     }
 
     const lineId = await ctx.db.insert("hmoClaimLines", {
-      clinicId: clinic._id,
+      ...practiceKey(practice),
       hmoId: hmo._id,
       patientId: cover.patientId,
       coverId: cover._id,
@@ -550,9 +631,9 @@ export const billVisitToHmo = mutation({
       claimKobo: amountKobo - copayKobo,
       copayInvoiceId,
       createdAt: Date.now(),
-      createdBy: member.user._id,
+      createdBy: practice.user._id,
     });
-    await audit(ctx, member, "clinic_hmo_visit_billed", "hmoClaimLine", lineId, {
+    await audit(ctx, practice, "clinic_hmo_visit_billed", "hmoClaimLine", lineId, {
       patientId: cover.patientId,
       hmo: hmo.name,
       amountKobo,
@@ -566,16 +647,16 @@ export const billVisitToHmo = mutation({
 export const removeClaimLine = mutation({
   args: { lineId: v.id("hmoClaimLines") },
   handler: async (ctx, { lineId }) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const line = await ctx.db.get(lineId);
-    if (!line || line.clinicId !== member.clinic._id) throw new ConvexError("Visit not found on the HMO bill.");
+    if (!line || !inPractice(practice, line)) throw new ConvexError("Visit not found on the HMO bill.");
     if (line.batchId) {
       const batch = await ctx.db.get(line.batchId);
       if (batch && batch.status !== "draft") throw new ConvexError("This visit is in a claim that was sent, so it stays.");
       if (batch) await refreshBatchTotals(ctx, batch._id, lineId);
     }
     await ctx.db.delete(lineId);
-    await audit(ctx, member, "clinic_hmo_visit_unbilled", "hmoClaimLine", lineId, { patientId: line.patientId, amountKobo: line.amountKobo });
+    await audit(ctx, practice, "clinic_hmo_visit_unbilled", "hmoClaimLine", lineId, { patientId: line.patientId, amountKobo: line.amountKobo });
     return { success: true, copayInvoiceKept: Boolean(line.copayInvoiceId) };
   },
 });
@@ -588,12 +669,7 @@ export const removeClaimLine = mutation({
 async function refreshBatchTotals(ctx: MutationCtx, batchId: Id<"hmoClaimBatches">, withoutLineId?: Id<"hmoClaimLines">) {
   const batch = await ctx.db.get(batchId);
   if (!batch) return;
-  const lines = (
-    await ctx.db
-      .query("hmoClaimLines")
-      .withIndex("by_clinic_and_batch", (q) => q.eq("clinicId", batch.clinicId).eq("batchId", batchId))
-      .collect()
-  ).filter((l) => l._id !== withoutLineId);
+  const lines = (await batchLinesOf(ctx, batch, batchId)).filter((l) => l._id !== withoutLineId);
   await ctx.db.patch(batchId, {
     lineCount: lines.length,
     claimedKobo: lines.reduce((sum, l) => sum + l.claimKobo, 0),
@@ -601,13 +677,10 @@ async function refreshBatchTotals(ctx: MutationCtx, batchId: Id<"hmoClaimBatches
   });
 }
 
-async function newClaimNumber(ctx: QueryCtx, clinicId: Id<"clinics">) {
+async function newClaimNumber(ctx: QueryCtx, owner: Owner) {
   const now = new Date();
   const prefix = `CLM-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const existing = await ctx.db
-    .query("hmoClaimBatches")
-    .withIndex("by_clinic", (q) => q.eq("clinicId", clinicId))
-    .collect();
+  const existing = await batchesOf(ctx, owner);
   const taken = new Set(existing.map((b) => b.claimNumber));
   for (let n = existing.length + 1; n < existing.length + 500; n++) {
     const candidate = `${prefix}-${String(n).padStart(3, "0")}`;
@@ -623,16 +696,16 @@ async function newClaimNumber(ctx: QueryCtx, clinicId: Id<"clinics">) {
 export const getHmoClaimsOverview = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx, "billing");
-    if (!member) return null;
-    const { clinic } = member;
+    const practice = await getPracticeOrNull(ctx, "billing");
+    if (!practice) return null;
     const now = Date.now();
 
-    const [hmos, covers, unbatched, batches] = await Promise.all([
-      ctx.db.query("clinicHmos").withIndex("by_clinic", (q) => q.eq("clinicId", clinic._id)).collect(),
-      ctx.db.query("hmoCovers").withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", clinic._id)).collect(),
-      ctx.db.query("hmoClaimLines").withIndex("by_clinic_and_batch", (q) => q.eq("clinicId", clinic._id).eq("batchId", undefined)).collect(),
-      ctx.db.query("hmoClaimBatches").withIndex("by_clinic", (q) => q.eq("clinicId", clinic._id)).order("desc").take(200),
+    const [hmos, covers, unbatched, batches, priceList] = await Promise.all([
+      hmosOf(ctx, practice),
+      coversOf(ctx, practice),
+      batchLinesOf(ctx, practice, undefined),
+      batchesOf(ctx, practice, 200),
+      practicePriceList(ctx, practice),
     ]);
     const hmoName = new Map(hmos.map((h) => [h._id as string, h.name]));
     const coverById = new Map(covers.map((c) => [c._id as string, c]));
@@ -663,7 +736,7 @@ export const getHmoClaimsOverview = query({
         .query("appointments")
         .withIndex("by_patient_id_and_time", (q) => q.eq("patientId", patientId).gte("startTime", since).lte("startTime", now))
         .collect();
-      const attended = visits.filter((a) => a.clinicId === clinic._id && a.status === "completed" && !a.isRecordOnly);
+      const attended = visits.filter((a) => visitInPractice(practice, a) && a.status === "completed" && !a.isRecordOnly);
       if (attended.length === 0) continue;
       const cover = activeCovers.filter((c) => c.patientId === patientId).sort((a, b) => b.createdAt - a.createdAt)[0];
       const hmo = hmos.find((h) => h._id === cover.hmoId);
@@ -683,7 +756,7 @@ export const getHmoClaimsOverview = query({
           hmoId: cover.hmoId,
           hmoName: hmo?.name ?? "HMO",
           enrolleeId: cover.enrolleeId,
-          suggestedPriceNaira: hmo ? priceFor(hmo, clinic, visit.serviceType) : null,
+          suggestedPriceNaira: hmo ? priceFor(hmo, priceList, visit.serviceType) : null,
         });
       }
     }
@@ -721,7 +794,7 @@ export const getHmoClaimsOverview = query({
         owedNaira: toNaira(owedKobo),
         awaitingNaira: toNaira(open.reduce((s, b) => s + Math.max(0, (b.approvedKobo ?? b.claimedKobo) - b.paidKobo), 0)),
         awaitingCount: open.length,
-        paidThisMonthNaira: toNaira(await hmoPaidBetween(ctx, clinic._id, startOfMonth, now + DAY)),
+        paidThisMonthNaira: toNaira(await hmoPaidBetween(ctx, practice, startOfMonth, now + DAY)),
         notClaimedNaira: toNaira(unbatched.reduce((s, l) => s + l.claimKobo, 0)),
       },
       toBill: toBill.slice(0, 200),
@@ -753,15 +826,14 @@ export const getHmoClaimsOverview = query({
 export const getClaim = query({
   args: { batchId: v.id("hmoClaimBatches") },
   handler: async (ctx, { batchId }) => {
-    const member = await getClinicMemberOrNull(ctx, "billing");
-    if (!member) return null;
+    const practice = await getPracticeOrNull(ctx, "billing");
+    if (!practice) return null;
     const batch = await ctx.db.get(batchId);
-    if (!batch || batch.clinicId !== member.clinic._id) return null;
+    if (!batch || !inPractice(practice, batch)) return null;
     const hmo = await ctx.db.get(batch.hmoId);
-    const lines = await ctx.db
-      .query("hmoClaimLines")
-      .withIndex("by_clinic_and_batch", (q) => q.eq("clinicId", member.clinic._id).eq("batchId", batchId))
-      .collect();
+    const lines = await batchLinesOf(ctx, practice, batchId);
+    // A solo physio's claim heading: their name, licence and contacts
+    const physioProfile = practice.kind === "solo" && practice.user.physiotherapistProfileId ? await ctx.db.get(practice.user.physiotherapistProfileId) : null;
     const rows = await Promise.all(
       lines
         .sort((a, b) => a.serviceDate - b.serviceDate)
@@ -811,14 +883,23 @@ export const getClaim = query({
         contactEmail: hmo?.contactEmail ?? null,
         claimsPortal: hmo?.claimsPortal ?? null,
       },
-      clinic: {
-        name: member.clinic.name,
-        address: member.clinic.address ?? member.clinic.location ?? null,
-        phone: member.clinic.contactPhone ?? null,
-        email: member.clinic.contactEmail ?? null,
-        registrationNumber: member.clinic.registrationNumber ?? null,
-        clinicNumber: member.clinic.clinicNumber ?? null,
-      },
+      clinic: practice.clinic
+        ? {
+            name: practice.clinic.name,
+            address: practice.clinic.address ?? practice.clinic.location ?? null,
+            phone: practice.clinic.contactPhone ?? null,
+            email: practice.clinic.contactEmail ?? null,
+            registrationNumber: practice.clinic.registrationNumber ?? null,
+            clinicNumber: practice.clinic.clinicNumber ?? null,
+          }
+        : {
+            name: `${practice.name}, Physiotherapist`,
+            address: practice.address,
+            phone: practice.phone,
+            email: practice.email,
+            registrationNumber: physioProfile?.licenseNumber ? `Licence no. ${physioProfile.licenseNumber}` : null,
+            clinicNumber: null,
+          },
       lines: rows,
     };
   },
@@ -832,34 +913,33 @@ export const createClaim = mutation({
     periodLabel: v.string(),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const { clinic } = member;
-    const hmo = await hmoOfClinic(ctx, clinic._id, args.hmoId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const hmo = await hmoOfClinic(ctx, practice, args.hmoId);
     const ids = [...new Set(args.lineIds)];
     if (ids.length === 0) throw new ConvexError("Choose the visits to claim.");
     if (ids.length > 500) throw new ConvexError("A claim can hold up to 500 visits. Split it in two.");
     const lines = await Promise.all(ids.map((id) => ctx.db.get(id)));
     for (const line of lines) {
-      if (!line || line.clinicId !== clinic._id) throw new ConvexError("A visit in this claim wasn't found. Refresh and try again.");
+      if (!line || !inPractice(practice, line)) throw new ConvexError("A visit in this claim wasn't found. Refresh and try again.");
       if (line.hmoId !== hmo._id) throw new ConvexError(`Every visit in a claim must be billed to ${hmo.name}.`);
       if (line.batchId) throw new ConvexError("A visit is already in another claim. Refresh and try again.");
     }
     const now = Date.now();
     const batchId = await ctx.db.insert("hmoClaimBatches", {
-      clinicId: clinic._id,
+      ...practiceKey(practice),
       hmoId: hmo._id,
-      claimNumber: await newClaimNumber(ctx, clinic._id),
+      claimNumber: await newClaimNumber(ctx, practice),
       periodLabel: requiredText(args.periodLabel, "Period", 60),
       status: "draft",
       lineCount: lines.length,
       claimedKobo: lines.reduce((s, l) => s + (l?.claimKobo ?? 0), 0),
       paidKobo: 0,
       createdAt: now,
-      createdBy: member.user._id,
+      createdBy: practice.user._id,
       updatedAt: now,
     });
     for (const line of lines) await ctx.db.patch(line!._id, { batchId });
-    await audit(ctx, member, "clinic_hmo_claim_created", "hmoClaimBatch", batchId, { hmo: hmo.name, lines: lines.length });
+    await audit(ctx, practice, "clinic_hmo_claim_created", "hmoClaimBatch", batchId, { hmo: hmo.name, lines: lines.length });
     return { batchId };
   },
 });
@@ -868,10 +948,10 @@ export const createClaim = mutation({
 export const removeLineFromClaim = mutation({
   args: { lineId: v.id("hmoClaimLines") },
   handler: async (ctx, { lineId }) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
     const line = await ctx.db.get(lineId);
-    if (!line || line.clinicId !== member.clinic._id || !line.batchId) throw new ConvexError("Visit not found in a claim.");
-    const batch = await batchOfClinic(ctx, member.clinic._id, line.batchId);
+    if (!line || !inPractice(practice, line) || !line.batchId) throw new ConvexError("Visit not found in a claim.");
+    const batch = await batchOfClinic(ctx, practice, line.batchId);
     if (batch.status !== "draft") throw new ConvexError("This claim was sent, so its visits stay in it.");
     await ctx.db.patch(lineId, { batchId: undefined });
     await refreshBatchTotals(ctx, batch._id);
@@ -883,16 +963,13 @@ export const removeLineFromClaim = mutation({
 export const deleteDraftClaim = mutation({
   args: { batchId: v.id("hmoClaimBatches") },
   handler: async (ctx, { batchId }) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const batch = await batchOfClinic(ctx, member.clinic._id, batchId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const batch = await batchOfClinic(ctx, practice, batchId);
     if (batch.status !== "draft") throw new ConvexError("Only a claim that hasn't been sent can be deleted.");
-    const lines = await ctx.db
-      .query("hmoClaimLines")
-      .withIndex("by_clinic_and_batch", (q) => q.eq("clinicId", member.clinic._id).eq("batchId", batchId))
-      .collect();
+    const lines = await batchLinesOf(ctx, practice, batchId);
     for (const line of lines) await ctx.db.patch(line._id, { batchId: undefined });
     await ctx.db.delete(batchId);
-    await audit(ctx, member, "clinic_hmo_claim_deleted", "hmoClaimBatch", batchId, { claimNumber: batch.claimNumber });
+    await audit(ctx, practice, "clinic_hmo_claim_deleted", "hmoClaimBatch", batchId, { claimNumber: batch.claimNumber });
     return { success: true };
   },
 });
@@ -905,8 +982,8 @@ export const setClaimStatus = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const batch = await batchOfClinic(ctx, member.clinic._id, args.batchId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const batch = await batchOfClinic(ctx, practice, args.batchId);
     if (batch.status === "paid") throw new ConvexError("This claim is paid in full.");
     if (args.status === "draft" && batch.paidKobo > 0) throw new ConvexError("Part of this claim is paid, so it can't go back to draft.");
     if (batch.lineCount === 0 && args.status === "submitted") throw new ConvexError("This claim has no visits.");
@@ -917,7 +994,7 @@ export const setClaimStatus = mutation({
       note: cleanText(args.note, "Note", 500) ?? batch.note,
       updatedAt: now,
     });
-    await audit(ctx, member, `clinic_hmo_claim_${args.status}`, "hmoClaimBatch", batch._id, { claimNumber: batch.claimNumber });
+    await audit(ctx, practice, `clinic_hmo_claim_${args.status}`, "hmoClaimBatch", batch._id, { claimNumber: batch.claimNumber });
     return { success: true };
   },
 });
@@ -944,17 +1021,14 @@ export const recordClaimPayment = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const batch = await batchOfClinic(ctx, member.clinic._id, args.batchId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const batch = await batchOfClinic(ctx, practice, args.batchId);
     if (batch.status === "draft") throw new ConvexError("Mark the claim as sent before recording a payment.");
     const paidKobo = toKobo(checkNaira(args.paidNaira, "The amount paid"));
     const paidAt = offlinePaidAt(args.paidAt);
 
     // Lines the HMO cut or refused: the approved total follows them
-    const lines = await ctx.db
-      .query("hmoClaimLines")
-      .withIndex("by_clinic_and_batch", (q) => q.eq("clinicId", member.clinic._id).eq("batchId", batch._id))
-      .collect();
+    const lines = await batchLinesOf(ctx, practice, batch._id);
     const byId = new Map(lines.map((l) => [l._id as string, l]));
     for (const adj of args.lineAdjustments ?? []) {
       const line = byId.get(adj.lineId);
@@ -987,7 +1061,7 @@ export const recordClaimPayment = mutation({
       submittedAt: batch.submittedAt ?? paidAt,
       updatedAt: Date.now(),
     });
-    await audit(ctx, member, "clinic_hmo_claim_paid", "hmoClaimBatch", batch._id, {
+    await audit(ctx, practice, "clinic_hmo_claim_paid", "hmoClaimBatch", batch._id, {
       claimNumber: batch.claimNumber,
       paidKobo,
       totalPaidKobo: totalPaid,
@@ -1000,8 +1074,8 @@ export const recordClaimPayment = mutation({
 export const clearClaimPayments = mutation({
   args: { batchId: v.id("hmoClaimBatches") },
   handler: async (ctx, { batchId }) => {
-    const member = await requireClinicWrite(ctx, "billing", { allowBillingReadOnly: true });
-    const batch = await batchOfClinic(ctx, member.clinic._id, batchId);
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const batch = await batchOfClinic(ctx, practice, batchId);
     if (batch.paidKobo === 0) throw new ConvexError("No payment is recorded on this claim.");
     await ctx.db.patch(batch._id, {
       paidKobo: 0,
@@ -1011,17 +1085,14 @@ export const clearClaimPayments = mutation({
       status: "submitted",
       updatedAt: Date.now(),
     });
-    await audit(ctx, member, "clinic_hmo_claim_payment_cleared", "hmoClaimBatch", batch._id, { claimNumber: batch.claimNumber, was: batch.paidKobo });
+    await audit(ctx, practice, "clinic_hmo_claim_payment_cleared", "hmoClaimBatch", batch._id, { claimNumber: batch.claimNumber, was: batch.paidKobo });
     return { success: true };
   },
 });
 
-/** Money HMOs paid the clinic in a period, in kobo, for the clinic's profit and reports. */
-export async function hmoPaidBetween(ctx: QueryCtx, clinicId: Id<"clinics">, from: number, to: number) {
-  const batches = await ctx.db
-    .query("hmoClaimBatches")
-    .withIndex("by_clinic", (q) => q.eq("clinicId", clinicId))
-    .collect();
+/** Money HMOs paid the practice in a period, in kobo, for its profit and reports. */
+export async function hmoPaidBetween(ctx: QueryCtx, owner: Id<"clinics"> | Owner, from: number, to: number) {
+  const batches = await batchesOf(ctx, typeof owner === "string" ? { clinicId: owner } : owner);
   let total = 0;
   for (const batch of batches) {
     // Claims paid before payments were listed one by one count on their last payment day
