@@ -253,7 +253,9 @@ export const clinicBusinessTables = {
 
   // The clinic's page at /c/<slug>: on or off, what it shows, and whether visitors can ask to book
   clinicPublicPages: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     slug: v.string(),
     enabled: v.boolean(),
     // A line under the clinic's name, e.g. "Sports and spine physiotherapy in Lekki"
@@ -269,11 +271,14 @@ export const clinicBusinessTables = {
   })
     .index("by_slug", ["slug"])
     .index("by_clinic", ["clinicId"])
-    .index("by_enabled", ["enabled"]),
+    .index("by_enabled", ["enabled"])
+    .index("by_physio", ["physioId"]),
 
   // A visitor's request to book, from the clinic's public page (no account needed)
   clinicWebRequests: defineTable({
-    clinicId: v.id("clinics"),
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     name: v.string(),
     phone: v.string(),
     email: v.optional(v.string()),
@@ -289,7 +294,8 @@ export const clinicBusinessTables = {
     patientId: v.optional(v.id("users")),
   })
     .index("by_clinic_and_status", ["clinicId", "status"])
-    .index("by_phone", ["phone"]),
+    .index("by_phone", ["phone"])
+    .index("by_physio_and_status", ["physioId", "status"]),
 
   // ─── Patient forms: intake and consent with e-signature (convex/clinicForms.ts) ───
 

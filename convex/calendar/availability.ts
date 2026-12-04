@@ -299,7 +299,26 @@ export const getAvailableSlots = query({
         // Clinicians: starts on the clock every N minutes (30 → 9:00, 9:30…) instead of back to back
         stepMinutes: v.optional(v.number()),
     },
-    handler: async (ctx, args): Promise<AvailableSlot[]> => {
+    handler: async (ctx, args): Promise<AvailableSlot[]> => computeAvailableSlots(ctx, args),
+});
+
+/**
+ * The physio's free, bookable slots in [startDate, endDate]: working hours and date overrides,
+ * minus Rehabify visits, live booking holds and cached Google busy times, with buffers. Shared by
+ * getAvailableSlots and the independent physio's public booking page (clinicPublic.ts).
+ */
+export async function computeAvailableSlots(
+    ctx: QueryCtx,
+    args: {
+        physiotherapistId: Id<"users">;
+        startDate: number;
+        endDate: number;
+        sessionDuration?: number;
+        excludeAppointmentId?: Id<"appointments">;
+        stepMinutes?: number;
+    }
+): Promise<AvailableSlot[]> {
+    {
         // 1. Get physiotherapist profile and availability
         const physioProfile = await ctx.db
             .query("physiotherapistProfiles")
@@ -432,8 +451,8 @@ export const getAvailableSlots = query({
         );
 
         return bookableSlots;
-    },
-});
+    }
+}
 
 /**
  * Whether [start, end) falls inside the physio's working hours that day (weekly hours or a date

@@ -78,6 +78,7 @@ export default function ConditionalLayout({ children, isSubdomainHost = false, i
     // A clinic's own public page (/c/<slug>) carries the clinic's name, not Rehabify's header,
     // and so do the forms it sends patients (/f/<token>)
     pathname.startsWith('/c/') ||
+    pathname.startsWith('/p/') ||
     pathname.startsWith('/f/') ||
     pathname.startsWith('/go/') ||
     pathname.startsWith('/video-call') ||

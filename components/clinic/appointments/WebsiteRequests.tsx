@@ -44,12 +44,13 @@ export function WebsiteRequests({
   onBook,
 }: {
   clinicName: string | null
-  onBook: (patientId: string, clinicianId: string | null, start?: number) => void
+  onBook: (patientId: string, clinicianId: string | null, start?: number, name?: string) => void
 }) {
   const requests = useQuery(listRef, {})
   const resolve = useMutation(resolveRef)
   const clinicians = useClinicianOptions()
-  const { requireFullAccess } = useClinicAccess()
+  // An independent physio books every request with themselves: no clinician to choose
+  const { requireFullAccess, isSoloPractice } = useClinicAccess()
   const [booking, setBooking] = useState<WebRequest | null>(null)
   const [clinicianId, setClinicianId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,13 +58,18 @@ export function WebsiteRequests({
   if (!requests || requests.length === 0) return null
 
   const book = async () => {
-    if (!booking || !clinicianId) return
+    if (!booking || (!clinicianId && !isSoloPractice)) return
     setBusy(true)
     try {
-      const { patientId } = await resolve({ requestId: booking._id, outcome: 'book', clinicianId: clinicianId as Id<'users'> })
+      const { patientId } = await resolve({
+        requestId: booking._id,
+        outcome: 'book',
+        clinicianId: isSoloPractice ? undefined : (clinicianId as Id<'users'>),
+      })
       playSound('success')
       setBooking(null)
-      if (patientId) onBook(patientId, clinicianId, booking.requestedStart ?? undefined)
+      if (patientId) onBook(patientId, isSoloPractice ? null : clinicianId, booking.requestedStart ?? undefined, booking.name)
+      else if (isSoloPractice) toast.success('They already have a Rehabify account, so they were invited to join your list.')
     } catch (err) {
       playSound('error')
       toast.error(friendlyError(err, 'Could not add them. Please try again.'))
@@ -144,12 +150,17 @@ export function WebsiteRequests({
         open={booking !== null}
         onClose={() => setBooking(null)}
         title={`Book ${booking?.name ?? ''}`}
-        description="They're added to your patients with this clinician, then the booking form opens at the time they picked."
+        description={
+          isSoloPractice
+            ? "They're added to your patients, then the booking form opens at the time they picked."
+            : "They're added to your patients with this clinician, then the booking form opens at the time they picked."
+        }
         submitLabel="Add and book"
         onSubmit={book}
         busy={busy}
-        disabled={!clinicianId}
+        disabled={!clinicianId && !isSoloPractice}
       >
+        {!isSoloPractice && (
         <Field label="Clinician">
           <select value={clinicianId} onChange={(e) => setClinicianId(e.target.value)} className={selectClass}>
             <option value="">Choose a clinician</option>
@@ -160,6 +171,7 @@ export function WebsiteRequests({
             ))}
           </select>
         </Field>
+        )}
       </FormDrawer>
     </Panel>
   )

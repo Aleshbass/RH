@@ -12,6 +12,7 @@ import { RecurringSeriesManager } from '@/components/appointments/RecurringSerie
 import { secondaryButtonClass } from '@/components/physio/ui';
 import { ScheduleList } from '@/components/physio/schedule/ScheduleList';
 import { useBooking } from '@/components/physio/schedule/BookingDrawer';
+import { PhysioWebRequests } from '@/components/physio/PhysioWebRequests';
 import { cn } from '@/lib/utils';
 
 type PatientLite = { _id: string; firstName?: string; lastName?: string };
@@ -46,6 +47,7 @@ export default function AppointmentsPage() {
           </Button>
         }
         repeating={currentUser ? <RecurringSeriesManager userId={currentUser._id as Id<'users'>} role="physiotherapist" /> : null}
+        top={<PhysioWebRequests />}
       />
       {currentUser && (
         <RecurringAppointmentModal

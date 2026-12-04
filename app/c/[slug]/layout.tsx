@@ -12,6 +12,7 @@ import { pageMetadata, truncateDescription } from '@/lib/seo/utils'
 type Props = { children: React.ReactNode; params: Promise<{ slug: string }> }
 
 type ClinicHead = {
+  kind?: 'clinic' | 'solo'
   name: string
   headline: string | null
   about: string | null
@@ -41,18 +42,20 @@ const loadClinic = cache(async (slug: string): Promise<ClinicHead | null | undef
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
-  const path = `/c/${slug}`
   const clinic = await loadClinic(slug)
+  // An independent physio's page lives at /p/<slug>
+  const path = clinic?.kind === 'solo' ? `/p/${slug}` : `/c/${slug}`
   if (clinic === null) {
-    return { title: 'Clinic not found', alternates: { canonical: path }, robots: { index: false, follow: true } }
+    return { title: 'Page not found', alternates: { canonical: path }, robots: { index: false, follow: true } }
   }
   if (!clinic) return pageMetadata({ title: 'Physiotherapy clinic', description: 'Book a visit with this clinic.', path })
   const place = [clinic.city, clinic.state].filter(Boolean).join(', ')
   const description = truncateDescription(
     [
-      clinic.headline ?? `${clinic.name} is a physiotherapy clinic${place ? ` in ${place}` : ''}.`,
+      clinic.headline ??
+        (clinic.kind === 'solo' ? `${clinic.name} is a physiotherapist on Rehabify.` : `${clinic.name} is a physiotherapy clinic${place ? ` in ${place}` : ''}.`),
       clinic.specializations.length > 0 ? `${clinic.specializations.slice(0, 3).join(', ')}.` : null,
-      'See services, opening hours and free times, and request a visit online.',
+      'See services, hours and free times, and request a visit online.',
     ]
       .filter(Boolean)
       .join(' '),

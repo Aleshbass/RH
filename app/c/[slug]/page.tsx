@@ -12,6 +12,10 @@ import { RehabifyLoader } from '@/components/brand/RehabifyLoader'
 import { cn } from '@/lib/utils'
 
 type PublicClinic = {
+  /** A clinic, or an independent physio's own page (/p/<slug>) */
+  kind?: 'clinic' | 'solo'
+  languages?: string[]
+  yearsOfExperience?: number | null
   slug: string
   name: string
   headline: string | null
@@ -71,8 +75,9 @@ const whatsapp = (phone: string) => {
 }
 
 /**
- * A clinic's public page (/c/<slug>), turned on in Clinic settings › Public page. Anyone can see
- * the clinic and ask to book a free time; the clinic confirms by phone or WhatsApp.
+ * A clinic's public page (/c/<slug>), turned on in Clinic settings › Public page, or an
+ * independent physio's (/p/<slug>, Settings › Booking page). Anyone can see the practice and ask
+ * to book a free time; the practice confirms by phone or WhatsApp.
  */
 export default function PublicClinicPage() {
   const { slug } = useParams<{ slug: string }>()
@@ -88,8 +93,8 @@ export default function PublicClinicPage() {
   if (clinic === null) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-rh-canvas px-6 text-center text-rh-ink">
-        <h1 className="text-2xl font-semibold">This clinic page isn&apos;t available</h1>
-        <p className="max-w-sm text-rh-ink/60">The link may be wrong, or the clinic has switched its page off.</p>
+        <h1 className="text-2xl font-semibold">This page isn&apos;t available</h1>
+        <p className="max-w-sm text-rh-ink/60">The link may be wrong, or the page has been switched off.</p>
         <Link href="/clinics" className="mt-2 rounded-full bg-rh-ink px-5 py-2.5 text-sm font-medium text-white">
           See clinics on Rehabify
         </Link>
@@ -116,6 +121,13 @@ export default function PublicClinicPage() {
               )}
               <div className="min-w-0 flex-1">
                 <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{clinic.name}</h1>
+                {clinic.kind === 'solo' && (
+                  <p className="mt-1 text-sm font-medium text-rh-ink/70">
+                    Physiotherapist
+                    {clinic.yearsOfExperience ? ` · ${clinic.yearsOfExperience} year${clinic.yearsOfExperience === 1 ? '' : 's'} of experience` : ''}
+                    {clinic.languages && clinic.languages.length > 0 ? ` · Speaks ${clinic.languages.join(', ')}` : ''}
+                  </p>
+                )}
                 {clinic.headline && <p className="mt-1 text-rh-ink/70">{clinic.headline}</p>}
                 {place && (
                   <p className="mt-2 flex items-center gap-1.5 text-sm text-rh-ink/60">
@@ -223,7 +235,7 @@ export default function PublicClinicPage() {
               <div className={cardClass}>
                 <h2 className="flex items-center gap-2 text-lg font-semibold">
                   <Clock className="h-4 w-4" />
-                  Opening hours
+                  {clinic.kind === 'solo' ? 'Working hours' : 'Opening hours'}
                 </h2>
                 <ul className="mt-3 space-y-1.5 text-sm">
                   {clinic.hours.map((h) => (
@@ -238,7 +250,7 @@ export default function PublicClinicPage() {
                 <div className={cardClass}>
                   <h2 className="flex items-center gap-2 text-lg font-semibold">
                     <MapPin className="h-4 w-4" />
-                    Find us
+                    {clinic.kind === 'solo' ? 'Where I see patients' : 'Find us'}
                   </h2>
                   <p className="mt-3 text-sm text-rh-ink/75">{clinic.address}</p>
                   {mapLink && (
@@ -259,7 +271,9 @@ export default function PublicClinicPage() {
               ) : (
                 <div className={cardClass}>
                   <h2 className="text-lg font-semibold">Book a visit</h2>
-                  <p className="mt-2 text-sm text-rh-ink/70">Call or WhatsApp {clinic.name} to book.</p>
+                  <p className="mt-2 text-sm text-rh-ink/70">
+                    {clinic.phone ? `Call or WhatsApp ${clinic.name} to book.` : `${clinic.name} isn’t taking online requests right now.`}
+                  </p>
                 </div>
               )}
             </div>
@@ -324,7 +338,7 @@ function BookingCard({ clinic }: { clinic: PublicClinic }) {
       })
       setSent(true)
     } catch (err) {
-      setError(err instanceof ConvexError ? String(err.data) : 'Could not send your request. Please try again or call the clinic.')
+      setError(err instanceof ConvexError ? String(err.data) : 'Could not send your request. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -387,7 +401,7 @@ function BookingCard({ clinic }: { clinic: PublicClinic }) {
             Finding free times…
           </p>
         ) : times.length === 0 ? (
-          <p className="text-sm text-rh-ink/60">No free times that day. Try another day, or send your request and the clinic will offer a time.</p>
+          <p className="text-sm text-rh-ink/60">No free times that day. Try another day, or send your request and they'll offer a time.</p>
         ) : (
           <div className="grid grid-cols-3 gap-2">
             {times.map((t) => (

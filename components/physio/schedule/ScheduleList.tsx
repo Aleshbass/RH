@@ -218,10 +218,13 @@ function HeldPanel({ now }: { now: number }) {
 export function ScheduleList({
   repeating,
   extraActions,
+  top,
 }: {
   /** Repeating series (weekly sessions etc.), shown as their own tab. */
   repeating?: ReactNode
   extraActions?: ReactNode
+  /** Shown above the list, e.g. an independent physio's booking-page requests */
+  top?: ReactNode
 }) {
   const openBooking = useBooking()
   const now = useNow(30_000)
@@ -303,6 +306,7 @@ export function ScheduleList({
       />
 
       <BookingRequests />
+      {top}
 
       {appointments === undefined ? (
         <LoadingBlocks rows={4} />

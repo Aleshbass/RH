@@ -28,7 +28,7 @@ type PageSettings = {
 const getRef = makeFunctionReference<
   'query',
   Record<string, never>,
-  { suggestedSlug: string; hasHours: boolean; hasServices: boolean; page: PageSettings | null } | null
+  { kind?: 'clinic' | 'solo'; suggestedSlug: string; hasHours: boolean; hasServices: boolean; page: PageSettings | null } | null
 >('clinicPublic:getMyPublicPage')
 const saveRef = makeFunctionReference<
   'mutation',
@@ -72,7 +72,10 @@ export function PublicPagePanel() {
   }, [data, form])
 
   if (!data || !form) return null
-  const link = `${publicAppUrl()}/c/${data.page?.slug ?? form.slug}`
+  // A clinic's page is at /c/, an independent physio's at /p/
+  const solo = data.kind === 'solo'
+  const prefix = solo ? '/p/' : '/c/'
+  const link = `${publicAppUrl()}${prefix}${data.page?.slug ?? form.slug}`
   const live = Boolean(data.page?.enabled)
 
   const submit = async () => {
@@ -112,8 +115,12 @@ export function PublicPagePanel() {
 
   return (
     <Panel
-      title="Public page"
-      description="Your clinic's own page, where anyone can see your services and ask to book. No account needed."
+      title={solo ? 'Booking page' : 'Public page'}
+      description={
+        solo
+          ? 'Your own page, where anyone can see your services and ask to book a free time. No account needed.'
+          : "Your clinic's own page, where anyone can see your services and ask to book. No account needed."
+      }
       actions={live ? <StatusBadge tone="green">Live</StatusBadge> : <StatusBadge>Off</StatusBadge>}
     >
       <div id="public-page" className="scroll-mt-20 space-y-4 p-4 sm:p-5">
@@ -150,7 +157,7 @@ export function PublicPagePanel() {
           <label className="space-y-1.5">
             <span className="text-xs font-medium text-pt-ink">Your link</span>
             <div className="flex items-center gap-1 rounded-md border border-pt-line bg-pt-surface pl-3">
-              <span className="shrink-0 text-sm text-pt-muted">/c/</span>
+              <span className="shrink-0 text-sm text-pt-muted">{prefix}</span>
               <Input
                 value={form.slug}
                 onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
@@ -169,10 +176,10 @@ export function PublicPagePanel() {
           </label>
         </div>
         <div className="divide-y divide-pt-line">
-          {toggle('enabled', 'Page is on', 'Shown at your link and in the Rehabify clinic list.')}
+          {toggle('enabled', 'Page is on', solo ? 'Shown at your link.' : 'Shown at your link and in the Rehabify clinic list.')}
           {toggle('bookingOn', 'Take booking requests', 'Visitors pick a free time; you confirm it by phone or WhatsApp.')}
-          {toggle('showPrices', 'Show prices', 'From Services and prices above.')}
-          {toggle('showTeam', 'Show your clinicians', 'Names, photos and specialities.')}
+          {toggle('showPrices', 'Show prices', solo ? 'Your session rates (Settings › Profile).' : 'From Services and prices above.')}
+          {!solo && toggle('showTeam', 'Show your clinicians', 'Names, photos and specialities.')}
         </div>
         {form.bookingOn && (
           <label className="flex items-center gap-3 text-sm text-pt-ink">
@@ -204,8 +211,8 @@ export function PublicPagePanel() {
         </label>
         {(!data.hasHours || !data.hasServices) && (
           <p className="rounded-xl bg-pt-sunken px-3 py-2 text-xs text-pt-muted">
-            {!data.hasHours ? 'Add your opening hours above so visitors can pick a time. ' : ''}
-            {!data.hasServices ? 'Add your services and prices so visitors know what you offer.' : ''}
+            {!data.hasHours ? (solo ? 'Set your working hours (Settings › Working hours) so visitors can pick a time. ' : 'Add your opening hours above so visitors can pick a time. ') : ''}
+            {!data.hasServices ? (solo ? 'Add your session rates (Settings › Profile) so visitors know what you offer.' : 'Add your services and prices so visitors know what you offer.') : ''}
           </p>
         )}
         <div className="flex justify-end">
