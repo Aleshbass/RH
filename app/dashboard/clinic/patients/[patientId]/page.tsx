@@ -66,6 +66,7 @@ import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
 import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel'
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel'
+import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel'
 import { useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
@@ -90,6 +91,7 @@ const TABS = [
   { id: 'notes', label: 'Clinical notes' },
   { id: 'checkins', label: 'Check-ins' },
   { id: 'documents', label: 'Documents' },
+  { id: 'forms', label: 'Forms' },
   { id: 'followups', label: 'Follow-up calls' },
   { id: 'payments', label: 'Payments' },
   { id: 'hmo', label: 'HMO' },
@@ -563,6 +565,7 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
           </>
         )}
         {tab === 'hmo' && <PatientHmoPanel patientId={patientId} patientName={name} />}
+        {tab === 'forms' && <PatientFormsPanel patientId={patientId} patientName={name} />}
 
         {workspace.pastEpisodes.length > 0 && tab === 'overview' && (
           <Panel title="Earlier courses of care">

@@ -52,6 +52,7 @@ const PAGE_AREAS: { prefix: string; area: ClinicArea; orArea?: ClinicArea }[] = 
   // Someone who only handles referrals still opens Patients, where the referral inbox is
   { prefix: '/dashboard/clinic/patients', area: 'patients', orArea: 'referrals' },
   { prefix: '/dashboard/clinic/messages', area: 'patients' },
+  { prefix: '/dashboard/clinic/forms', area: 'patients' },
   { prefix: '/dashboard/clinic/billing', area: 'billing' },
   { prefix: '/dashboard/clinic/staff', area: 'team' },
   { prefix: '/dashboard/clinic/analytics', area: 'reports' },

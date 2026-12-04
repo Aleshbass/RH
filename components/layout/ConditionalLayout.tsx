@@ -75,8 +75,10 @@ export default function ConditionalLayout({ children, isSubdomainHost = false, i
     pathname.startsWith('/v/') ||
     // A home visit's "who's at your door" page (patient link) has its own logo
     pathname.startsWith('/visit/') ||
-    // A clinic's own public page (/c/<slug>) carries the clinic's name, not Rehabify's header
+    // A clinic's own public page (/c/<slug>) carries the clinic's name, not Rehabify's header,
+    // and so do the forms it sends patients (/f/<token>)
     pathname.startsWith('/c/') ||
+    pathname.startsWith('/f/') ||
     pathname.startsWith('/go/') ||
     pathname.startsWith('/video-call') ||
     pathname.startsWith('/track') ||

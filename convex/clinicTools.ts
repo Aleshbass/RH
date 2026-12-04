@@ -38,6 +38,7 @@ import { PAST_VISIT_CHOICES, careTeamLinks, leadLink, pastVisitDaysOf } from "./
 import { afterPatientPhoneChanged, scheduleJoyAutoInvite } from "./joyAutoInvite";
 import { releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
 import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
+import { sendFirstVisitForms } from "./helpers/clinicFormSend";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -1363,6 +1364,8 @@ export const bookClinicAppointment = mutation({
           visits: booked,
         });
       }
+      // A first visit: the clinic's intake and consent forms go out (Patients › Forms)
+      await sendFirstVisitForms(ctx, clinic, args.patientId, aptId);
     }
 
     return { success: true, appointmentId: aptId, past: args.endTime <= now, booked, skipped };

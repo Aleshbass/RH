@@ -35,6 +35,7 @@ import {
   Building2,
   Calendar,
   ChevronRight,
+  ClipboardList,
   Clock,
   CreditCard,
   FileSignature,
@@ -76,6 +77,7 @@ const NAV = {
   // Rehabify referrals live inside Patients (the "Referred by Rehabify" filter)
   patients: { title: 'Patients', href: `${CLINIC_HOME}/patients`, icon: Users, hint: 'Records, referrals and invites', area: 'patients', orArea: 'referrals', badge: 'patients' },
   messages: { title: 'Messages', href: `${CLINIC_HOME}/messages`, icon: MessageSquare, hint: 'Patients and your team', area: 'patients', badge: 'messages' },
+  forms: { title: 'Forms', href: `${CLINIC_HOME}/forms`, icon: ClipboardList, hint: 'Intake and consent forms', area: 'patients' },
   billing: { title: 'Billing', href: `${CLINIC_HOME}/billing`, icon: CreditCard, hint: 'Invoices and payments', area: 'billing' },
   plan: { title: 'Plan', href: `${CLINIC_HOME}/billing/plan`, icon: Layers, hint: 'Your Rehabify plan', area: 'billing' },
   reports: { title: 'Reports', href: `${CLINIC_HOME}/analytics`, icon: BarChart3, hint: 'How the clinic is doing', area: 'reports' },
@@ -88,7 +90,7 @@ const NAV = {
 
 const GROUPS: { label?: string; items: NavItem[] }[] = [
   { items: [NAV.home] },
-  { label: 'Care', items: [NAV.appointments, NAV.patients, NAV.messages] },
+  { label: 'Care', items: [NAV.appointments, NAV.patients, NAV.messages, NAV.forms] },
   { label: 'Business', items: [NAV.billing, NAV.plan, NAV.reports, NAV.inventory] },
   { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement] },
 ]

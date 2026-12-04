@@ -1,6 +1,43 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/** One question on a clinic form (clinicForms.ts) */
+export const formFieldValidator = v.object({
+  id: v.string(),
+  type: v.union(
+    v.literal("short_text"),
+    v.literal("long_text"),
+    v.literal("yes_no"),
+    v.literal("choice"),
+    v.literal("multi_choice"),
+    v.literal("date"),
+    v.literal("number"),
+    v.literal("scale"),
+    v.literal("body_map")
+  ),
+  label: v.string(),
+  help: v.optional(v.string()),
+  required: v.boolean(),
+  options: v.optional(v.array(v.string())),
+  // What the answer fills in on the patient's record: their referral source, or a red-flag check
+  purpose: v.optional(v.union(v.literal("referral_source"), v.literal("red_flags"))),
+});
+
+/** What a form looked like when it was sent: the patient's answers are kept against this copy */
+export const formSnapshotValidator = v.object({
+  title: v.string(),
+  kind: v.union(v.literal("intake"), v.literal("consent"), v.literal("other")),
+  intro: v.optional(v.string()),
+  fields: v.array(formFieldValidator),
+  consentText: v.optional(v.string()),
+  requireSignature: v.boolean(),
+});
+
+export const formAnswerValidator = v.object({
+  fieldId: v.string(),
+  value: v.union(v.string(), v.array(v.string()), v.boolean(), v.number(), v.null()),
+});
+
 /**
  * What a clinic runs as a business beyond invoices (owner, 4 Dec 2026: "build all" from the
  * comparison with the leading clinic platforms). Money is kept in kobo, like invoices.
@@ -222,6 +259,50 @@ export const clinicBusinessTables = {
   })
     .index("by_clinic_and_status", ["clinicId", "status"])
     .index("by_phone", ["phone"]),
+
+  // ─── Patient forms: intake and consent with e-signature (convex/clinicForms.ts) ───
+
+  // A form the clinic sends patients
+  clinicForms: defineTable({
+    clinicId: v.id("clinics"),
+    title: v.string(),
+    kind: v.union(v.literal("intake"), v.literal("consent"), v.literal("other")),
+    intro: v.optional(v.string()),
+    fields: v.array(formFieldValidator),
+    consentText: v.optional(v.string()),
+    requireSignature: v.boolean(),
+    // Sent by itself when a patient's first visit is booked
+    autoSend: v.boolean(),
+    active: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_clinic", ["clinicId"]),
+
+  // One form sent to one patient, opened at /f/<token> without signing in, and their answers
+  clinicFormRequests: defineTable({
+    clinicId: v.id("clinics"),
+    formId: v.id("clinicForms"),
+    patientId: v.id("users"),
+    token: v.string(),
+    status: v.union(v.literal("sent"), v.literal("completed"), v.literal("cancelled")),
+    snapshot: formSnapshotValidator,
+    appointmentId: v.optional(v.id("appointments")),
+    sentAt: v.number(),
+    // Missing: sent automatically when a first visit was booked
+    sentBy: v.optional(v.id("users")),
+    answers: v.optional(v.array(formAnswerValidator)),
+    completedAt: v.optional(v.number()),
+    signatureName: v.optional(v.string()),
+    signatureDrawing: v.optional(v.string()),
+    userAgent: v.optional(v.string()),
+    // SHA-256 of the form as sent, the answers and the signature: proof the copy wasn't changed
+    documentHash: v.optional(v.string()),
+    // Red-flag answers ticked: the clinician was alerted
+    redFlags: v.optional(v.array(v.string())),
+  })
+    .index("by_token", ["token"])
+    .index("by_clinic_and_patient", ["clinicId", "patientId"])
+    .index("by_clinic_and_status", ["clinicId", "status"]),
 
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
