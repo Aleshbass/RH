@@ -35,6 +35,7 @@ import { OfflineUseSettings, WhenOfflineAvailable } from '@/components/offline/O
 import { MyBirthdayFields } from '@/components/moments/MyBirthdayFields'
 import { playSound } from '@/lib/sounds'
 import { ClockSettingsPanel } from '@/components/clinic/attendance/ClockSettingsPanel'
+import { PublicPagePanel } from '@/components/clinic/settings/PublicPagePanel'
 import { Quiet } from '@/components/physio/schedule/shared'
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
@@ -404,6 +405,9 @@ export default function ClinicSettingsPage() {
           </Button>
         </div>
       </Panel>
+
+      {/* The clinic's own page at /c/<link>, with online booking requests */}
+      <PublicPagePanel />
 
       <PayoutSection />
 

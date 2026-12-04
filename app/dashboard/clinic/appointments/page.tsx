@@ -56,6 +56,7 @@ import { playSound } from '@/lib/sounds'
 import { CLINIC_BOOK_EVENT, listenForShortcut, takeQueryParam } from '@/components/clinic/clinicEvents'
 import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { BookingRequests } from '@/components/clinic/appointments/BookingRequests'
+import { WebsiteRequests } from '@/components/clinic/appointments/WebsiteRequests'
 import AddPatientModal from '@/components/clinic/patients/AddPatientModal'
 import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPlanner'
 import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
@@ -187,7 +188,7 @@ const fieldClass = 'h-9 text-sm'
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function ClinicAppointmentsPage() {
-  const { requireFullAccess } = useClinicAccess()
+  const { requireFullAccess, clinicName } = useClinicAccess()
 
   const [view, setView] = useState<'list' | 'week'>('list')
   const [listTab, setListTab] = useState<'today' | 'upcoming' | 'past'>('today')
@@ -310,10 +311,10 @@ export default function ClinicAppointmentsPage() {
   const openBook = () => requireFullAccess('Book appointment', () => setBookOpen(true))
   // "Book appointment" in the top bar or on Home (?book=1) opens the form here
   // A patient's request (Requests panel): the booking form opens with them already chosen
-  const [bookPreset, setBookPreset] = useState<{ patientId: string; clinicianId: string | null } | null>(null)
-  const bookFor = (patientId: string, clinicianId: string | null) =>
+  const [bookPreset, setBookPreset] = useState<{ patientId: string; clinicianId: string | null; start?: number } | null>(null)
+  const bookFor = (patientId: string, clinicianId: string | null, start?: number) =>
     requireFullAccess('Book appointment', () => {
-      setBookPreset({ patientId, clinicianId })
+      setBookPreset({ patientId, clinicianId, start })
       setBookOpen(true)
     })
   // From a patient's record (?book=1&patient=<id>) the form opens with them chosen
@@ -412,6 +413,8 @@ export default function ClinicAppointmentsPage() {
       actions={bookButton}
     >
       <BookingRequests onBook={bookFor} />
+      {/* Requests from the clinic's public page (/c/<link>) */}
+      <WebsiteRequests clinicName={clinicName} onBook={bookFor} />
 
       {/* View switch */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -780,7 +783,7 @@ function BookDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Open with this patient (and clinician) already chosen */
-  preset?: { patientId: string; clinicianId: string | null } | null
+  preset?: { patientId: string; clinicianId: string | null; start?: number } | null
   patients: { id: string; name: string; email: string; phone: string }[]
   patientsLoading: boolean
   clinicians: ClinicianOption[]
@@ -807,7 +810,14 @@ function BookDialog({
   const [addOpen, setAddOpen] = useState(false)
   const [added, setAdded] = useState<{ id: string; name: string } | null>(null)
   useEffect(() => {
-    if (open && preset) setForm((current) => ({ ...current, patientId: preset.patientId, clinicianId: preset.clinicianId ?? '' }))
+    if (open && preset)
+      setForm((current) => ({
+        ...current,
+        patientId: preset.patientId,
+        clinicianId: preset.clinicianId ?? '',
+        // A time the patient picked (website request)
+        ...(preset.start ? { date: format(preset.start, 'yyyy-MM-dd'), time: format(preset.start, 'HH:mm') } : {}),
+      }))
   }, [open, preset])
 
   const filteredPatients = search.trim()

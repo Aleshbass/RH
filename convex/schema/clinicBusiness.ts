@@ -183,6 +183,46 @@ export const clinicBusinessTables = {
     .index("by_appointment", ["appointmentId"])
     .index("by_clinic", ["clinicId"]),
 
+  // ─── The clinic's public page and online booking (convex/clinicPublic.ts) ───
+
+  // The clinic's page at /c/<slug>: on or off, what it shows, and whether visitors can ask to book
+  clinicPublicPages: defineTable({
+    clinicId: v.id("clinics"),
+    slug: v.string(),
+    enabled: v.boolean(),
+    // A line under the clinic's name, e.g. "Sports and spine physiotherapy in Lekki"
+    headline: v.optional(v.string()),
+    showPrices: v.boolean(),
+    showTeam: v.boolean(),
+    bookingOn: v.boolean(),
+    // Hours' notice before the first time a visitor can pick
+    minNoticeHours: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_clinic", ["clinicId"])
+    .index("by_enabled", ["enabled"]),
+
+  // A visitor's request to book, from the clinic's public page (no account needed)
+  clinicWebRequests: defineTable({
+    clinicId: v.id("clinics"),
+    name: v.string(),
+    phone: v.string(),
+    email: v.optional(v.string()),
+    service: v.optional(v.string()),
+    // The time they picked, when they picked one
+    requestedStart: v.optional(v.number()),
+    durationMinutes: v.optional(v.number()),
+    message: v.optional(v.string()),
+    status: v.union(v.literal("open"), v.literal("booked"), v.literal("declined")),
+    createdAt: v.number(),
+    handledAt: v.optional(v.number()),
+    handledBy: v.optional(v.id("users")),
+    patientId: v.optional(v.id("users")),
+  })
+    .index("by_clinic_and_status", ["clinicId", "status"])
+    .index("by_phone", ["phone"]),
+
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
     clinicId: v.id("clinics"),
