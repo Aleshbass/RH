@@ -17,7 +17,7 @@ import type { Id } from '@/convex/_generated/dataModel'
 
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 const meRef = makeFunctionReference<'query', Record<string, never>, { full: boolean } | null>('adminAccess:me')
-const createLinkRef = makeFunctionReference<'action', { userId: Id<'users'> }, { url: string; name: string; minutes: number }>(
+const createLinkRef = makeFunctionReference<'action', { userId: Id<'users'>; reason: string }, { url: string; name: string; minutes: number }>(
   'adminViewAs:createViewAsLink'
 )
 
@@ -29,13 +29,18 @@ export function ViewAsButton({ userId, role, isMe }: { userId: Id<'users'>; role
   const [busy, setBusy] = useState(false)
   const [link, setLink] = useState<{ url: string; name: string; minutes: number } | null>(null)
   const [copied, setCopied] = useState(false)
+  // Why (kept in the admin audit trail): asked before the link is made
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState('')
 
   if (!access?.full || isMe || TEAM_ROLES.has(role ?? '')) return null
 
   const make = async () => {
     setBusy(true)
     try {
-      setLink(await createLink({ userId }))
+      setLink(await createLink({ userId, reason }))
+      setAsking(false)
+      setReason('')
       setCopied(false)
     } catch (error) {
       toast.error(error instanceof ConvexError ? String(error.data) : 'The link couldn’t be made. Try again.')
@@ -46,10 +51,29 @@ export function ViewAsButton({ userId, role, isMe }: { userId: Id<'users'>; role
 
   return (
     <>
-      <Button onClick={() => void make()} disabled={busy} className={softButtonClass}>
+      <Button onClick={() => setAsking(true)} disabled={busy} className={softButtonClass}>
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
         View as
       </Button>
+      <Dialog open={asking} onOpenChange={(open) => !open && setAsking(false)}>
+        <DialogContent className="rounded-2xl sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Why do you need to view as them?</DialogTitle>
+            <DialogDescription>For the audit trail, e.g. “Support request: can’t see her invoice”. Everyone with full access can see it.</DialogDescription>
+          </DialogHeader>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            maxLength={300}
+            className="w-full rounded-xl border border-black/10 bg-white p-3 text-sm dark:border-white/10 dark:bg-white/[0.04]"
+          />
+          <Button className={primaryButtonClass} disabled={busy || reason.trim().length < 5} onClick={() => void make()}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Make the link
+          </Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={link !== null} onOpenChange={(open) => !open && setLink(null)}>
         <DialogContent className="rounded-2xl sm:max-w-md">
           <DialogHeader>

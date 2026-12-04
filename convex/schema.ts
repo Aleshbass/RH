@@ -3054,7 +3054,9 @@ export default defineSchema({
     ipAddress: v.optional(v.string()),
   })
     .index("by_actor_user_id_and_timestamp", ["actorUserId", "timestamp"])
-    .index("by_action_and_timestamp", ["action", "timestamp"]),
+    .index("by_action_and_timestamp", ["action", "timestamp"])
+    // Admin › Activity › Admin actions, newest first (adminAudit.ts)
+    .index("by_timestamp", ["timestamp"]),
 
   // Patients table: Core patient data (compatible with existing structure)
   patients: defineTable({

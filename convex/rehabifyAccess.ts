@@ -18,6 +18,7 @@ import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId } from "../lib/re
 import { loadPricingSettings, loadTariffs } from "./helpers/rehabifyPricing";
 import { isPhysioNetworkEligible, meetsAccessMinimum, servesRehabifyNetwork } from "./physioSetup";
 import { sessionsCommitted } from "./helpers/accessAwards";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 const OPEN_STATUSES = new Set(["submitted", "under_review", "waitlisted"]);
 const MAX_AWARD_DAYS = 180;
@@ -306,6 +307,8 @@ export const adminApprove = mutation({
     reviewNotes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "rehabifyAccess:adminApprove", args);
     const admin = await ensureUserRole(ctx, ["admin"], "rehabifyAccess:adminApprove");
     const application = await ctx.db.get(args.applicationId);
     if (!application) throw new ConvexError("Application not found.");

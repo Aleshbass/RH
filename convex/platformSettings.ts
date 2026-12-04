@@ -1,6 +1,7 @@
 import { query, mutation, type QueryCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { ensureUserRole } from "./auth";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 export const DEFAULT_REVENUE_SETTINGS = {
   rehabifyPercent: 10,
@@ -76,6 +77,8 @@ export const updatePlatformRevenueSettings = mutation({
     )),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "platformSettings:updatePlatformRevenueSettings", args);
     const admin = await ensureUserRole(ctx as any, ["admin"], "platformSettings:updatePlatformRevenueSettings");
 
     const totalPercent = args.rehabifyPercent + args.physiotherapistPercent + args.partnerPercent;
@@ -237,6 +240,8 @@ export const updatePlatformControls = mutation({
     scribeAllowedEmails: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "platformSettings:updatePlatformControls", args);
     const admin = await ensureUserRole(ctx, ["admin"], "platformSettings:updatePlatformControls");
 
     const { controls: previous, row } = await loadPlatformControls(ctx);

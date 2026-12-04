@@ -8,6 +8,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { mergeClinicPlans, UNLIMITED_SEATS, type ClinicPlanCatalogue, type SavedClinicPlans } from "../lib/clinicPlans";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 export async function loadClinicPlans(ctx: QueryCtx): Promise<ClinicPlanCatalogue> {
   const saved = await ctx.db.query("clinicPlanSettings").order("desc").first();
@@ -49,6 +50,8 @@ const planInput = v.object({
 export const adminSave = mutation({
   args: { plans: v.array(planInput), includes: v.array(v.string()), excludes: v.array(v.string()) },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "clinicPlans:adminSave", args);
     const { user } = await requireAdmin(ctx, "clinicPlans:adminSave");
     const clean = (s: string, max: number) => s.trim().slice(0, max);
     const plans: SavedClinicPlans["plans"] = [];

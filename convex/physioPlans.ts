@@ -33,6 +33,7 @@ import { appLink, publicAppUrl } from "./helpers/appUrl";
 import { insertNotification } from "./helpers/pushNotify";
 import { currentEntitlement, isIndependentPair } from "./helpers/patientPlans";
 import { DEFAULT_PHYSIO_PLAN_SETTINGS, PRO_CARD_CHECK_KOBO, dayLabel, isOutsideNigeria, naira, type PhysioPlanSettings } from "../lib/physioPlans";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 type Ctx = QueryCtx | MutationCtx;
 type Sub = Doc<"physioSubscriptions">;
@@ -1593,6 +1594,8 @@ export const adminSaveSettings = mutation({
     noticeDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "physioPlans:adminSaveSettings", args);
     const { user } = await requireAdmin(ctx, "physioPlans:adminSaveSettings");
     const patch: Record<string, unknown> = { updatedBy: user._id, updatedAt: Date.now() };
     for (const key of numKeys) {
@@ -1659,6 +1662,8 @@ export const moveLockInsInternal = internalMutation({
 export const adminGrant = mutation({
   args: { email: v.string(), days: v.number(), reason: v.string() },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "physioPlans:adminGrant", args);
     const { user: admin } = await requireAdmin(ctx, "physioPlans:adminGrant");
     const email = args.email.trim().toLowerCase();
     const physio = await ctx.db
@@ -1708,6 +1713,8 @@ export const adminSetPhysioCountry = mutation({
 export const adminRevokeGrant = mutation({
   args: { grantId: v.id("physioPlanGrants") },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "physioPlans:adminRevokeGrant", args);
     await requireAdmin(ctx, "physioPlans:adminRevokeGrant");
     await ctx.db.patch(args.grantId, { revokedAt: Date.now() });
     return null;

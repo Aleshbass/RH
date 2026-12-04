@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, QueryCtx } from "./_generated/server";
 import { ensureUserRole } from "./auth";
 import { DEFAULT_CLINIC_FEE_CONFIG, normalizeClinicFeeConfig, type ClinicFeeConfig } from "./clinicFees";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 /** The fee numbers in force: the admin's saved settings, or the defaults. */
 export async function loadClinicFeeConfig(ctx: QueryCtx): Promise<ClinicFeeConfig> {
@@ -41,6 +42,8 @@ export const updateClinicFeeSettings = mutation({
     stampDutyFromKobo: v.number(),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "clinicFeeSettings:updateClinicFeeSettings", args);
     const admin = await ensureUserRole(ctx, ["admin"], "clinicFeeSettings:updateClinicFeeSettings");
 
     const checks: [boolean, string][] = [
@@ -85,6 +88,8 @@ export const updateClinicFeeSettings = mutation({
 export const resetClinicFeeSettings = mutation({
   args: {},
   handler: async (ctx) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "clinicFeeSettings:resetClinicFeeSettings", {});
     const admin = await ensureUserRole(ctx, ["admin"], "clinicFeeSettings:resetClinicFeeSettings");
     const updatedBy = `${admin.firstName || ""} ${admin.lastName || ""}`.trim() || admin.email || "Admin";
     const existing = await ctx.db.query("clinicFeeSettings").order("desc").first();

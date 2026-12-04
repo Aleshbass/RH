@@ -12,6 +12,7 @@ import { servesRehabifyNetwork } from "./physioSetup";
 import { CITY_KEYWORDS, OTHER_AREAS, STARTING_ZONES } from "./helpers/startingZones";
 import { insertNotification } from "./helpers/pushNotify";
 import { publicAppUrl } from "./helpers/appUrl";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 /** Public: active zones and their areas, grouped by city, for the area picker. */
 export const listZones = query({
@@ -90,6 +91,8 @@ async function assertAreasUnique(ctx: any, city: string, areas: string[], except
 export const adminCreateZone = mutation({
   args: zoneFields,
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "travelZones:adminCreateZone", args);
     const admin = await ensureUserRole(ctx, ["admin"], "travelZones:adminCreateZone");
     const zone = cleanZone(args);
     if (args.active) await assertAreasUnique(ctx, zone.city, zone.areas);
@@ -108,6 +111,8 @@ export const adminCreateZone = mutation({
 export const adminUpdateZone = mutation({
   args: { zoneId: v.id("travelZones"), ...zoneFields },
   handler: async (ctx, { zoneId, ...args }) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "travelZones:adminUpdateZone", { zoneId, ...args });
     const admin = await ensureUserRole(ctx, ["admin"], "travelZones:adminUpdateZone");
     const existing = await ctx.db.get(zoneId);
     if (!existing) throw new ConvexError("Zone not found");

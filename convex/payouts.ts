@@ -16,6 +16,7 @@ import { randomString } from "./helpers/partnerShared";
 import { appLink } from "./helpers/appUrl";
 import { formatLagos } from "./helpers/lagosTime";
 import { platformAdminEmails } from "./helpers/adminRecipients";
+import { auditAdminCall } from "./helpers/adminAudit";
 import {
   CONCERN_WINDOW_MS,
   NOTE_DUE_MS,
@@ -526,6 +527,8 @@ export const adminMarkPayoutsPaid = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminMarkPayoutsPaid", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminMarkPayoutsPaid");
     const ids = [...new Set(args.payoutIds)];
     if (ids.length === 0) throw new ConvexError("Choose at least one payout.");
@@ -558,6 +561,8 @@ export const adminMarkPayoutsPaid = mutation({
 export const adminMarkPayoutFailed = mutation({
   args: { payoutId: v.id("payouts"), reason: v.string() },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminMarkPayoutFailed", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminMarkPayoutFailed");
     const payout = await ctx.db.get(args.payoutId);
     if (!payout) throw new ConvexError("Payout not found.");
@@ -575,6 +580,8 @@ export const adminMarkPayoutFailed = mutation({
 export const adminMarkPayoutProcessing = mutation({
   args: { payoutId: v.id("payouts"), transferReference: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminMarkPayoutProcessing", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminMarkPayoutProcessing");
     const payout = await ctx.db.get(args.payoutId);
     if (!payout) throw new ConvexError("Payout not found.");
@@ -591,6 +598,8 @@ export const adminMarkPayoutProcessing = mutation({
 export const adminRetryPayout = mutation({
   args: { payoutId: v.id("payouts") },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminRetryPayout", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminRetryPayout");
     const payout = await ctx.db.get(args.payoutId);
     if (!payout) throw new ConvexError("Payout not found.");
@@ -1148,6 +1157,8 @@ export const sendPayoutDueReminders = internalMutation({
 export const adminPrepareRun = mutation({
   args: {},
   handler: async (ctx) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminPrepareRun", {});
     await ensureUserRole(ctx, ["admin"], "payouts:adminPrepareRun");
     return prepareRun(ctx, Date.now());
   },
@@ -1330,6 +1341,8 @@ async function requireDraftLine(ctx: MutationCtx, payoutId: Id<"payouts">) {
 export const adminRemoveFromRun = mutation({
   args: { payoutId: v.id("payouts") },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminRemoveFromRun", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminRemoveFromRun");
     const { payout, run } = await requireDraftLine(ctx, args.payoutId);
     await ctx.db.patch(payout._id, { runId: undefined, skipRunId: run._id, updatedBy: admin._id, updatedAt: Date.now() });
@@ -1342,6 +1355,8 @@ export const adminRemoveFromRun = mutation({
 export const adminAddToRun = mutation({
   args: { payoutId: v.id("payouts") },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminAddToRun", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminAddToRun");
     const payout = await ctx.db.get(args.payoutId);
     if (!payout || payout.type !== "physiotherapist_earning") throw new ConvexError("Payout not found.");
@@ -1359,6 +1374,8 @@ export const adminAddToRun = mutation({
 export const adminHoldPayout = mutation({
   args: { payoutId: v.id("payouts"), reason: v.string() },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminHoldPayout", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminHoldPayout");
     const payout = await ctx.db.get(args.payoutId);
     if (!payout) throw new ConvexError("Payout not found.");
@@ -1385,6 +1402,8 @@ export const adminHoldPayout = mutation({
 export const adminReleasePayout = mutation({
   args: { payoutId: v.id("payouts"), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payouts:adminReleasePayout", args);
     const admin = await ensureUserRole(ctx, ["admin"], "payouts:adminReleasePayout");
     const payout = await ctx.db.get(args.payoutId);
     if (!payout) throw new ConvexError("Payout not found.");

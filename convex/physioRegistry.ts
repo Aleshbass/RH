@@ -9,6 +9,7 @@
 import { mutation, query, internalQuery, internalMutation } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { ensureUserRole } from "./auth";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 // ── Helper: Generate URL slug from license number ───────
 function generateSlug(licenseNumber: string): string {
@@ -1030,6 +1031,8 @@ export const adminGetRegistration = query({
 export const adminApprove = mutation({
   args: { id: v.id("physioRegistry") },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "physioRegistry:adminApprove", args);
     const adminUser = await ensureUserRole(ctx, ["admin"], "physioRegistry:adminApprove");
     const entry = await ctx.db.get(args.id);
     if (!entry) throw new Error("Registration not found");

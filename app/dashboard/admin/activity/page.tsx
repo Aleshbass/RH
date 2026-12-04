@@ -1,5 +1,7 @@
 'use client'
 
+import { AdminActionsPanel } from '@/components/admin/AdminActionsPanel'
+import { useAdminAccess } from '@/components/admin/shell/consoleRole'
 import { useMemo, useState } from 'react'
 import { format, formatDistanceToNow, isToday, isYesterday } from 'date-fns'
 import { Download, KeyRound, Search, Settings, ShieldAlert, ShieldCheck, Clock } from '@/components/icons'
@@ -79,6 +81,7 @@ function dayLabel(ts: number) {
 }
 
 export default function AdminActivityPage() {
+  const adminAccess = useAdminAccess()
   const [category, setCategory] = useState<CategoryFilter>('all')
   const [windowKey, setWindowKey] = useState<WindowKey>('24h')
   const [search, setSearch] = useState('')
@@ -300,6 +303,9 @@ export default function AdminActivityPage() {
           </div>
         )}
       </Panel>
+
+      {/* What admins did (full admins: it shows every admin's actions) */}
+      {adminAccess.full && <AdminActionsPanel />}
     </AdminPage>
   )
 }

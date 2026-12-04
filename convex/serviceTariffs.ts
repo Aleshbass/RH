@@ -18,6 +18,7 @@ import {
 import { loadPricingSettings, loadTariffs } from "./helpers/rehabifyPricing";
 import { NETWORK_TERMS_VERSION } from "../lib/rehabify-network-terms";
 import { isIndependentPractice } from "./physioSetup";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 /** Public: what each service costs patients (no payouts). */
 export const getCatalogue = query({
@@ -153,6 +154,8 @@ const tariffRow = v.object({
 export const adminSaveTariffs = mutation({
   args: { tariffs: v.array(tariffRow), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "serviceTariffs:adminSaveTariffs", args);
     const admin = await ensureUserRole(ctx, ["admin"], "serviceTariffs:adminSaveTariffs");
     const seen = new Set<string>();
     const rows: (ServiceTariff & { serviceId: string })[] = [];
@@ -248,6 +251,8 @@ export const adminSavePricingSettings = mutation({
     networkTermsEnforcedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "serviceTariffs:adminSavePricingSettings", args);
     const admin = await ensureUserRole(ctx, ["admin"], "serviceTariffs:adminSavePricingSettings");
     if (!Number.isInteger(args.accessCapacity) || args.accessCapacity < 0 || args.accessCapacity > 10_000) {
       throw new ConvexError("Capacity must be a whole number between 0 and 10,000");

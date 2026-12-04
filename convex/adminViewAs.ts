@@ -21,13 +21,21 @@ const TEAM_ROLES = new Set(["admin", "blog_editor", "learn_instructor"]);
 const LINK_SECONDS = 600;
 
 type Authorized = { clerkId: string; name: string; adminName: string };
-const authorizeRef = makeFunctionReference<"mutation", { userId: Id<"users"> }, Authorized>("adminViewAs:authorizeViewAs");
+const authorizeRef = makeFunctionReference<"mutation", { userId: Id<"users">; reason: string }, Authorized>("adminViewAs:authorizeViewAs");
+
+/** Why the admin needs to see the account as this person (kept in the audit trail). */
+function cleanReason(reason: string) {
+  const text = reason.trim().replace(/\s+/g, " ");
+  if (text.length < 5) throw new ConvexError("Say why you need to view as them (e.g. the support request).");
+  return text.slice(0, 300);
+}
 
 /** Checks the admin may view as this person, and logs it. Runs with the admin's own login. */
 export const authorizeViewAs = internalMutation({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), reason: v.string() },
   handler: async (ctx, args): Promise<Authorized> => {
     const { user: admin } = await requireAdmin(ctx, "adminViewAs:createViewAsLink");
+    const reason = cleanReason(args.reason);
     const target = await ctx.db.get(args.userId);
     if (!target || target.deletedAt) throw new ConvexError("That account no longer exists.");
     if (target._id === admin._id) throw new ConvexError("That's your own account.");
@@ -40,7 +48,18 @@ export const authorizeViewAs = internalMutation({
     await logSecurityEvent(ctx, "admin_view_as", {
       userId: target._id,
       status: "link_created",
-      details: { adminId: admin._id, adminName, role: target.role ?? null },
+      details: { adminId: admin._id, adminName, role: target.role ?? null, reason },
+    });
+    // Admin › Activity › Admin actions: who viewed as whom, and why
+    await ctx.db.insert("systemLogs", {
+      type: "admin_action",
+      userId: admin._id,
+      actorUserId: admin._id,
+      action: "view_as_started",
+      targetEntityType: "user",
+      targetEntityId: target._id,
+      details: { name, role: target.role ?? null, reason, minutes: LINK_SECONDS / 60 },
+      timestamp: Date.now(),
     });
     return { clerkId: target.clerkId, name, adminName };
   },
@@ -48,7 +67,7 @@ export const authorizeViewAs = internalMutation({
 
 /** A one-time, 10-minute link that opens Rehabify as this person (open it in a private window). */
 export const createViewAsLink = action({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), reason: v.string() },
   handler: async (ctx, args): Promise<{ url: string; name: string; minutes: number }> => {
     const target = await ctx.runMutation(authorizeRef, args);
     const key = process.env.CLERK_SECRET_KEY;

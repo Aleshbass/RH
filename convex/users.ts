@@ -27,6 +27,7 @@ import { isApproved } from "./helpers/careAccess";
 import { assertLicenceOnFile } from "./physioSetup";
 import { missingPolicies, recordMissingPolicyAcceptances } from "./helpers/policyAcceptance";
 import { PATIENT_CONSENT_POLICIES, POLICIES, PROFESSIONAL_SIGNUP_POLICIES } from "../lib/policies";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 // ==== QUERIES ====
 
@@ -1866,6 +1867,8 @@ export const approveUser = mutation({
     message: v.string(),
   }),
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "users:approveUser", args);
     // Verify admin access
     const currentUser = await ensureUserRole(ctx, ["admin"], "users:approveUser");
 
@@ -2011,6 +2014,8 @@ export const declineUser = mutation({
     message: v.string(),
   }),
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "users:declineUser", args);
     // Verify admin access
     const currentUser = await ensureUserRole(ctx, ["admin"], "users:declineUser");
 

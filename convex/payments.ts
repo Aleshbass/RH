@@ -11,6 +11,7 @@ import { closeInvoicePaymentLinks } from "./helpers/paymentLinks";
 import { recordInvoicePartnerCommission } from "./helpers/partnerLedger";
 import { issueReceipt } from "./helpers/receipts";
 import { recordProviderSplitFee, rehabifySubaccountCodes } from "./helpers/paystackRouting";
+import { auditAdminCall } from "./helpers/adminAudit";
 
 // Payment status enum (aligned with schema.payments.status)
 const paymentStatus = v.union(
@@ -1105,6 +1106,8 @@ export const adminRefundRequests = query({
 export const adminDecideRefund = mutation({
   args: { requestId: v.id("refundRequests"), approve: v.boolean(), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    // Admin audit trail (helpers/adminAudit.ts): only kept if this succeeds
+    await auditAdminCall(ctx, "payments:adminDecideRefund", args);
     const { user: admin } = await requireAdmin(ctx, "payments:adminDecideRefund");
     const request = await ctx.db.get(args.requestId);
     if (!request) throw new ConvexError("Refund request not found.");
