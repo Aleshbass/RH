@@ -293,6 +293,7 @@ import type * as helpers_whatsappLink from "../helpers/whatsappLink.js";
 import type * as homeVisitSafety from "../homeVisitSafety.js";
 import type * as http from "../http.js";
 import type * as imagekit from "../imagekit.js";
+import type * as jobHealth from "../jobHealth.js";
 import type * as joyAccounts from "../joyAccounts.js";
 import type * as joyAutoInvite from "../joyAutoInvite.js";
 import type * as joyConnect from "../joyConnect.js";
@@ -734,6 +735,7 @@ declare const fullApi: ApiFromModules<{
   homeVisitSafety: typeof homeVisitSafety;
   http: typeof http;
   imagekit: typeof imagekit;
+  jobHealth: typeof jobHealth;
   joyAccounts: typeof joyAccounts;
   joyAutoInvite: typeof joyAutoInvite;
   joyConnect: typeof joyConnect;

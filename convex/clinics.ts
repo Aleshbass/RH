@@ -975,9 +975,19 @@ export const getClinicPerformanceMetrics = query({
 
     const physiotherapistIds = physiotherapistProfiles.map(p => p.userId);
 
-    // Reviews system not implemented yet - return mock data
-    const averageRating = 4.5; // Mock average rating
-    const totalReviews = 0;
+    // Patients' public reviews of the clinic's physiotherapists (marketplace/reviews.ts); none = 0
+    const clinicReviews = (
+      await Promise.all(
+        physiotherapistIds.map((physioId) =>
+          ctx.db
+            .query("marketplaceReviews")
+            .withIndex("by_physio_and_status", (q) => q.eq("physiotherapistId", physioId).eq("status", "approved"))
+            .take(500)
+        )
+      )
+    ).flat();
+    const totalReviews = clinicReviews.length;
+    const averageRating = totalReviews ? Math.round((clinicReviews.reduce((s, r) => s + r.overallRating, 0) / totalReviews) * 10) / 10 : 0;
 
     // Get patient relationships and session counts
     const patientRelationships = await Promise.all(

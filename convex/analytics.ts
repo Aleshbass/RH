@@ -72,8 +72,9 @@ export const getSystemHealth = query({
       // Calculate health scores
       const databaseHealth = {
         status: "healthy" as const,
-        responseTime: Math.random() * 50 + 10, // Simulated for now
-        connections: Math.floor(Math.random() * 20) + 5,
+        // Not measured here (Convex doesn't expose them): never made-up numbers
+        responseTime: null,
+        connections: null,
         metrics: {
           totalUsers,
           activeUsersToday,
@@ -86,31 +87,31 @@ export const getSystemHealth = query({
 
       const apiHealth = {
         status: "healthy" as const,
-        responseTime: Math.random() * 100 + 20,
-        uptime: 99.9,
+        responseTime: null,
+        uptime: null, // the public status page measures uptime (statusPage.ts)
         errorRate: recentErrors.length / Math.max(1, totalUsers * 0.1), // Rough calculation
         metrics: {
-          requestsPerMinute: Math.floor(Math.random() * 100) + 50,
-          averageResponseTime: Math.random() * 200 + 100,
+          requestsPerMinute: null,
+          averageResponseTime: null,
           errorCount: recentErrors.length
         }
       }
 
       const notificationHealth = {
         status: "healthy" as const,
-        responseTime: Math.random() * 150 + 30,
-        deliveryRate: 98.5,
+        responseTime: null,
+        deliveryRate: null,
         metrics: {
-          emailsSentToday: Math.floor(Math.random() * 200) + 100,
-          smsDelivered: Math.floor(Math.random() * 50) + 25,
-          pushNotifications: Math.floor(Math.random() * 300) + 150
+          emailsSentToday: null,
+          smsDelivered: null,
+          pushNotifications: null
         }
       }
 
       return {
         overall: {
           status: "healthy" as const,
-          uptime: 99.9,
+          uptime: null,
           lastChecked: now
         },
         services: {

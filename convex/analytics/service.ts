@@ -43,15 +43,15 @@ type AnalyticsEventType = typeof AnalyticsEventTypes[keyof typeof AnalyticsEvent
 interface SystemMetrics {
   database: {
     totalDocuments: number;
-    queryPerformance: number;
-    indexEfficiency: number;
-    storageUsed: number;
+    queryPerformance: number | null;
+    indexEfficiency: number | null;
+    storageUsed: number | null;
   };
   api: {
     averageResponseTime: number;
     requestsPerMinute: number;
     errorRate: number;
-    activeConnections: number;
+    activeConnections: number | null;
   };
   notifications: {
     totalSent: number;
@@ -63,10 +63,10 @@ interface SystemMetrics {
 
 interface PlatformAnalytics {
   systemHealth: {
-    uptime: number;
+    uptime: number | null;
     responseTime: number;
     errorRate: number;
-    notificationDeliveryRate: number;
+    notificationDeliveryRate: number | null;
   };
   userMetrics: {
     totalUsers: number;
@@ -172,15 +172,15 @@ export const getSystemMetrics = internalQuery({
     return {
       database: {
         totalDocuments: totalDocs,
-        queryPerformance: 95, // Mock value
-        indexEfficiency: 98, // Mock value
-        storageUsed: totalDocs * 1024, // Mock storage calculation
+        queryPerformance: null, // not measured
+        indexEfficiency: null, // not measured
+        storageUsed: null, // not measured
       },
       api: {
         averageResponseTime: avgResponseTime,
         requestsPerMinute: apiEvents.length, // Simplified calculation
         errorRate: apiEvents.length > 0 ? (apiEvents.filter(e => e.metadata?.error).length / apiEvents.length * 100) : 0,
-        activeConnections: 0, // Mock value
+        activeConnections: null, // not measured
       },
       notifications: {
         totalSent,
@@ -267,10 +267,10 @@ export const getPlatformAnalytics = internalQuery({
 
     return {
       systemHealth: {
-        uptime: 99.9, // TODO: Implement actual uptime tracking
+        uptime: null, // the public status page measures uptime (statusPage.ts)
         responseTime: 150, // TODO: Implement actual response time tracking
         errorRate: 0.1, // TODO: Implement actual error rate tracking
-        notificationDeliveryRate: 99.5, // TODO: Implement actual delivery rate tracking
+        notificationDeliveryRate: null, // not measured
       },
       userMetrics: {
         totalUsers: (await ctx.db.query("users").collect()).length,
@@ -428,8 +428,8 @@ export const getSystemHealth = internalQuery({
       metrics: {
         errorRate,
         queueSize: pendingNotifications.length,
-        responseTime: 120, // Mock value
-        uptime: 99.8, // Mock value
+        responseTime: null, // not measured
+        uptime: null, // not measured
       },
       components: {
         database: {
