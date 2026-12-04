@@ -422,6 +422,7 @@ import type * as statusPage from "../statusPage.js";
 import type * as stream from "../stream.js";
 import type * as stream_mutations from "../stream_mutations.js";
 import type * as stream_queries from "../stream_queries.js";
+import type * as supportDesk from "../supportDesk.js";
 import type * as teamAccess from "../teamAccess.js";
 import type * as test_reminders from "../test_reminders.js";
 import type * as testing_testReminders from "../testing/testReminders.js";
@@ -855,6 +856,7 @@ declare const fullApi: ApiFromModules<{
   stream: typeof stream;
   stream_mutations: typeof stream_mutations;
   stream_queries: typeof stream_queries;
+  supportDesk: typeof supportDesk;
   teamAccess: typeof teamAccess;
   test_reminders: typeof test_reminders;
   "testing/testReminders": typeof testing_testReminders;

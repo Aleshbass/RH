@@ -168,6 +168,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     label: 'Patients & Care',
     icon: HeartPulse,
     items: [
+      { title: 'Support desk', href: a('/desk'), icon: Inbox, keywords: ['inbox', 'tickets', 'queue', 'assigned', 'overdue', 'complaints', 'problems', 'disputes'] },
       { title: 'All patients', href: a('/users?role=patient'), icon: UserRound, keywords: ['clients'] },
       { title: 'Patient journeys', href: a('/journeys'), icon: ListChecks, keywords: ['booked', 'started', 'finished', 'treatment', 'paid', 'payout', 'sessions', 'progress', 'tracking'] },
       { title: 'Inbound referrals', href: a('/referrals'), icon: Inbox, keywords: ['intake', 'routing'] },

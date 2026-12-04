@@ -41,6 +41,20 @@ export const platformOpsTables = {
     checkedAt: v.number(),
   }).index("by_user", ["userId"]),
 
+  // Admin › Support desk (supportDesk.ts): who is handling an item from any queue, by when, and a
+  // note. The item itself stays in its own table; this only adds the desk's assignment.
+  deskAssignments: defineTable({
+    kind: v.string(), // "care", "inquiry", "physio_report", "refund", "bank_transfer", "access", "safety", "agreement", "licence", "review", "visit_problem", ...
+    refId: v.string(),
+    assigneeId: v.optional(v.id("users")),
+    dueAt: v.optional(v.number()),
+    note: v.optional(v.string()),
+    updatedAt: v.number(),
+    updatedBy: v.id("users"),
+  })
+    .index("by_ref", ["kind", "refId"])
+    .index("by_assignee", ["assigneeId"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),
