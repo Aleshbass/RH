@@ -1679,6 +1679,9 @@ export default defineSchema({
     proposedBy: v.optional(v.id("users")),
     proposedAt: v.optional(v.number()),
     proposalNote: v.optional(v.string()),
+    // The front desk checked the patient in (clinicFrontDesk.markArrived); the clinician is told
+    arrivedAt: v.optional(v.number()),
+    arrivedMarkedBy: v.optional(v.id("users")),
   })
     .index("by_patient_id_and_time", ["patientId", "startTime"])
     .index("by_clinic_id_and_time", ["clinicId", "startTime"])

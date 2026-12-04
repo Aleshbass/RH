@@ -95,6 +95,8 @@ type Appointment = AppointmentLike & {
   physiotherapistId?: string
   /** Set on visits booked together as a repeat */
   repeatGroup?: string
+  /** The front desk checked them in */
+  arrivedAt?: number
   patient?: Person
   physiotherapist?: Person
 }
@@ -138,6 +140,11 @@ const busyTimesRef = makeFunctionReference<
   { physiotherapistId?: Id<'users'>; from: number; to: number },
   BusyTime[]
 >('repeatPlanner:busyTimes')
+
+// Front desk check-in: the clinician is told the patient has arrived
+const markArrivedRef = makeFunctionReference<'mutation', { appointmentId: Id<'appointments'>; arrived: boolean }, { success: boolean }>(
+  'clinicFrontDesk:markArrived'
+)
 
 // A deposit to hold a visit (Clinic settings › Missed visits)
 const depositRequestRef = makeFunctionReference<
@@ -220,6 +227,17 @@ export default function ClinicAppointmentsPage() {
   const setup = useQuery(api.clinicTools.getClinicSetupDetails, {})
 
   const updateStatus = useMutation(api.clinicTools.updateAppointmentStatus)
+  const markArrived = useMutation(markArrivedRef)
+  const setArrived = (apt: Appointment, arrived: boolean) =>
+    requireFullAccess('Check in', async () => {
+      try {
+        await markArrived({ appointmentId: apt._id as Id<'appointments'>, arrived })
+        playSound(arrived ? 'success' : 'reject')
+        toast.success(arrived ? `${personName(apt.patient, 'The patient')} has arrived. Their clinician has been told.` : 'Check-in undone')
+      } catch (err: any) {
+        toast.error(friendlyError(err, 'Could not check them in.'))
+      }
+    })
   const cancelRepeatVisits = useMutation(cancelRepeatVisitsRef)
 
   const [bookOpen, setBookOpen] = useState(false)
@@ -355,6 +373,9 @@ export default function ClinicAppointmentsPage() {
           )}
           {apt.status === 'scheduled' && apt.endTime > Date.now() && (
             <DropdownMenuItem onClick={() => setStatus(apt, 'confirmed')}>Confirm appointment</DropdownMenuItem>
+          )}
+          {isOpen && isToday(new Date(apt.startTime)) && (
+            <DropdownMenuItem onClick={() => setArrived(apt, !apt.arrivedAt)}>{apt.arrivedAt ? 'Undo check-in' : 'Mark arrived'}</DropdownMenuItem>
           )}
           {isOpen && (
             <>
@@ -783,6 +804,9 @@ function AppointmentRow({
             {personName(apt.patient, 'Patient')}
           </p>
           {statusBadge(apt)}
+          {apt.arrivedAt && OPEN_STATUSES.has(apt.status) && (
+            <StatusBadge tone="green">Arrived {format(apt.arrivedAt, 'HH:mm')}</StatusBadge>
+          )}
         </div>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-pt-muted">
           <span className="truncate">with {personName(apt.physiotherapist, 'clinician')}</span>

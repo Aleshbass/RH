@@ -302,6 +302,12 @@ export function AppointmentDrawer({
           <StatusBadge tone={status.tone} dot>
             {status.label}
           </StatusBadge>
+          {/* Checked in by the clinic's front desk */}
+          {appointment.arrivedAt && (appointment.status === 'scheduled' || appointment.status === 'confirmed') && (
+            <StatusBadge tone="green">
+              Arrived {new Date(appointment.arrivedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+            </StatusBadge>
+          )}
           <InfoTip label="What this status means">{status.explain}</InfoTip>
         </div>
         {answer && needsInvoice && (
