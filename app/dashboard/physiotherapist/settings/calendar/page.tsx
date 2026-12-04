@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { primaryButtonClass, StatusBadge } from '@/components/physio/ui';
 import { SettingsPageHeader, SettingsSection } from '@/components/physio/SettingsUI';
+import { CalendarFeedSection } from '@/components/physio/CalendarFeedSection';
 import { playSound } from '@/lib/sounds';
 
 function GoogleCalendarMark() {
@@ -88,7 +89,7 @@ export default function CalendarSettingsPage() {
         <div className="space-y-6">
             <SettingsPageHeader
                 title="Calendar sync"
-                description="Give your video sessions a Google Meet link and put them in your Google Calendar."
+                description="Put your visits in the calendar you use, and give video sessions a Google Meet link."
             />
 
             <SettingsSection>
@@ -131,6 +132,8 @@ export default function CalendarSettingsPage() {
                     </div>
                 )}
             </SettingsSection>
+
+            <CalendarFeedSection />
 
             <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
                 <AlertDialogContent>
