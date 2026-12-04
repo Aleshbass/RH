@@ -667,6 +667,9 @@ export const getClinicalNotes = query({
         mine: n.physiotherapistId === reader.user._id,
         /** Earlier wordings kept (getClinicalNoteHistory) */
         revisionCount: revisionCountOf(n),
+        /** Shared with the patient (visitNotesShared.ts) */
+        sharedWithPatientAt: n.sharedWithPatientAt ?? null,
+        patientMessage: n.patientMessage ?? null,
         voiceNote: n.voiceNoteUrl ? await resolveStoredUrl(ctx, n.voiceNoteUrl) : null,
         attachments: (
           await Promise.all(

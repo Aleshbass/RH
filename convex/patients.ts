@@ -1219,6 +1219,11 @@ export async function patientDataExport(ctx: QueryCtx, user: Doc<"users">) {
     const loans = await ctx.db.query("loanApplications").withIndex("by_patient", (q) => q.eq("patientId", user._id)).take(200);
     const programmes = await ctx.db.query("exercisePrograms").withIndex("by_patient", (q) => q.eq("patientId", user._id)).take(200);
     const payments = await ctx.db.query("payments").withIndex("by_user_id", (q) => q.eq("userId", user._id)).take(500);
+    // The clinical record: every note (current wording) and treatment plan
+    const visitNotes = (await ctx.db.query("sessionLogs").withIndex("by_patient_id_and_date", (q) => q.eq("patientId", user._id)).take(2000)).filter(
+      (n) => n.deletedAt === undefined
+    );
+    const treatmentPlans = await ctx.db.query("treatmentPlans").withIndex("by_patient", (q) => q.eq("patientId", user._id)).take(500);
 
     return {
       exportedAt: new Date().toISOString(),
@@ -1258,6 +1263,9 @@ export async function patientDataExport(ctx: QueryCtx, user: Doc<"users">) {
       exerciseProgrammes: programmes.map(({ voiceNoteStorageId: _voiceNote, ...programme }) => programme),
       // Raw gateway responses are left out; the payment record itself is included
       payments: payments.map(({ gatewayResponse: _gateway, metadata: _metadata, ...payment }) => payment),
+      // Files and recordings attached to notes are listed by reference; ask for copies if needed
+      visitNotes: visitNotes.map(({ revisions: _earlierWordings, clientId: _clientId, ...note }) => note),
+      treatmentPlans,
     };
   }
 }

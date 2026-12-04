@@ -213,13 +213,14 @@ export const createSessionLog = mutation({
       type: "session_completed",
       priority: "medium",
       status: "pending",
+      // Notes reach the patient only when the physio shares them (visitNotesShared.ts)
       payload: {
-        title: "Session Notes Available",
-        body: `Your session notes from today's appointment are now available.`,
+        title: "Visit recorded",
+        body: "Your physio has recorded today's visit.",
         data: {
           entityId: sessionLogId.toString(),
           entityType: "sessionLog",
-          actionUrl: "/dashboard/patient/sessions",
+          actionUrl: "/dashboard/patient/appointments",
         },
       },
       createdAt: Date.now(),

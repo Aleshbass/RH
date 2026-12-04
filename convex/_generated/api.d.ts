@@ -445,6 +445,7 @@ import type * as userNameBackfill from "../userNameBackfill.js";
 import type * as users from "../users.js";
 import type * as videoCalls from "../videoCalls.js";
 import type * as visitCheckIns from "../visitCheckIns.js";
+import type * as visitNotesShared from "../visitNotesShared.js";
 
 import type {
   ApiFromModules,
@@ -890,6 +891,7 @@ declare const fullApi: ApiFromModules<{
   users: typeof users;
   videoCalls: typeof videoCalls;
   visitCheckIns: typeof visitCheckIns;
+  visitNotesShared: typeof visitNotesShared;
 }>;
 
 /**

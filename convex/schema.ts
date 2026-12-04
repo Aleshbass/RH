@@ -1806,6 +1806,10 @@ export default defineSchema({
     // kept for the clinical record. Read notes through helpers/noteAccess.isLiveNote.
     deletedAt: v.optional(v.number()),
     deletedBy: v.optional(v.id("users")),
+    // Shared with the patient by its author (visitNotesShared.ts): the patient sees the
+    // assessment, goals, treatment and plan, with an optional plain-language message
+    sharedWithPatientAt: v.optional(v.number()),
+    patientMessage: v.optional(v.string()),
   })
     .index("by_appointment_id", ["appointmentId"])
     .index("by_patient_id_and_date", ["patientId", "sessionDate"])

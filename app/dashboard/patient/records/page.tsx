@@ -30,6 +30,7 @@ import {
 } from '@/components/icons'
 import { usePatientDocuments, type PatientDocument, type PatientDocumentType } from '@/lib/hooks/usePatientDocuments'
 import { programError } from '@/components/exercise-programs/errors'
+import { SharedVisitNotes } from '@/components/patient/SharedVisitNotes'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import {
@@ -192,6 +193,8 @@ export default function PatientRecordsPage() {
         description="Keep scans, reports and letters in one place, so your physio has what they need."
         info="Upload anything that helps with your care: scan results, a doctor’s letter, discharge notes or an insurance card. You decide which files your physio can open."
       />
+
+      <SharedVisitNotes />
 
       {/* Upload */}
       <Panel

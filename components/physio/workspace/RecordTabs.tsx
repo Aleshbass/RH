@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { format, formatDistanceToNow } from 'date-fns'
 import { makeFunctionReference } from 'convex/server'
-import { AlertTriangle, CheckCircle2, ChevronDown, Copy, HeartPulse, History, Loader2, Mail, Mic, NotebookPen, Paperclip, Pencil, Plus, Receipt, Ruler, Trash2 } from '@/components/icons'
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, HeartPulse, History, Loader2, Mail, Mic, NotebookPen, Paperclip, Pencil, Plus, Receipt, Ruler, Share2, Trash2 } from '@/components/icons'
 import { toast } from 'sonner'
 import type { Id } from '@/convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { DIFFICULTY_LABELS, EXERCISES_LABELS, HIGH_PAIN, MOOD_LABELS, PainPill, 
 import { NoteDrawer, type EditableNote } from './WorkspaceDrawers'
 import { NoteHistoryDrawer } from './NoteHistoryDrawer'
 import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
+import { ShareNoteDialog, type ShareableNote } from './ShareNoteDialog'
 import { DocumentManager, type DocumentType, type ManagedDocument } from '@/components/patient-documents/DocumentManager'
 import { MeasureList } from '@/components/physio/notes/MeasureList'
 import { NOTE_TYPE_LABELS, previousBySeries, type ClinicalNote } from '@/components/physio/notes/progress'
@@ -30,7 +31,15 @@ import { useOutbox, type OutboxItem } from '@/lib/offline/outbox'
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A note as getClinicalNotes returns it, with who wrote it and its history count. */
-type NoteRow = ClinicalNote & { goals?: string; authorName: string; mine: boolean; revisionCount: number }
+type NoteRow = ClinicalNote & {
+  goals?: string
+  authorName: string
+  mine: boolean
+  revisionCount: number
+  /** Shared with the patient (visitNotesShared.ts); missing on notes cached before it existed */
+  sharedWithPatientAt?: number | null
+  patientMessage?: string | null
+}
 /** A measured note from getClinicalNoteMeasures (the whole record, without text or media). */
 type MeasuredNote = Pick<ClinicalNote, '_id' | 'sessionDate' | 'noteType' | 'measures'> & { authorName: string; mine: boolean }
 
@@ -189,6 +198,7 @@ export function NotesTab({
   const [editing, setEditing] = useState<EditableNote | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [sharing, setSharing] = useState<ShareableNote | null>(null)
   // The note opened from a link, outlined for a moment so the eye finds it
   const [highlightId, setHighlightId] = useState<string | null>(null)
   // Which notes are unfolded. Until the physio opens or closes one, only the newest is open.
@@ -374,7 +384,18 @@ export function NotesTab({
                           History ({note.revisionCount})
                         </Button>
                       )}
-                      {/* Only the author edits or deletes; colleagues' notes are read-only */}
+                      {/* Only the author edits, shares or deletes; colleagues' notes are read-only */}
+                      {note.mine && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={cn('h-10 gap-1.5 px-2.5', note.sharedWithPatientAt ? 'text-pt-ink' : 'text-pt-muted hover:text-pt-ink')}
+                          onClick={() => setSharing({ _id: note._id, sharedWithPatientAt: note.sharedWithPatientAt ?? null, patientMessage: note.patientMessage ?? null })}
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                          {note.sharedWithPatientAt ? 'Shared' : 'Share'}
+                        </Button>
+                      )}
                       {note.mine && (
                         <Button
                           variant="ghost"
@@ -456,6 +477,7 @@ export function NotesTab({
       <NoteDrawer workspace={workspace} note={editing} open={editing !== null} onOpenChange={(open) => !open && setEditing(null)} />
       <NoteHistoryDrawer noteId={historyId} open={historyId !== null} onOpenChange={(open) => !open && setHistoryId(null)} />
       <DeleteNoteDialog noteId={deletingId} patientId={patientId} onOpenChange={(open) => !open && setDeletingId(null)} />
+      <ShareNoteDialog note={sharing} onOpenChange={(open) => !open && setSharing(null)} />
     </div>
   )
 }
