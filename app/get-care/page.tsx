@@ -26,6 +26,7 @@ import {
     type TravelZone,
 } from "@/components/booking/booking-shared";
 import { RehabifyLoader } from "@/components/brand/RehabifyLoader";
+import { RedFlagCheck, redFlagCheckDone } from "@/components/booking/RedFlagCheck";
 
 /** One row of api.marketplace.search.findPhysiosForService. */
 type ServicePhysio = {
@@ -112,6 +113,9 @@ function GetCare() {
     const [city, setCity] = useState("");
     const [area, setArea] = useState("");
     const prefilledRef = useRef(false);
+    // The red-flag check before choosing a physio (components/booking/RedFlagCheck.tsx)
+    const [safetyChecked, setSafetyChecked] = useState(false);
+    useEffect(() => setSafetyChecked(redFlagCheckDone()), []);
 
     const catalogue = useQuery(api.serviceTariffs.getCatalogue) as Catalogue | undefined;
     const service = catalogue?.services.find((s) => s.id === serviceId && s.bookable) ?? null;
@@ -265,6 +269,35 @@ function GetCare() {
                 </motion.section>
 
                 {pricingCopy}
+            </Frame>
+        );
+    }
+
+    // ── Before steps 2 and 3: the same red-flag check Joy asks ──
+    if (!safetyChecked) {
+        return (
+            <Frame>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setServiceId(null);
+                        syncUrl({ service: null });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-white/75 ring-1 ring-white/15 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-lime"
+                >
+                    <ArrowLeft className="h-4 w-4" aria-hidden />
+                    All services
+                </button>
+                <div className="mt-6">
+                    <RedFlagCheck
+                        cardClass={cardClass}
+                        primaryButton={primaryButton}
+                        onDone={() => {
+                            setSafetyChecked(true);
+                            window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+                        }}
+                    />
+                </div>
             </Frame>
         );
     }

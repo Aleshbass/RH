@@ -18,6 +18,7 @@ import { AlertTriangle, CheckCircle2, Loader2, WhatsApp } from '@/components/ico
 import { joyWhatsAppUrl } from '@/lib/joyWhatsApp'
 import { viewedPhysioIds } from '@/lib/viewedPhysios'
 import { cn } from '@/lib/utils'
+import { RED_FLAGS, REHABIFY_PHONE } from '@/lib/redFlags'
 
 type Format = 'online' | 'home_visit' | 'either'
 type MyAnswers =
@@ -60,19 +61,9 @@ const TOPICS = [
   'Something else',
 ]
 
-/** Joy's red-flag list (joy/backend/app/triage/self_referral.py RED_FLAG_ITEMS) */
-const RED_FLAGS = [
-  { id: '1', label: 'Chest pain, trouble breathing, or fainting' },
-  { id: '2', label: 'New weakness, numbness, or trouble speaking' },
-  { id: '3', label: 'Loss of bladder or bowel control' },
-  { id: '4', label: 'Severe or rapidly worsening pain' },
-  { id: '5', label: 'Unexplained weight loss, fever, or night sweats' },
-  { id: '6', label: 'Recent major injury or accident' },
-]
 
 const COUNTRIES = ['Nigeria', 'Ghana', 'United Kingdom', 'United States', 'Canada', 'Ireland', 'South Africa', 'Kenya', 'United Arab Emirates', 'Other']
 
-const REHABIFY_PHONE = '0806 152 5811'
 
 const SENT_KEY = 'rh_help_choose_sent'
 const SENT_FOR_MS = 24 * 60 * 60 * 1000
