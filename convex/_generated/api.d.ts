@@ -382,6 +382,7 @@ import type * as platformSettings from "../platformSettings.js";
 import type * as practice from "../practice.js";
 import type * as presence from "../presence.js";
 import type * as progressReports from "../progressReports.js";
+import type * as promoCodes from "../promoCodes.js";
 import type * as public_ from "../public.js";
 import type * as push from "../push.js";
 import type * as pushAlerts from "../pushAlerts.js";
@@ -822,6 +823,7 @@ declare const fullApi: ApiFromModules<{
   practice: typeof practice;
   presence: typeof presence;
   progressReports: typeof progressReports;
+  promoCodes: typeof promoCodes;
   public: typeof public_;
   push: typeof push;
   pushAlerts: typeof pushAlerts;

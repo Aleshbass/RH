@@ -4008,6 +4008,11 @@ export default defineSchema({
   marketplaceBookings: defineTable({
     // "test": paid with a Paystack test key, so no real money moved. Left out of every money figure (admin/testPayments.ts)
     paystackMode: v.optional(v.union(v.literal("test"), v.literal("live"))),
+    // A promo or invite code taken off at checkout (promoCodes.ts): out of Rehabify's share only.
+    // undiscountedKobo is the price before it, so the code can be swapped or removed.
+    promoCode: v.optional(v.string()),
+    promoDiscountKobo: v.optional(v.number()),
+    undiscountedKobo: v.optional(v.number()),
     // Admin-scheduled Joy virtual consultations are paid before a clinician
     // and time are allocated, so they intentionally have no provider yet.
     physiotherapistId: v.optional(v.id("users")),

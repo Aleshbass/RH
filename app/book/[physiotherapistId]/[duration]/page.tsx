@@ -57,6 +57,15 @@ import {
     type TravelZone,
     type TreatmentPrefs,
 } from "@/components/booking/booking-shared";
+import { makeFunctionReference } from "convex/server";
+
+// By name: the generated `api` type is at TypeScript's depth limit (TS2589)
+const applyPromoRef = makeFunctionReference<
+    "mutation",
+    { bookingId: Id<"marketplaceBookings">; code: string },
+    { label: string; discountNaira: number; payNaira: number }
+>("promoCodes:applyCode");
+const removePromoRef = makeFunctionReference<"mutation", { bookingId: Id<"marketplaceBookings"> }, { payNaira: number }>("promoCodes:removeCode");
 
 type BookingStep = "service" | "area" | "time" | "details";
 
@@ -190,6 +199,8 @@ function BookingFlow() {
     const [patientAddress, setPatientAddress] = useState("");
     const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
     const [notes, setNotes] = useState("");
+    // A promo or invite code, taken off before checkout (convex/promoCodes.ts; signed-in patients)
+    const [promoCode, setPromoCode] = useState("");
     const [treatmentPrefs, setTreatmentPrefs] = useState<TreatmentPrefs | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     // "I agree" to the Booking and Payment policies, recorded with the booking (lib/policies.ts)
@@ -246,6 +257,8 @@ function BookingFlow() {
     const createBooking = useMutation(api.marketplace.booking.createServiceBooking);
     const guestCreateBooking = useMutation(api.marketplace.booking.guestCreateServiceBooking);
     const cancelUnpaid = useMutation(api.marketplace.booking.cancelUnpaidMarketplaceBooking);
+    const applyPromo = useMutation(applyPromoRef);
+    const removePromo = useMutation(removePromoRef);
     const saveTreatmentPrefs = useMutation(api.marketplace.matching.savePatientTreatmentPrefs);
 
     // ── Treatment prefs from /start-treatment ──
@@ -492,6 +505,22 @@ function BookingFlow() {
                 };
                 bookingId = result.bookingId as string;
                 rememberAttempt({ bookingId, key });
+            }
+
+            // The code (or none): the booking's price is set before Paystack is asked to charge it
+            if (isSignedIn) {
+                try {
+                    if (promoCode.trim()) {
+                        const applied = await applyPromo({ bookingId: bookingId as Id<"marketplaceBookings">, code: promoCode });
+                        toast.success(`${applied.label}: you pay ₦${applied.payNaira.toLocaleString("en-NG")}`);
+                    } else {
+                        await removePromo({ bookingId: bookingId as Id<"marketplaceBookings"> });
+                    }
+                } catch (err) {
+                    playSound("error");
+                    toast.error(convexErrorMessage(err, "That code couldn't be used."));
+                    return;
+                }
             }
 
             const checkout = await startMarketplaceCheckout({ bookingId, email, phone, name });
@@ -972,6 +1001,23 @@ function BookingFlow() {
                             rows={3}
                         />
                     </div>
+
+                    {isSignedIn && (
+                        <div>
+                            <label htmlFor="promo" className="mb-1.5 block text-sm font-semibold">
+                                Promo or invite code <span className="font-normal text-rh-night/50">(optional)</span>
+                            </label>
+                            <input
+                                id="promo"
+                                value={promoCode}
+                                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                                placeholder="e.g. WELCOME10"
+                                autoComplete="off"
+                                className={fieldClass}
+                            />
+                            <p className="mt-1 text-xs text-rh-night/50">Taken off before you pay.</p>
+                        </div>
+                    )}
 
                     {/* Price */}
                     <div className="rounded-2xl border border-rh-night/10 p-4">

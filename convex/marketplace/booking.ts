@@ -41,6 +41,7 @@ import { recordPolicyAcceptances } from "../helpers/policyAcceptance";
 import { CHECKOUT_POLICIES } from "../../lib/policies";
 import { providerResponseDueAt } from "../../lib/bookingResponse";
 import { issueReceipt } from "../helpers/receipts";
+import { onPromoBookingPaid } from "../promoCodes";
 import { makeFunctionReference } from "convex/server";
 import { queueJoyBookingCancelled } from "../helpers/joyEvents";
 
@@ -669,6 +670,8 @@ export async function completeMarketplaceBookingCore(ctx: any, bookingId: any, o
         });
         if (booking.accessAwardId) await useAwardSession(ctx, booking.accessAwardId);
         await issueBookingReceipt(ctx, { ...booking, paymentReference: args.paymentReference }, options, paidAt);
+        // A promo or invite code on it: its use counted, and an inviting friend's reward issued
+        await onPromoBookingPaid(ctx, booking);
 
         if (needsAccept) {
             await askPhysioToRespond(ctx, booking, responseDueAt!);
@@ -693,6 +696,16 @@ function needsProviderAcceptance(booking: Doc<"marketplaceBookings">) {
     return booking.sourceSystem !== "joy_ai" && booking.scheduledBy === "patient" && Boolean(booking.pricingModel);
 }
 
+/** Receipt lines that add up to what was paid: the session, travel, and a code's discount. */
+function receiptLines(paid: number, travel: number, discount: number, serviceName: string, zone?: string, code?: string) {
+    const lines: { label: string; amountKobo: number }[] = [];
+    const sessionKobo = paid + discount - (travel > 0 && paid + discount > travel ? travel : 0);
+    lines.push({ label: serviceName, amountKobo: sessionKobo });
+    if (travel > 0 && paid + discount > travel) lines.push({ label: `Travel${zone ? ` (${zone})` : ""}`, amountKobo: travel });
+    if (discount > 0) lines.push({ label: `Code ${code ?? ""}`.trim(), amountKobo: -discount });
+    return lines;
+}
+
 /** The receipt for what the patient paid (service, travel). Idempotent per payment reference. */
 async function issueBookingReceipt(ctx: any, booking: Doc<"marketplaceBookings">, options: CompletionOptions, paidAt: number) {
     if (options.paymentMethod === "free" || !booking.paymentReference) return;
@@ -713,7 +726,7 @@ async function issueBookingReceipt(ctx: any, booking: Doc<"marketplaceBookings">
         description: [service?.name ?? "Physiotherapy session", physioName && `with ${physioName}`, booking.sessionDate && lagosDateTime(booking.sessionDate)]
             .filter(Boolean)
             .join(", "),
-        lines: travel > 0 && paid > travel ? [{ label: service?.name ?? "Session", amountKobo: paid - travel }, { label: `Travel${booking.travelZoneName ? ` (${booking.travelZoneName})` : ""}`, amountKobo: travel }] : [{ label: service?.name ?? "Session", amountKobo: paid }],
+        lines: receiptLines(paid, travel, booking.promoDiscountKobo ?? 0, service?.name ?? "Session", booking.travelZoneName, booking.promoCode),
         reference: booking.paymentReference,
         dedupeKey: booking.paymentReference,
         paidAt,

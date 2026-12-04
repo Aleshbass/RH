@@ -92,6 +92,52 @@ export const platformOpsTables = {
     .index("by_status", ["status", "dueAt"])
     .index("by_person", ["personUserId"]),
 
+  // Platform promo codes for Rehabify Care bookings (promoCodes.ts). Rehabify gives the discount
+  // out of its own share; the physio's payout never changes. A referral reward is a code too.
+  promoCodes: defineTable({
+    code: v.string(), // upper case, e.g. "WELCOME10"
+    kind: v.union(v.literal("percent"), v.literal("amount")),
+    value: v.number(), // percent (1-100) or naira
+    maxUses: v.optional(v.number()),
+    uses: v.number(), // paid bookings that used it
+    newPatientsOnly: v.boolean(), // only for someone who hasn't paid for a Care booking before
+    expiresAt: v.optional(v.number()),
+    active: v.boolean(),
+    source: v.union(v.literal("admin"), v.literal("referral_reward")),
+    ownerUserId: v.optional(v.id("users")), // a reward code: only this patient can use it
+    note: v.optional(v.string()),
+    createdBy: v.optional(v.id("users")),
+    createdAt: v.number(),
+  })
+    .index("by_code", ["code"])
+    .index("by_owner", ["ownerUserId"]),
+
+  // A patient's own invite code (promoCodes.ts): a friend gets money off their first Care booking,
+  // and the patient gets a reward code once the friend has paid
+  patientReferralCodes: defineTable({
+    userId: v.id("users"),
+    code: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_code", ["code"]),
+
+  // A code used on a booking: applied at checkout, "paid" once the booking is paid
+  promoRedemptions: defineTable({
+    bookingId: v.id("marketplaceBookings"),
+    patientId: v.id("users"),
+    code: v.string(),
+    promoCodeId: v.optional(v.id("promoCodes")),
+    referrerUserId: v.optional(v.id("users")), // an invite code's owner
+    discountKobo: v.number(),
+    status: v.union(v.literal("applied"), v.literal("paid"), v.literal("removed")),
+    createdAt: v.number(),
+    paidAt: v.optional(v.number()),
+  })
+    .index("by_booking", ["bookingId"])
+    .index("by_patient", ["patientId"])
+    .index("by_code", ["code", "status"]),
+
   // Small admin switches and values for operations (helpers/opsSettings.ts), one row per key
   opsSettings: defineTable({
     key: v.string(),
