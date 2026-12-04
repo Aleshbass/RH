@@ -265,9 +265,10 @@ export const clinicBusinessTables = {
 
   // ─── Patient forms: intake and consent with e-signature (convex/clinicForms.ts) ───
 
-  // A form the clinic sends patients
+  // A form the clinic (or an independent physio: physioId, helpers/practiceScope.ts) sends patients
   clinicForms: defineTable({
-    clinicId: v.id("clinics"),
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     title: v.string(),
     kind: v.union(v.literal("intake"), v.literal("consent"), v.literal("other")),
     intro: v.optional(v.string()),
@@ -279,11 +280,14 @@ export const clinicBusinessTables = {
     active: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_clinic", ["clinicId"]),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
 
   // One form sent to one patient, opened at /f/<token> without signing in, and their answers
   clinicFormRequests: defineTable({
-    clinicId: v.id("clinics"),
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
     formId: v.id("clinicForms"),
     patientId: v.id("users"),
     token: v.string(),
@@ -305,7 +309,9 @@ export const clinicBusinessTables = {
   })
     .index("by_token", ["token"])
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
-    .index("by_clinic_and_status", ["clinicId", "status"]),
+    .index("by_clinic_and_status", ["clinicId", "status"])
+    .index("by_physio_and_patient", ["physioId", "patientId"])
+    .index("by_physio_and_status", ["physioId", "status"]),
 
   // ─── Staff pay, expenses and profit (convex/clinicMoney.ts) ───
 

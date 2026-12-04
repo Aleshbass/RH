@@ -105,7 +105,7 @@ export function SendFormsDrawer({
       ) : forms === undefined ? (
         <p className="text-sm text-pt-muted">Loading…</p>
       ) : active.length === 0 ? (
-        <p className="rounded-xl bg-pt-sunken px-4 py-3 text-sm text-pt-muted">No forms yet. Add them in Patients › Forms (ready-made intake and consent forms are there).</p>
+        <p className="rounded-xl bg-pt-sunken px-4 py-3 text-sm text-pt-muted">No forms yet. Add them under Forms &amp; letters (ready-made intake and consent forms are there).</p>
       ) : (
         <ul className="divide-y divide-pt-line rounded-2xl border border-pt-line">
           {active.map((form) => (

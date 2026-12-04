@@ -238,6 +238,42 @@ export function ClinicAccessProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/**
+ * An independent physio's own practice (helpers/practiceScope.ts): the clinic tools (forms,
+ * letters, packages, HMO, missed visits) work the same, with every page theirs. The server
+ * still checks everything; this only lets the shared panels render.
+ */
+export function SoloPracticeAccessProvider({ name, logoUrl, children }: { name: string; logoUrl?: string | null; children: ReactNode }) {
+  const value: ClinicAccessContextType = {
+    isReadOnly: false,
+    isPendingApproval: false,
+    isOnboardingIncomplete: false,
+    isDeclined: false,
+    isOwner: true,
+    isStaff: false,
+    staffKind: 'owner',
+    isClinician: false,
+    firstName: null,
+    hasOwnPhysioPortal: false,
+    isSuspended: false,
+    isClinicSuspended: false,
+    clinicSuspendedReason: null,
+    isBillingReadOnly: false,
+    canUse: () => true,
+    clinicName: name,
+    logoUrl: logoUrl ?? null,
+    roleName: null,
+    isLoaded: true,
+    nonMember: null,
+    requireFullAccess: (_actionName, callback) => {
+      callback?.()
+      return true
+    },
+    openOnboardingWizard: () => {},
+  }
+  return <ClinicAccessContext.Provider value={value}>{children}</ClinicAccessContext.Provider>
+}
+
 export function useClinicAccess() {
   const context = useContext(ClinicAccessContext)
   if (!context) {

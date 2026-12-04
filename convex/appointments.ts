@@ -14,6 +14,7 @@ import { isGoogleBusy } from "./helpers/slotHolds";
 import { requireClinicCareAccess } from "./helpers/careAccess";
 import { pastVisitDaysOf, pastVisitRefusal } from "./helpers/careTeam";
 import { usePackageForVisit } from "./helpers/packageSessions";
+import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSend";
 import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
 import {
   CLEAR_PROPOSAL,
@@ -352,6 +353,15 @@ export const createAppointment = mutation({
       },
       createdAt: Date.now(),
     });
+
+    // A first visit: the practice's "before the first visit" forms go out (the clinic's for a
+    // clinic patient, the physio's own otherwise)
+    if (relationship.clinicId) {
+      const clinic = await ctx.db.get(relationship.clinicId);
+      if (clinic) await sendFirstVisitForms(ctx, clinicFormPractice(clinic), args.patientId, firstUpcoming.id);
+    } else {
+      await sendFirstVisitForms(ctx, { physioId: user._id, name: physiotherapistName }, args.patientId, firstUpcoming.id);
+    }
 
     // Auto-create video room for telehealth appointments
     if (args.appointmentType === 'telehealth') {

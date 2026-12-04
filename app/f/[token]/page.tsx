@@ -65,7 +65,7 @@ export default function PatientFormPage() {
     return (
       <Shell>
         <h1 className="text-xl font-semibold">This link isn&apos;t working</h1>
-        <p className="mt-2 text-rh-ink/70">Ask your clinic to send the form again.</p>
+        <p className="mt-2 text-rh-ink/70">Ask your physiotherapist or clinic to send the form again.</p>
       </Shell>
     )
   }

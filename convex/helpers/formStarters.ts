@@ -28,7 +28,8 @@ export type StarterForm = {
 /** "None of these" in a red-flag question means no red flags. */
 export const NONE_OF_THESE = "None of these";
 
-export const FORM_STARTERS = (clinicName: string): StarterForm[] => [
+/** `solo`: an independent physio's own practice, named after them (helpers/practiceScope.ts). */
+export const FORM_STARTERS = (clinicName: string, solo = false): StarterForm[] => [
   {
     key: "intake",
     title: "New patient form",
@@ -94,11 +95,13 @@ export const FORM_STARTERS = (clinicName: string): StarterForm[] => [
     requireSignature: true,
     autoSend: true,
     consentText: [
-      `I agree to be assessed and treated by the physiotherapists of ${clinicName}.`,
+      solo ? `I agree to be assessed and treated by ${clinicName}, physiotherapist.` : `I agree to be assessed and treated by the physiotherapists of ${clinicName}.`,
       "The physiotherapist will explain what they find and the treatment they suggest, including its benefits, its risks and other options. Assessment can include touching the area being examined and watching how I move, so I may be asked to wear shorts or loose clothing.",
       "Treatment can include exercise, hands-on treatment, taping, electrotherapy and advice. Some soreness for a day or two is normal. Serious side effects are rare, and the physiotherapist will tell me about any that apply to the treatment they suggest.",
       "I can ask questions at any time, ask for a chaperone, and say no to or stop any part of my assessment or treatment.",
-      "I have told the clinic about my health, medicines and any changes, and I will tell them if anything changes.",
+      solo
+        ? "I have told my physiotherapist about my health, medicines and any changes, and I will tell them if anything changes."
+        : "I have told the clinic about my health, medicines and any changes, and I will tell them if anything changes.",
     ].join("\n\n"),
     fields: [{ id: "chaperone", type: "yes_no", label: "Would you like a chaperone during your sessions?", required: false }],
   },
@@ -109,11 +112,11 @@ export const FORM_STARTERS = (clinicName: string): StarterForm[] => [
     requireSignature: true,
     autoSend: true,
     consentText: [
-      `${clinicName} keeps a record of your care: your details, assessment, treatment notes, exercise programmes and payments. We use it to treat you, run the clinic and meet our legal duties, as the Nigeria Data Protection Act 2023 allows.`,
+      `${clinicName} keeps a record of your care: your details, assessment, treatment notes, exercise programmes and payments. We use it to treat you, run ${solo ? "the practice" : "the clinic"} and meet our legal duties, as the Nigeria Data Protection Act 2023 allows.`,
       "Your record is kept on Rehabify Health, the secure system we use. Rehabify keeps it for us and does not use it for anything else.",
       "We share your information only with the people treating you, and with others (such as your doctor or your HMO) only when it is needed for your care or payment, or the law requires it.",
       "We may contact you by phone, SMS, email or WhatsApp about your visits and care.",
-      "You can ask to see your record, have mistakes corrected, or have it deleted when we no longer need to keep it. Ask at the front desk.",
+      `You can ask to see your record, have mistakes corrected, or have it deleted when we no longer need to keep it. ${solo ? "Just ask your physiotherapist." : "Ask at the front desk."}`,
     ].join("\n\n"),
     fields: [],
   },

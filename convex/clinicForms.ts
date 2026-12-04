@@ -1,27 +1,58 @@
 /**
- * Patient forms for clinics (owner, 4 Dec 2026): a new-patient intake form and consent forms the
- * patient signs before their first visit. The clinic builds its forms (or starts from ready-made
- * ones), sends them as a link (/f/<token>, no sign-in) by WhatsApp, email and the patient app,
- * and keeps exactly what was sent, the answers and the signature, with a fingerprint (SHA-256).
- * Forms marked "send before the first visit" go by themselves when a first visit is booked.
+ * Patient forms for clinics and independent physios (owner, 4 Dec 2026): a new-patient intake
+ * form and consent forms the patient signs before their first visit. The practice builds its
+ * forms (or starts from ready-made ones), sends them as a link (/f/<token>, no sign-in) by
+ * WhatsApp, email and the patient app, and keeps exactly what was sent, the answers and the
+ * signature, with a fingerprint (SHA-256). Forms marked "send before the first visit" go by
+ * themselves when a first visit is booked. A practice is a clinic or a solo physio
+ * (helpers/practiceScope.ts).
  */
 import { ConvexError, v, type Infer } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { assertPatientInClinic, canUseArea, getClinicMemberOrNull, requireClinicWrite, type ClinicMember } from "./clinicTools";
+import {
+  assertPatientInPractice,
+  getPractice,
+  getPracticeOrNull,
+  inPractice,
+  logPracticeActivity,
+  practiceCan,
+  practiceKey,
+  practiceOfRecord,
+  type Practice,
+} from "./helpers/practiceScope";
 import { formAnswerValidator, formFieldValidator } from "./schema/clinicBusiness";
 import { FORM_STARTERS, NONE_OF_THESE } from "./helpers/formStarters";
 import { sha256Hex } from "./helpers/exerciseCrypto";
 import { insertNotification } from "./helpers/pushNotify";
-import { logClinicActivity } from "./helpers/clinicActivity";
-import { emailForms, formLink, sendOne } from "./helpers/clinicFormSend";
+import { emailForms, formLink, practiceForms, sendOne } from "./helpers/clinicFormSend";
 
 type Field = Infer<typeof formFieldValidator>;
 type Answer = Infer<typeof formAnswerValidator>;
 
 
-function assertFormsAccess(member: ClinicMember) {
-  if (!canUseArea(member, "patients")) throw new ConvexError("Your role doesn't include Patients. Ask the clinic owner for access.");
+function assertFormsAccess(practice: Practice) {
+  if (!practiceCan(practice, "patients")) throw new ConvexError("Your role doesn't include Patients. Ask the clinic owner for access.");
+}
+
+/** The practice's requests in one status, newest first. */
+async function requestsByStatus(ctx: QueryCtx, practice: Practice, status: "sent" | "completed", take: number) {
+  if (practice.clinicId) {
+    const clinicId = practice.clinicId;
+    return await ctx.db
+      .query("clinicFormRequests")
+      .withIndex("by_clinic_and_status", (q) => q.eq("clinicId", clinicId).eq("status", status))
+      .order("desc")
+      .take(take);
+  }
+  const physioId = practice.physioId!;
+  return (
+    await ctx.db
+      .query("clinicFormRequests")
+      .withIndex("by_physio_and_status", (q) => q.eq("physioId", physioId).eq("status", status))
+      .order("desc")
+      .take(take)
+  ).filter((r) => !r.clinicId);
 }
 
 function cleanFields(fields: Field[]): Field[] {
@@ -58,9 +89,9 @@ function cleanFields(fields: Field[]): Field[] {
 export const listForms = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx, "patients");
-    if (!member) return null;
-    const forms = await ctx.db.query("clinicForms").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).collect();
+    const practice = await getPracticeOrNull(ctx, "patients");
+    if (!practice) return null;
+    const forms = await practiceForms(ctx, practice);
     return forms
       .sort((a, b) => Number(b.active) - Number(a.active) || a.createdAt - b.createdAt)
       .map((f) => ({
@@ -91,7 +122,7 @@ export const saveForm = mutation({
     active: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "patients");
+    const practice = await getPractice(ctx, "patients", { write: true });
     const title = args.title.trim();
     if (!title || title.length > 120) throw new ConvexError("Give the form a title (up to 120 characters).");
     const consentText = args.consentText?.trim() || undefined;
@@ -110,15 +141,15 @@ export const saveForm = mutation({
     };
     if (args.formId) {
       const form = await ctx.db.get(args.formId);
-      if (!form || form.clinicId !== member.clinic._id) throw new ConvexError("Form not found.");
+      if (!form || !inPractice(practice, form)) throw new ConvexError("Form not found.");
       // Forms already sent keep the copy they were sent with
       await ctx.db.patch(form._id, { ...values, active: args.active ?? form.active });
       return { formId: form._id };
     }
-    const count = (await ctx.db.query("clinicForms").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).collect()).length;
+    const count = (await practiceForms(ctx, practice)).length;
     if (count >= 40) throw new ConvexError("You can keep up to 40 forms.");
-    const formId = await ctx.db.insert("clinicForms", { clinicId: member.clinic._id, ...values, active: true, createdAt: Date.now() });
-    await logClinicActivity(ctx, { clinicId: member.clinic._id, actorUserId: member.user._id, action: "clinic_form_created", entityType: "clinicForm", entityId: formId, details: { title } });
+    const formId = await ctx.db.insert("clinicForms", { ...practiceKey(practice), ...values, active: true, createdAt: Date.now() });
+    await logPracticeActivity(ctx, practice, { action: "clinic_form_created", entityType: "clinicForm", entityId: formId, details: { title } });
     return { formId };
   },
 });
@@ -127,14 +158,14 @@ export const saveForm = mutation({
 export const addStarterForms = mutation({
   args: {},
   handler: async (ctx) => {
-    const member = await requireClinicWrite(ctx, "patients");
-    const existing = await ctx.db.query("clinicForms").withIndex("by_clinic", (q) => q.eq("clinicId", member.clinic._id)).collect();
+    const practice = await getPractice(ctx, "patients", { write: true });
+    const existing = await practiceForms(ctx, practice);
     const titles = new Set(existing.map((f) => f.title.toLowerCase()));
     let added = 0;
-    for (const starter of FORM_STARTERS(member.clinic.name)) {
+    for (const starter of FORM_STARTERS(practice.name, practice.kind === "solo")) {
       if (titles.has(starter.title.toLowerCase())) continue;
       await ctx.db.insert("clinicForms", {
-        clinicId: member.clinic._id,
+        ...practiceKey(practice),
         title: starter.title,
         kind: starter.kind,
         intro: starter.intro,
@@ -160,22 +191,19 @@ export const addStarterForms = mutation({
 export const sendForms = mutation({
   args: { patientId: v.id("users"), formIds: v.array(v.id("clinicForms")), email: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const member = await requireClinicWrite(ctx, "patients");
-    const { clinic } = member;
-    await assertPatientInClinic(ctx, clinic, args.patientId);
+    const practice = await getPractice(ctx, "patients", { write: true });
+    await assertPatientInPractice(ctx, practice, args.patientId);
     if (args.formIds.length === 0) throw new ConvexError("Choose a form to send.");
     const links: { title: string; token: string; url: string }[] = [];
     for (const formId of [...new Set(args.formIds)].slice(0, 10)) {
       const form = await ctx.db.get(formId);
-      if (!form || form.clinicId !== clinic._id) throw new ConvexError("Form not found.");
-      const sent = await sendOne(ctx, clinic, form, args.patientId, { sentBy: member.user._id, skipIfCompleted: false });
+      if (!form || !inPractice(practice, form)) throw new ConvexError("Form not found.");
+      const sent = await sendOne(ctx, practice, form, args.patientId, { sentBy: practice.user._id, skipIfCompleted: false });
       if (sent) links.push({ title: sent.title, token: sent.token, url: formLink(sent.token) });
     }
     const patient = await ctx.db.get(args.patientId);
-    const emailed = args.email !== false ? await emailForms(ctx, clinic, patient, links) : false;
-    await logClinicActivity(ctx, {
-      clinicId: clinic._id,
-      actorUserId: member.user._id,
+    const emailed = args.email !== false ? await emailForms(ctx, practice, patient, links) : false;
+    await logPracticeActivity(ctx, practice, {
       action: "clinic_forms_sent",
       entityType: "user",
       entityId: args.patientId,
@@ -189,9 +217,9 @@ export const sendForms = mutation({
 export const cancelFormRequest = mutation({
   args: { requestId: v.id("clinicFormRequests") },
   handler: async (ctx, { requestId }) => {
-    const member = await requireClinicWrite(ctx, "patients");
+    const practice = await getPractice(ctx, "patients", { write: true });
     const request = await ctx.db.get(requestId);
-    if (!request || request.clinicId !== member.clinic._id) throw new ConvexError("Form not found.");
+    if (!request || !inPractice(practice, request)) throw new ConvexError("Form not found.");
     if (request.status !== "sent") throw new ConvexError("Only a form that hasn't been filled in can be withdrawn.");
     await ctx.db.patch(request._id, { status: "cancelled" });
     return { success: true };
@@ -202,13 +230,20 @@ export const cancelFormRequest = mutation({
 export const getPatientForms = query({
   args: { patientId: v.id("users") },
   handler: async (ctx, { patientId }) => {
-    const member = await getClinicMemberOrNull(ctx);
-    if (!member) return null;
-    assertFormsAccess(member);
-    const requests = await ctx.db
-      .query("clinicFormRequests")
-      .withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", member.clinic._id).eq("patientId", patientId))
-      .collect();
+    const practice = await getPracticeOrNull(ctx);
+    if (!practice) return null;
+    assertFormsAccess(practice);
+    const requests = practice.clinicId
+      ? await ctx.db
+          .query("clinicFormRequests")
+          .withIndex("by_clinic_and_patient", (q) => q.eq("clinicId", practice.clinicId!).eq("patientId", patientId))
+          .collect()
+      : (
+          await ctx.db
+            .query("clinicFormRequests")
+            .withIndex("by_physio_and_patient", (q) => q.eq("physioId", practice.physioId!).eq("patientId", patientId))
+            .collect()
+        ).filter((r) => !r.clinicId);
     return requests
       .sort((a, b) => b.sentAt - a.sentAt)
       .map((r) => ({
@@ -234,18 +269,10 @@ export const getPatientForms = query({
 export const getWaitingForms = query({
   args: {},
   handler: async (ctx) => {
-    const member = await getClinicMemberOrNull(ctx, "patients");
-    if (!member) return null;
-    const waiting = await ctx.db
-      .query("clinicFormRequests")
-      .withIndex("by_clinic_and_status", (q) => q.eq("clinicId", member.clinic._id).eq("status", "sent"))
-      .order("desc")
-      .take(200);
-    const done = await ctx.db
-      .query("clinicFormRequests")
-      .withIndex("by_clinic_and_status", (q) => q.eq("clinicId", member.clinic._id).eq("status", "completed"))
-      .order("desc")
-      .take(30);
+    const practice = await getPracticeOrNull(ctx, "patients");
+    if (!practice) return null;
+    const waiting = await requestsByStatus(ctx, practice, "sent", 200);
+    const done = await requestsByStatus(ctx, practice, "completed", 30);
     const names = new Map<string, string>();
     const nameOf = async (id: Id<"users">) => {
       if (!names.has(id)) {
@@ -277,18 +304,19 @@ export const getFormByToken = query({
   handler: async (ctx, { token }) => {
     const request = await ctx.db.query("clinicFormRequests").withIndex("by_token", (q) => q.eq("token", token.trim())).first();
     if (!request) return null;
-    const [clinic, patient] = await Promise.all([ctx.db.get(request.clinicId), ctx.db.get(request.patientId)]);
-    if (!clinic) return null;
+    const [practice, patient] = await Promise.all([practiceOfRecord(ctx, request), ctx.db.get(request.patientId)]);
+    if (!practice) return null;
     // Offered after a 9 or 10 on "would you recommend us"
-    const page = request.snapshot.fields.some((f) => f.purpose === "recommend")
-      ? await ctx.db.query("clinicPublicPages").withIndex("by_clinic", (q) => q.eq("clinicId", clinic._id)).first()
-      : null;
+    const page =
+      practice.clinicId && request.snapshot.fields.some((f) => f.purpose === "recommend")
+        ? await ctx.db.query("clinicPublicPages").withIndex("by_clinic", (q) => q.eq("clinicId", practice.clinicId!)).first()
+        : null;
     return {
       reviewLink: page?.reviewLink ?? null,
       status: request.status,
-      clinicName: clinic.name,
-      clinicLogoUrl: clinic.logoUrl ?? null,
-      clinicPhone: clinic.contactPhone ?? null,
+      clinicName: practice.name,
+      clinicLogoUrl: practice.logoUrl,
+      clinicPhone: practice.phone,
       firstName: patient?.firstName ?? null,
       // A patient's own name to sign with, so a typed signature can be checked against it
       fullName: patient ? `${patient.firstName ?? ""} ${patient.lastName ?? ""}`.trim() : null,
@@ -333,9 +361,9 @@ export const submitFormByToken = mutation({
   },
   handler: async (ctx, args) => {
     const request = await ctx.db.query("clinicFormRequests").withIndex("by_token", (q) => q.eq("token", args.token.trim())).first();
-    if (!request) throw new ConvexError("This form link isn't valid. Ask the clinic to send it again.");
+    if (!request) throw new ConvexError("This form link isn't valid. Ask your physiotherapist or clinic to send it again.");
     if (request.status === "completed") throw new ConvexError("This form is already filled in. Thank you.");
-    if (request.status === "cancelled") throw new ConvexError("The clinic withdrew this form. Ask them for the current one.");
+    if (request.status === "cancelled") throw new ConvexError("This form was withdrawn. Ask your physiotherapist or clinic for the current one.");
     const { snapshot } = request;
     const byId = new Map(args.answers.map((a) => [a.fieldId, a.value]));
     const answers: Answer[] = [];
@@ -345,7 +373,7 @@ export const submitFormByToken = mutation({
       if (problem) throw new ConvexError(problem);
       answers.push({ fieldId: field.id, value: value === undefined || value === "" ? null : value });
     }
-    if (snapshot.consentText && !args.agreed) throw new ConvexError("Please tick that you agree, or speak to the clinic first.");
+    if (snapshot.consentText && !args.agreed) throw new ConvexError("Please tick that you agree, or speak to your physiotherapist first.");
     const signatureName = args.signatureName?.trim().replace(/\s+/g, " ");
     const drawing = args.signatureDrawing?.trim();
     if (snapshot.requireSignature) {
@@ -383,12 +411,13 @@ export const submitFormByToken = mutation({
       if (profile && !profile.referralSource) await ctx.db.patch(profile._id, { referralSource: heard.slice(0, 120) });
     }
 
-    // The clinic hears it's done; red flags go to the treating clinician too
-    const clinic = await ctx.db.get(request.clinicId);
+    // The practice hears it's done (the clinic owner, or the independent physio); red flags go
+    // to the clinic's treating clinician too
+    const clinic = request.clinicId ? await ctx.db.get(request.clinicId) : null;
     const patient = await ctx.db.get(request.patientId);
     const name = patient ? `${patient.firstName ?? ""} ${patient.lastName ?? ""}`.trim() || "A patient" : "A patient";
-    const recipients = new Set<Id<"users">>(clinic ? [clinic.ownerId] : []);
-    if (redFlags.length) {
+    const recipients = new Set<Id<"users">>(clinic ? [clinic.ownerId] : request.physioId ? [request.physioId] : []);
+    if (redFlags.length && request.clinicId) {
       const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", request.patientId)).collect();
       for (const rel of rels) if (rel.clinicId === request.clinicId && rel.status === "active") recipients.add(rel.physiotherapistId);
     }
@@ -403,7 +432,7 @@ export const submitFormByToken = mutation({
           title: redFlags.length ? `${name} ticked warning signs on their form` : `${name} filled in ${snapshot.title}`,
           body: redFlags.length ? `${redFlags.slice(0, 3).join("; ")}. Please review before their visit.` : "It's on their record, under Forms.",
           data: { entityId: String(request._id), entityType: "clinic_form_request" },
-          link: userId === clinic?.ownerId ? `/dashboard/clinic/patients/${request.patientId}?tab=forms` : `/dashboard/physiotherapist/patients/${request.patientId}`,
+          link: clinic && userId === clinic.ownerId ? `/dashboard/clinic/patients/${request.patientId}?tab=forms` : `/dashboard/physiotherapist/patients/${request.patientId}?tab=forms`,
         },
       });
     }

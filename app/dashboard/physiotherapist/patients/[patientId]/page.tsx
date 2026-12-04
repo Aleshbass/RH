@@ -67,6 +67,8 @@ import { CarePlanDrawer, NoteDrawer, RequestPaymentDrawer, SaveTemplateDrawer } 
 import { SOURCE_LABELS, fullName, type Workspace } from '@/components/physio/workspace/shared';
 import { MedicalHistoryLine, PatientFacts } from '@/components/physio/workspace/PatientGlance';
 import { RehabifyId } from '@/components/shared/RehabifyId';
+import { PracticeAccess } from '@/components/physio/PracticeAccess';
+import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel';
 import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped';
 import { cn } from '@/lib/utils';
 
@@ -78,6 +80,7 @@ const TABS = [
   { id: 'notes', label: 'Clinical notes' },
   { id: 'checkins', label: 'Check-ins' },
   { id: 'files', label: 'Files' },
+  { id: 'forms', label: 'Forms' },
   { id: 'payments', label: 'Payments' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -423,6 +426,11 @@ export default function PatientWorkspacePage() {
       )}
       {tab === 'checkins' && <CheckInsTab workspace={workspace} />}
       {tab === 'files' && <FilesTab workspace={workspace} />}
+      {tab === 'forms' && (
+        <PracticeAccess>
+          <PatientFormsPanel patientId={patientId} patientName={name} />
+        </PracticeAccess>
+      )}
       {tab === 'payments' && <PaymentsTab workspace={workspace} onRequest={() => setDrawer('payment')} />}
 
       {workspace.pastEpisodes.length > 0 && tab === 'overview' && (

@@ -38,7 +38,7 @@ import { PAST_VISIT_CHOICES, careTeamLinks, leadLink, pastVisitDaysOf } from "./
 import { afterPatientPhoneChanged, scheduleJoyAutoInvite } from "./joyAutoInvite";
 import { releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
 import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
-import { sendFirstVisitForms } from "./helpers/clinicFormSend";
+import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSend";
 import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
@@ -1366,7 +1366,7 @@ export const bookClinicAppointment = mutation({
         });
       }
       // A first visit: the clinic's intake and consent forms go out (Patients › Forms)
-      await sendFirstVisitForms(ctx, clinic, args.patientId, aptId);
+      await sendFirstVisitForms(ctx, clinicFormPractice(clinic), args.patientId, aptId);
     }
 
     return { success: true, appointmentId: aptId, past: args.endTime <= now, booked, skipped };
