@@ -76,6 +76,7 @@ import type * as adminClinicWipe from "../adminClinicWipe.js";
 import type * as adminClinics from "../adminClinics.js";
 import type * as adminConsole from "../adminConsole.js";
 import type * as adminJourneys from "../adminJourneys.js";
+import type * as adminMetrics from "../adminMetrics.js";
 import type * as adminMyPage from "../adminMyPage.js";
 import type * as adminPartnerships from "../adminPartnerships.js";
 import type * as adminPatients from "../adminPatients.js";
@@ -512,6 +513,7 @@ declare const fullApi: ApiFromModules<{
   adminClinics: typeof adminClinics;
   adminConsole: typeof adminConsole;
   adminJourneys: typeof adminJourneys;
+  adminMetrics: typeof adminMetrics;
   adminMyPage: typeof adminMyPage;
   adminPartnerships: typeof adminPartnerships;
   adminPatients: typeof adminPatients;

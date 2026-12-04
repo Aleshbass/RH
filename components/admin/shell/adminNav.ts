@@ -47,7 +47,7 @@ import {
   UserX,
   Users,
   WalletCards,
-  type IconComponent, BadgeCheck, Crown, LayoutDashboard, ListChecks, Star, UserCog } from '@/components/icons'
+  type IconComponent, BadgeCheck, Crown, LayoutDashboard, ListChecks, Star, TrendingUp, UserCog } from '@/components/icons'
 
 export const ADMIN_HOME = '/dashboard/admin'
 
@@ -141,6 +141,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'My page', href: a('/me'), icon: LayoutDashboard, everyAdmin: true, keywords: ['my day', 'widgets', 'today', 'focus', 'personal', 'contacts'] },
       { title: 'Live now', href: a('/live'), icon: Activity, keywords: ['online', 'active', 'users', 'presence', 'realtime', 'concurrent', 'dau', 'right now'] },
       { title: 'Analytics', href: a('/analytics'), icon: BarChart3, keywords: ['stats', 'growth', 'revenue'] },
+      { title: 'Growth & retention', href: a('/growth'), icon: TrendingUp, keywords: ['funnel', 'cohort', 'retention', 'repeat', 'take rate', 'supply', 'demand', 'city'] },
       { title: 'Website analytics', href: a('/web-analytics'), icon: LineChart, keywords: ['umami', 'posthog', 'visitors', 'traffic', 'tracking'] },
     ],
   },
