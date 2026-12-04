@@ -8,6 +8,7 @@ import { InfoTip, fieldClass, secondaryButtonClass } from '@/components/physio/u
 import { measureRegion, regionFromText, type ClinicalMeasure, type Region } from '@/convex/helpers/clinicalMeasures'
 import { cn } from '@/lib/utils'
 import { ChipButton, NoteSection, Pills } from './bits'
+import { NoteBodyChart, NoteTemplatePicker } from './NoteHelpers'
 import { LastVisit } from './LastVisit'
 import { MeasureComposer, type ComposerKind } from './MeasureComposer'
 import { KIND_ICONS, MeasureList } from './MeasureList'
@@ -245,6 +246,9 @@ export function ClinicalNoteEditor({
           </div>
         )}
 
+        {/* The clinician's own, their clinic's and Rehabify's note templates */}
+        {!practice && <NoteTemplatePicker draft={draft} onApply={onChange} />}
+
         {/* Boxed on larger screens; on phones the sections sit straight in the sheet (no box in a box) */}
         <div className="space-y-5 sm:rounded-2xl sm:border sm:border-pt-line sm:p-5">
           <NoteSection letter="S" title="Subjective">
@@ -267,6 +271,8 @@ export function ClinicalNoteEditor({
                 ))}
               </div>
             )}
+            {/* Where it hurts, marked on the body; written into the Subjective */}
+            <NoteBodyChart subjective={draft.subjective} onChange={(subjective) => set({ subjective })} />
           </NoteSection>
 
           {visible('O') && (

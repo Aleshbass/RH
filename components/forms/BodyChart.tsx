@@ -63,6 +63,12 @@ const BACK: Area[] = [
 
 const LABELS = new Map([...FRONT, ...BACK].map((a) => [a.id, a.label]))
 
+/** Area ids from their labels (as written into a note), so a chart can be shown again. */
+export function bodyAreaIds(labels: string[]): string[] {
+  const byLabel = new Map([...FRONT, ...BACK].map((a) => [a.label.toLowerCase(), a.id]))
+  return labels.map((l) => byLabel.get(l.toLowerCase())).filter((id): id is string => Boolean(id))
+}
+
 export function bodyAreaLabels(ids: string[]): string[] {
   return ids.map((id) => LABELS.get(id)).filter((label): label is string => Boolean(label))
 }
