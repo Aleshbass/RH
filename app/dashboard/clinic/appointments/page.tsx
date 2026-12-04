@@ -62,6 +62,9 @@ import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPl
 import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
 import { freeStartsForDay, overlapping, type BusyTime } from '@/lib/freeTimes'
 import { packagesApi } from '@/components/clinic/packages/packagesApi'
+import { policiesApi } from '@/components/clinic/policies/policiesApi'
+import { WaitlistPanel } from '@/components/clinic/policies/WaitlistPanel'
+import { ChargeFeeDrawer, type FeeTarget } from '@/components/clinic/policies/ChargeFeeDrawer'
 import {
   EmptyState,
   PageShell,
@@ -135,6 +138,13 @@ const busyTimesRef = makeFunctionReference<
   { physiotherapistId?: Id<'users'>; from: number; to: number },
   BusyTime[]
 >('repeatPlanner:busyTimes')
+
+// A deposit to hold a visit (Clinic settings › Missed visits)
+const depositRequestRef = makeFunctionReference<
+  'mutation',
+  { patientId: Id<'users'>; serviceName: string; amountNaira: number; appointmentId?: Id<'appointments'> },
+  { success: boolean; invoiceId: Id<'invoices'>; invoiceNumber: string }
+>('clinicTools:createClinicPaymentRequest')
 
 const cancelRepeatVisitsRef = makeFunctionReference<
   'mutation',
@@ -217,6 +227,8 @@ export default function ClinicAppointmentsPage() {
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null)
   // Cancel this visit and the later ones booked with it
   const [cancelRepeats, setCancelRepeats] = useState(false)
+  // A missed-visit fee to ask for (Clinic settings › Missed visits)
+  const [feeTarget, setFeeTarget] = useState<FeeTarget | null>(null)
 
   const appointments = useMemo(() => {
     const byId = new Map<string, Appointment>()
@@ -276,7 +288,8 @@ export default function ClinicAppointmentsPage() {
   const setStatus = async (
     apt: Appointment,
     status: 'scheduled' | 'confirmed' | 'completed' | 'cancelled' | 'no_show',
-    cancellationReason?: string
+    cancellationReason?: string,
+    cancelledByPatient?: boolean
   ) => {
     const labels = {
       scheduled: 'Reopen appointment',
@@ -291,6 +304,7 @@ export default function ClinicAppointmentsPage() {
         appointmentId: apt._id as Id<'appointments'>,
         status,
         cancellationReason: cancellationReason || undefined,
+        ...(cancelledByPatient ? { cancelledByPatient: true } : {}),
       })
       const done = {
         scheduled: 'Appointment reopened',
@@ -372,6 +386,25 @@ export default function ClinicAppointmentsPage() {
                 </DropdownMenuItem>
               )}
             </>
+          )}
+          {(apt.status === 'no_show' || apt.status === 'cancelled_by_patient') && (
+            <DropdownMenuItem
+              onClick={() =>
+                requireFullAccess(
+                  'Charge fee',
+                  () =>
+                    setFeeTarget({
+                      appointmentId: apt._id as Id<'appointments'>,
+                      kind: apt.status === 'no_show' ? 'no_show' : 'late_cancel',
+                      patientName: personName(apt.patient, 'Patient'),
+                      start: apt.startTime,
+                    }),
+                  { allowBillingReadOnly: true }
+                )
+              }
+            >
+              {apt.status === 'no_show' ? 'Charge missed-visit fee' : 'Charge late-cancellation fee'}
+            </DropdownMenuItem>
           )}
           {!isOpen && (
             <DropdownMenuItem onClick={() => setStatus(apt, 'scheduled')}>Reopen</DropdownMenuItem>
@@ -626,6 +659,11 @@ export default function ClinicAppointmentsPage() {
         </div>
       )}
 
+      {/* Patients who want a time when one opens up; cancellations that fit show first */}
+      <WaitlistPanel patients={patients} clinicians={clinicians} clinicName={clinicName} onBook={bookFor} />
+
+      <ChargeFeeDrawer target={feeTarget} onClose={() => setFeeTarget(null)} />
+
       <BookDialog
         open={bookOpen}
         onOpenChange={(open) => {
@@ -651,10 +689,10 @@ export default function ClinicAppointmentsPage() {
         apt={cancelTarget}
         repeats={cancelRepeats}
         onClose={() => setCancelTarget(null)}
-        onConfirm={async (reason) => {
+        onConfirm={async (reason, byPatient) => {
           if (!cancelTarget) return
           if (!cancelRepeats) {
-            const ok = await setStatus(cancelTarget, 'cancelled', reason)
+            const ok = await setStatus(cancelTarget, 'cancelled', reason, byPatient)
             if (ok) setCancelTarget(null)
             return
           }
@@ -792,6 +830,9 @@ function BookDialog({
 }) {
   const { requireFullAccess } = useClinicAccess()
   const bookAppointment = useMutation(api.clinicTools.bookClinicAppointment)
+  const requestDeposit = useMutation(depositRequestRef)
+  const policy = useQuery(policiesApi.getPolicy, open ? {} : 'skip')
+  const [askDeposit, setAskDeposit] = useState(false)
 
   const empty = {
     patientId: '',
@@ -897,6 +938,21 @@ function BookDialog({
         repeatStartTimes: repeat.bookStarts.length > 0 ? repeat.bookStarts : undefined,
       })
       playSound('booked')
+      // The deposit to hold it: a payment request to the patient, linked to the visit
+      if (askDeposit && policy?.depositNaira && !result?.past) {
+        try {
+          await requestDeposit({
+            patientId: form.patientId as Id<'users'>,
+            serviceName: `Deposit for your visit on ${format(start, 'EEE d MMM, h:mm a')}`,
+            amountNaira: policy.depositNaira,
+            appointmentId: result.appointmentId as Id<'appointments'>,
+          })
+          toast.success('Deposit request sent', { description: 'Send the pay link on WhatsApp from Billing › Invoices.' })
+        } catch (err: any) {
+          toast.error(friendlyError(err, 'The visit is booked, but the deposit request could not be sent.'))
+        }
+      }
+      setAskDeposit(false)
       const skipped = ((result?.skipped ?? []) as number[]).map((t) => format(t, 'EEE d MMM'))
       if (repeat.total > 1) {
         toast.success(`${result?.booked ?? repeat.total} visits booked`, {
@@ -1113,6 +1169,16 @@ function BookDialog({
           )}
 
           <RepeatPlanner repeat={repeat} />
+
+          {policy?.depositNaira && !isPast ? (
+            <label className="flex items-start gap-2 text-sm text-pt-ink">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-pt-ink" checked={askDeposit} onChange={(e) => setAskDeposit(e.target.checked)} />
+              <span>
+                Ask for a ₦{policy.depositNaira.toLocaleString('en-NG')} deposit to hold it
+                <span className="block text-xs text-pt-muted">They get a payment request for the deposit.</span>
+              </span>
+            </label>
+          ) : null}
 
           <div className="space-y-1.5">
             <Label className="text-sm">Where</Label>
@@ -1387,10 +1453,12 @@ function CancelDialog({
   /** Also cancel the later visits booked with this one */
   repeats?: boolean
   onClose: () => void
-  onConfirm: (reason: string) => Promise<void>
+  onConfirm: (reason: string, byPatient: boolean) => Promise<void>
 }) {
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
+  // The patient asked to cancel (by phone or WhatsApp): the clinic's late-cancellation rule applies
+  const [byPatient, setByPatient] = useState(false)
 
   return (
     <Dialog
@@ -1423,6 +1491,15 @@ function CancelDialog({
           </Label>
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="text-sm" />
         </div>
+        {!repeats && (
+          <label className="flex items-start gap-2 text-sm text-pt-ink">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-pt-ink" checked={byPatient} onChange={(e) => setByPatient(e.target.checked)} />
+            <span>
+              The patient asked to cancel
+              <span className="block text-xs text-pt-muted">Your late-cancellation rule applies if it&apos;s within the notice time.</span>
+            </span>
+          </label>
+        )}
         <DialogFooter className="gap-2 sm:gap-0">
           <Button
             type="button"
@@ -1445,8 +1522,9 @@ function CancelDialog({
             onClick={async () => {
               setSaving(true)
               try {
-                await onConfirm(reason.trim())
+                await onConfirm(reason.trim(), byPatient)
                 setReason('')
+                setByPatient(false)
               } finally {
                 setSaving(false)
               }

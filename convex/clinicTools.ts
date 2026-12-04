@@ -39,6 +39,7 @@ import { afterPatientPhoneChanged, scheduleJoyAutoInvite } from "./joyAutoInvite
 import { releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
 import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
 import { sendFirstVisitForms } from "./helpers/clinicFormSend";
+import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -1482,6 +1483,8 @@ export const updateAppointmentStatus = mutation({
       v.literal("no_show")
     ),
     cancellationReason: v.optional(v.string()),
+    // The patient called to cancel: counts against the clinic's late-cancellation rule
+    cancelledByPatient: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const member = await requireClinicWrite(ctx, "appointments");
@@ -1489,21 +1492,33 @@ export const updateAppointmentStatus = mutation({
 
     const appointment = await getClinicAppointmentOrThrow(ctx, clinic, args.appointmentId);
 
-    // A clinic-initiated cancellation is stored as cancelled_by_therapist
-    const status = args.status === "cancelled" ? "cancelled_by_therapist" : args.status;
+    // A clinic-initiated cancellation is stored as cancelled_by_therapist; one the patient asked
+    // for (by phone or WhatsApp) as cancelled_by_patient
+    const status =
+      args.status === "cancelled" ? (args.cancelledByPatient ? "cancelled_by_patient" : "cancelled_by_therapist") : args.status;
+    const cancelling = status === "cancelled_by_therapist" || status === "cancelled_by_patient";
 
     if (status === "confirmed" && appointment.status !== "scheduled") {
       throw new ConvexError("Only a visit waiting for confirmation can be confirmed.");
     }
-    if (status === "cancelled_by_therapist" && appointment.status !== "scheduled" && appointment.status !== "confirmed") {
+    if (cancelling && appointment.status !== "scheduled" && appointment.status !== "confirmed") {
       throw new ConvexError("Only an upcoming visit can be cancelled.");
     }
 
     await ctx.db.patch(args.appointmentId, {
       status,
-      cancellationReason: status === "cancelled_by_therapist" ? args.cancellationReason : undefined,
-      ...(status === "confirmed" || status === "cancelled_by_therapist" ? CLEAR_PROPOSAL : {}),
+      cancellationReason: cancelling ? args.cancellationReason : undefined,
+      ...(status === "confirmed" || cancelling ? CLEAR_PROPOSAL : {}),
     });
+
+    // Missed visits: the clinic's no-show and late-cancellation rule; a freed time goes to the waitlist
+    if (status === "no_show") {
+      await applyMissedVisit(ctx, clinic, appointment, "no_show", { by: user._id });
+    }
+    if (status === "cancelled_by_patient" && isLateCancel(await clinicPolicyOf(ctx, clinic._id), appointment)) {
+      await applyMissedVisit(ctx, clinic, appointment, "late_cancel", { by: user._id });
+    }
+    if (cancelling) await notifyWaitlistOpening(ctx, clinic, appointment);
 
     if (status === "completed") {
       await advanceClinicReferral(ctx, clinic, appointment.patientId, "attended", user._id);
@@ -1514,7 +1529,7 @@ export const updateAppointmentStatus = mutation({
     } else if (status !== "completed" && appointment.status === "completed") {
       await releasePackageUse(ctx, args.appointmentId, "unattended");
     }
-    if (status === "cancelled_by_therapist") {
+    if (cancelling) {
       await syncGoogleCalendarEvent(ctx, args.appointmentId, "delete");
       await notifyClinicVisitChange(ctx, clinic, user._id, appointment, {
         kind: "cancelled",

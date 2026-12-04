@@ -356,6 +356,54 @@ export const clinicBusinessTables = {
     .index("by_clinic_and_date", ["clinicId", "spentAt"])
     .index("by_monthly", ["monthly"]),
 
+  // ─── Missed visits and the waitlist (convex/clinicPolicies.ts) ───
+
+  // The clinic's rules for late cancellations, no-shows and deposits
+  clinicPolicies: defineTable({
+    clinicId: v.id("clinics"),
+    // A cancellation this many hours or less before the visit is late
+    lateCancelHours: v.number(),
+    lateCancelFeeNaira: v.optional(v.number()),
+    noShowFeeNaira: v.optional(v.number()),
+    // Fees are asked for by themselves when a visit is marked; off: the clinic charges them by hand
+    autoCharge: v.boolean(),
+    // A missed visit uses a session of the patient's package instead of a fee
+    missedUsesPackage: v.boolean(),
+    // Offered when booking: a deposit to hold the visit
+    depositNaira: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_clinic", ["clinicId"]),
+
+  // A fee asked for a missed visit (one per visit)
+  clinicVisitFees: defineTable({
+    clinicId: v.id("clinics"),
+    appointmentId: v.id("appointments"),
+    kind: v.union(v.literal("no_show"), v.literal("late_cancel")),
+    invoiceId: v.optional(v.id("invoices")),
+    // A package session was used instead of a fee
+    packageUsed: v.optional(v.boolean()),
+    createdAt: v.number(),
+    createdBy: v.optional(v.id("users")),
+  })
+    .index("by_appointment", ["appointmentId"])
+    .index("by_clinic", ["clinicId"]),
+
+  // Patients who want an earlier or a particular time when one opens up
+  clinicWaitlist: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    // Not set: any clinician
+    clinicianId: v.optional(v.id("users")),
+    // "monday"…; empty: any day
+    days: v.array(v.string()),
+    timeOfDay: v.union(v.literal("any"), v.literal("morning"), v.literal("afternoon"), v.literal("evening")),
+    note: v.optional(v.string()),
+    status: v.union(v.literal("waiting"), v.literal("booked"), v.literal("removed")),
+    createdAt: v.number(),
+    createdBy: v.id("users"),
+    handledAt: v.optional(v.number()),
+  }).index("by_clinic_and_status", ["clinicId", "status"]),
+
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
     clinicId: v.id("clinics"),

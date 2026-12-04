@@ -36,6 +36,7 @@ import { MyBirthdayFields } from '@/components/moments/MyBirthdayFields'
 import { playSound } from '@/lib/sounds'
 import { ClockSettingsPanel } from '@/components/clinic/attendance/ClockSettingsPanel'
 import { PublicPagePanel } from '@/components/clinic/settings/PublicPagePanel'
+import { VisitPolicyPanel } from '@/components/clinic/policies/VisitPolicyPanel'
 import { Quiet } from '@/components/physio/schedule/shared'
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
@@ -408,6 +409,9 @@ export default function ClinicSettingsPage() {
 
       {/* The clinic's own page at /c/<link>, with online booking requests */}
       <PublicPagePanel />
+
+      {/* Late cancellations, no-shows and deposits */}
+      <VisitPolicyPanel />
 
       <PayoutSection />
 
