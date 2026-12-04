@@ -32,6 +32,8 @@ export type CpdRecord = {
   year: number
   minutes: number
   entries: { minutes: number; label: string; source: string; at: number }[]
+  /** Rehabify Learn certificates earned, with their check number */
+  certificates?: { code: string; title: string; at: number }[]
 } | null
 
 export type AdminRedemption = {

@@ -12,6 +12,7 @@ import { RehabifyLoader } from '@/components/brand/RehabifyLoader'
 import { cn } from '@/lib/utils'
 import type { Id } from '@/convex/_generated/dataModel'
 import ReviewsList from '@/components/marketplace/ReviewsList'
+import { LearnCertificates } from '@/components/marketplace/LearnCertificates'
 
 type PublicClinic = {
   /** A clinic, or an independent physio's own page (/p/<slug>) */
@@ -206,6 +207,8 @@ export default function PublicClinicPage() {
                 </ul>
               </div>
             )}
+
+            {clinic.kind === 'solo' && clinic.physioId && <LearnCertificates physiotherapistId={clinic.physioId} />}
 
             {clinic.kind === 'solo' && clinic.physioId && (
               <div className={cardClass}>

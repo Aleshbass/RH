@@ -40,6 +40,7 @@ import { isJoyLoginEmail } from "../lib/auth/joyLoginEmail";
 import type { HlsPlayback } from "./learnVideo";
 import { isCourseCategory, isCourseLevel, STUDENT_LEVELS, type LearnerTagKind } from "../lib/learn/catalog";
 import { awardLearnPoints } from "./helpers/learnPoints";
+import { logCpd } from "./rewards";
 import { lagosMonth } from "../lib/learn/points";
 import {
   defaultCohortLabel,
@@ -1855,8 +1856,25 @@ export const recordJoin = mutation({
     const attended = registration.attendedSessionIds ?? [];
     if (attended.includes(session._id)) return;
     await ctx.db.patch(registration._id, { attendedSessionIds: [...attended, session._id], updatedAt: now });
+    await logSessionCpd(ctx, registration, session);
   },
 });
+
+/** A live Learn session attended counts on the physio's yearly CPD record (rewards.logCpd). */
+async function logSessionCpd(ctx: MutationCtx, registration: Doc<"learnRegistrations">, session: Doc<"learnSessions">) {
+  if (!registration.userId) return;
+  const cohort = await ctx.db.get(session.cohortId);
+  const minutes = Math.round((session.endsAt - session.startsAt) / 60000);
+  if (!(minutes > 0) || minutes > 8 * 60) return;
+  await logCpd(ctx, {
+    userId: registration.userId,
+    minutes,
+    source: "learn_session",
+    label: `Rehabify Learn live session${session.title ? `: ${session.title}` : ""}${cohort ? ` (${cohort.cohortLabel})` : ""}`.slice(0, 160),
+    refId: session._id,
+    dedupeKey: `cpd_learn_session:${session._id}:${registration.userId}`,
+  });
+}
 
 /** The physio ticks a week off (their own tracking; not needed for the certificate). */
 export const setWeekDone = mutation({
@@ -2003,6 +2021,31 @@ export const claimCertificate = mutation({
     });
     if (registration.userId) await awardLearnPoints(ctx, { userId: registration.userId, reason: "certificate", key: `certificate:${registration._id}` });
     return code;
+  },
+});
+
+/**
+ * A physio's Rehabify Learn certificates for their public profile (find-a-physio, booking page):
+ * the course, when, and the number anyone can check at /learn/verify/<code>.
+ */
+export const getPublicCertificates = query({
+  args: { physiotherapistId: v.id("users") },
+  handler: async (ctx, { physiotherapistId }) => {
+    const physio = await ctx.db.get(physiotherapistId);
+    if (!physio || physio.role !== "physiotherapist" || !physio.email) return [];
+    const registrations = await ctx.db.query("learnRegistrations").withIndex("by_email", (q) => q.eq("email", physio.email!.toLowerCase())).collect();
+    const rows = [];
+    for (const r of registrations) {
+      if (!r.certificateCode || r.certificateRevokedAt || (r.userId && r.userId !== physio._id)) continue;
+      const cohort = await ctx.db.get(r.cohortId);
+      rows.push({
+        code: r.certificateCode,
+        title: cohort?.program === "msk-specialist" ? "MSK Specialist Program" : "Rehabify Learn",
+        cohort: cohort?.cohortLabel ?? null,
+        issuedAt: r.certificateIssuedAt ?? r.updatedAt,
+      });
+    }
+    return rows.sort((a, b) => b.issuedAt - a.issuedAt);
   },
 });
 
@@ -2258,6 +2301,7 @@ export const adminSetAttendance = mutation({
       attendedSessionIds: args.attended ? [...current, session._id] : current,
       updatedAt: Date.now(),
     });
+    if (args.attended) await logSessionCpd(ctx, registration, session);
   },
 });
 

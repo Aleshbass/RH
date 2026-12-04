@@ -93,6 +93,29 @@ export async function downloadCpdRecord(record: NonNullable<CpdRecord>) {
     pdf.text('No learning logged yet this year.', left, y)
   }
 
+  // Rehabify Learn certificates, each with the number anyone can check at /learn/verify
+  const certificates = record.certificates ?? []
+  if (certificates.length > 0) {
+    if (y + 20 + certificates.length * 6 > 270) {
+      pdf.addPage()
+      y = 24
+    }
+    y += 12
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(11)
+    pdf.setTextColor(...INK)
+    pdf.text('Certificates', left, y)
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(10)
+    for (const c of certificates) {
+      y += 6
+      pdf.setTextColor(...MUTED)
+      pdf.text(day(c.at), left, y)
+      pdf.setTextColor(...INK)
+      pdf.text(`${c.title} · certificate ${c.code}`, left + 32, y)
+    }
+  }
+
   pdf.setFontSize(8.5)
   pdf.setTextColor(...MUTED)
   const footer = pdf.splitTextToSize(

@@ -14,6 +14,7 @@ import ReviewsList from "@/components/marketplace/ReviewsList";
 import RatingBreakdown from "@/components/marketplace/RatingBreakdown";
 import { cn } from "@/lib/utils";
 import { PublicProof } from "@/components/outcomes/PublicProof";
+import { LearnCertificates } from "@/components/marketplace/LearnCertificates";
 import { rememberViewedPhysio } from "@/lib/viewedPhysios";
 import { RehabifyLoader } from "@/components/brand/RehabifyLoader";
 
@@ -218,6 +219,7 @@ export default function PhysiotherapistProfilePage() {
             {activeSection === "about" && (
               <div className="space-y-5">
                 <PublicProof physiotherapistId={physiotherapistId} />
+                <LearnCertificates physiotherapistId={physiotherapistId} className="mt-4 flex flex-wrap gap-2" />
                 <div className={cardClass}>
                   <h2 className="text-lg font-semibold">About</h2>
                   <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-rh-ink/75">

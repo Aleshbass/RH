@@ -308,12 +308,23 @@ export const getMyCpdRecord = query({
       .withIndex("by_user_year", (q) => q.eq("userId", physio._id).eq("year", year))
       .collect();
     const profile = await profileOf(ctx, physio._id);
+    // Rehabify Learn certificates earned (any year), listed with the record
+    const registrations = physio.email
+      ? await ctx.db.query("learnRegistrations").withIndex("by_email", (q) => q.eq("email", physio.email!.toLowerCase())).collect()
+      : [];
+    const certificates = [];
+    for (const r of registrations) {
+      if (!r.certificateCode || r.certificateRevokedAt || (r.userId && r.userId !== physio._id)) continue;
+      const cohort = await ctx.db.get(r.cohortId);
+      certificates.push({ code: r.certificateCode, title: cohort ? `${cohort.program === "msk-specialist" ? "MSK Specialist Program" : cohort.program} (${cohort.cohortLabel})` : "Rehabify Learn", at: r.certificateIssuedAt ?? r.updatedAt });
+    }
     return {
       name: [physio.firstName, physio.lastName].filter(Boolean).join(" ") || "Physiotherapist",
       licence: profile?.licenseNumber ?? null,
       year,
       minutes: entries.reduce((sum, r) => sum + r.minutes, 0),
       entries: entries.map((r) => ({ minutes: r.minutes, label: r.label, source: r.source, at: r.createdAt })),
+      certificates,
     };
   },
 });
