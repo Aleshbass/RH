@@ -81,6 +81,8 @@ const removeFromCareTeamRef = makeFunctionReference<'mutation', CareTeamArgs, { 
   'clinicTools:removeFromCareTeam'
 )
 const setCareTeamLeadRef = makeFunctionReference<'mutation', CareTeamArgs, { success: boolean }>('clinicTools:setCareTeamLead')
+// Who opened whose record, for the clinic's Activity log (noted once an hour)
+const recordViewedRef = makeFunctionReference<'mutation', { patientId: Id<'users'> }, { logged: boolean }>('clinicExport:recordViewed')
 
 type PatientRecord = NonNullable<FunctionReturnType<typeof api.clinicTools.getClinicPatientFullRecord>>
 
@@ -150,6 +152,10 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
   const removeFromCareTeam = useMutation(removeFromCareTeamRef)
   const setCareTeamLead = useMutation(setCareTeamLeadRef)
   const resendInvite = useMutation(api.clinicTools.resendClinicPatientInvite)
+  const recordViewed = useMutation(recordViewedRef)
+  useEffect(() => {
+    recordViewed({ patientId }).catch(() => undefined)
+  }, [patientId, recordViewed])
 
   const initialTab = searchParams.get('tab') as TabId | null
   const [tab, setTab] = useState<TabId>(initialTab && TABS.some((t) => t.id === initialTab) ? initialTab : 'overview')

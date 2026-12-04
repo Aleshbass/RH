@@ -36,6 +36,19 @@ type ExportKind = 'patients' | 'appointments' | 'invoices'
 const exportRef = makeFunctionReference<'query', { kind: ExportKind }, { rows: Record<string, string>[]; capped: boolean }>(
   'clinicTools:exportClinicData'
 )
+// The rest of the record: clinical notes, forms, letters, HMO claims, packages, expenses (clinicExport.ts)
+type MoreKind = 'notes' | 'forms' | 'letters' | 'hmo' | 'packages' | 'expenses'
+const exportMoreRef = makeFunctionReference<'query', { kind: MoreKind }, { rows: Record<string, string>[]; capped: boolean }>(
+  'clinicExport:exportMore'
+)
+const MORE_LABELS: Record<MoreKind, string> = {
+  notes: 'clinical notes',
+  forms: 'forms',
+  letters: 'letters',
+  hmo: 'HMO claims',
+  packages: 'packages',
+  expenses: 'expenses',
+}
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof ConvexError && typeof err.data === 'string' ? err.data : fallback
@@ -110,11 +123,14 @@ function usePaymentReturn() {
 
 export function ClinicDataExport() {
   const convex = useConvex()
-  const [busy, setBusy] = useState<ExportKind | null>(null)
-  const run = async (kind: ExportKind) => {
+  const [busy, setBusy] = useState<ExportKind | MoreKind | null>(null)
+  const run = async (kind: ExportKind | MoreKind) => {
     setBusy(kind)
     try {
-      const { rows, capped } = await convex.query(exportRef, { kind })
+      const { rows, capped } =
+        kind === 'patients' || kind === 'appointments' || kind === 'invoices'
+          ? await convex.query(exportRef, { kind })
+          : await convex.query(exportMoreRef, { kind })
       if (rows.length === 0) {
         toast.message(`No ${kind} to export yet.`)
         return
@@ -135,6 +151,12 @@ export function ClinicDataExport() {
           <Button key={kind} variant="outline" size="sm" disabled={busy !== null} onClick={() => run(kind)} className="capitalize">
             {busy === kind ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
             {kind}
+          </Button>
+        ))}
+        {(Object.keys(MORE_LABELS) as MoreKind[]).map((kind) => (
+          <Button key={kind} variant="outline" size="sm" disabled={busy !== null} onClick={() => run(kind)} className="capitalize">
+            {busy === kind ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+            {MORE_LABELS[kind]}
           </Button>
         ))}
       </div>

@@ -39,6 +39,7 @@ import {
   Clock,
   CreditCard,
   FileSignature,
+  History,
   Home,
   Layers,
   LogOut,
@@ -88,13 +89,14 @@ const NAV = {
   clock: { title: 'Clock-in', href: `${CLINIC_HOME}/attendance`, icon: Clock, hint: 'Who’s in and the hours they work', area: 'team' },
   settings: { title: 'Clinic settings', href: `${CLINIC_HOME}/settings`, icon: Building2, hint: 'Profile, hours and payouts', area: 'settings' },
   agreement: { title: 'Agreement', href: `${CLINIC_HOME}/agreement`, icon: FileSignature, hint: 'Your agreement with Rehabify', area: 'settings' },
+  activity: { title: 'Activity', href: `${CLINIC_HOME}/activity`, icon: History, hint: 'Who changed or opened what', area: 'settings' },
 } satisfies Record<string, NavItem>
 
 const GROUPS: { label?: string; items: NavItem[] }[] = [
   { items: [NAV.home] },
   { label: 'Care', items: [NAV.appointments, NAV.patients, NAV.messages, NAV.forms, NAV.recall] },
   { label: 'Business', items: [NAV.billing, NAV.plan, NAV.reports, NAV.inventory] },
-  { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement] },
+  { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement, NAV.activity] },
 ]
 
 /** The phone tab bar: the places owners go most (when their role includes them), then "More". */
