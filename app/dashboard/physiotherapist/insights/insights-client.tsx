@@ -7,6 +7,7 @@ import { api } from '@/convex/_generated/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useClinicTheme } from '@/components/clinic/ClinicTheme';
 import { EmptyState, PageContainer, PageHeader, Panel, StatTile, formatNaira } from '@/components/physio/ui';
+import { EarningsStatement } from '@/components/physio/EarningsStatement';
 
 type Stats = {
   earnings: { total: number; pending: number; paid: number; chartData: { date: string; amount: number }[] };
@@ -70,6 +71,7 @@ export default function InsightsClient({ initialStats }: { initialStats: Stats |
         title="Earnings"
         description="How your practice is doing."
         info="Numbers come from your sessions and paid invoices. “Received” is money that has reached you; “Waiting” is invoices sent but not paid yet."
+        actions={<EarningsStatement />}
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

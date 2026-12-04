@@ -356,6 +356,7 @@ import type * as paystackDoctor from "../paystackDoctor.js";
 import type * as paystackRouting from "../paystackRouting.js";
 import type * as physioBilling from "../physioBilling.js";
 import type * as physioCare from "../physioCare.js";
+import type * as physioEarnings from "../physioEarnings.js";
 import type * as physioExport from "../physioExport.js";
 import type * as physioFirsts from "../physioFirsts.js";
 import type * as physioPatients from "../physioPatients.js";
@@ -781,6 +782,7 @@ declare const fullApi: ApiFromModules<{
   paystackRouting: typeof paystackRouting;
   physioBilling: typeof physioBilling;
   physioCare: typeof physioCare;
+  physioEarnings: typeof physioEarnings;
   physioExport: typeof physioExport;
   physioFirsts: typeof physioFirsts;
   physioPatients: typeof physioPatients;
