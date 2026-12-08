@@ -12,6 +12,7 @@
  *   portal does, with the clinic's rules (team, suspension, read-only, role).
  */
 import { ConvexError, v, type ObjectType } from "convex/values";
+import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
 import { mutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -104,6 +105,12 @@ export async function addPhysioPatient(
     const clinicId = physio.clinicId ?? undefined;
     const clinic = clinicId ? await ctx.db.get(clinicId) : null;
     if (clinicId) await requireClinicCareAccess(ctx, physio, clinicId, { area: "patients" });
+    // A demo practice (convex/demo.ts): made-up patients only, and nobody is contacted
+    const demoPractice = physio.isDemo === true || clinic?.isDemo === true;
+    if (demoPractice) {
+      if (args.email && !isDemoEmail(args.email)) throw new ConvexError(DEMO_EMAIL_ONLY);
+      options = { ...options, notify: false };
+    }
 
     const firstName = cleanText(args.firstName, 60);
     const lastName = cleanText(args.lastName, 60);
@@ -227,6 +234,7 @@ export async function addPhysioPatient(
     // A clinic's patient: Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
     const joyInvite = clinicId && options.notify ? await scheduleJoyAutoInvite(ctx, { patientId, clinicId, createdBy: physio._id }) : null;
 
+    if (demoPractice) await ctx.db.patch(patientId, { isDemo: true });
     return { mode: "added" as const, patientId, name, invited, patientNumber, joyInviteAt: joyInvite?.sendAt ?? null };
   }
 }

@@ -119,6 +119,8 @@ crons.interval("push-session-starting", { minutes: 5 }, internal.pushAlerts.sess
 crons.daily("push-licence-expiry", { hourUTC: 7, minuteUTC: 5 }, internal.pushAlerts.checkLicenceExpiry, {});
 // Lapsed licences are marked, and listings paused when the admin switch is on (licences.ts)
 crons.daily("licence-lapse-sweep", { hourUTC: 7, minuteUTC: 10 }, internal.licences.sweepLapsedLicences, {});
+// Sales demo: a fresh made-up world every night, with today's diary full (convex/demo.ts)
+crons.daily("demo-nightly-reset", { hourUTC: 1, minuteUTC: 40 }, internal.demo.nightlyReset, {});
 crons.daily("push-exercise-inactivity", { hourUTC: 7, minuteUTC: 15 }, internal.pushAlerts.checkExerciseInactivity, {});
 crons.interval("retry-joy-event-outbox", { minutes: 1 }, internal.joyIntegration.retryJoyEvents, {});
 // Joy hears about visits booked, moved or cancelled anywhere on the website, and nudges unpaid holds

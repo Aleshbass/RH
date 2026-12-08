@@ -24,6 +24,9 @@ export default defineSchema({
   // Users table: Core user information, linked to Clerk authentication
   users: defineTable({
     clerkId: v.string(), // Unique ID from Clerk
+    // A demo account for sales calls (convex/demo.ts): kept out of search, Joy, money figures,
+    // payouts and every outgoing message; wiped and re-made by Admin › Demo › Reset
+    isDemo: v.optional(v.boolean()),
     email: v.optional(v.string()),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
@@ -748,6 +751,8 @@ export default defineSchema({
 
   // Clinics table: Information about physiotherapy clinics
   clinics: defineTable({
+    // The demo clinic for sales calls (convex/demo.ts): hidden from the public and admin figures
+    isDemo: v.optional(v.boolean()),
     name: v.string(),
     ownerId: v.id("users"), // User ID of the clinic owner
     address: v.optional(v.string()),

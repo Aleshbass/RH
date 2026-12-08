@@ -151,6 +151,8 @@ import type * as dataRequests from "../dataRequests.js";
 import type * as debug from "../debug.js";
 import type * as debugAppointments from "../debugAppointments.js";
 import type * as debugTokens from "../debugTokens.js";
+import type * as demo from "../demo.js";
+import type * as demoData from "../demoData.js";
 import type * as doctorPortal from "../doctorPortal.js";
 import type * as doctors from "../doctors.js";
 import type * as emailAudit from "../emailAudit.js";
@@ -600,6 +602,8 @@ declare const fullApi: ApiFromModules<{
   debug: typeof debug;
   debugAppointments: typeof debugAppointments;
   debugTokens: typeof debugTokens;
+  demo: typeof demo;
+  demoData: typeof demoData;
   doctorPortal: typeof doctorPortal;
   doctors: typeof doctors;
   emailAudit: typeof emailAudit;

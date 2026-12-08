@@ -43,7 +43,8 @@ export const listTestCandidates = query({
     const users = await ctx.db.query("users").order("desc").take(3000);
     const rows = [];
     for (const user of users) {
-      if (user.deletedAt || user._id === me._id || !ROLES.has(user.role ?? "")) continue;
+      // Demo accounts (convex/demo.ts) are managed on Admin › Demo, never here
+      if (user.deletedAt || user._id === me._id || !ROLES.has(user.role ?? "") || user.isDemo) continue;
       const reasons = testReasons(user);
       if (reasons.length === 0) continue;
       const profile =
@@ -100,7 +101,7 @@ export const deleteTestAccounts = mutation({
     const skipped: { name: string; reason: string }[] = [];
     for (const id of args.userIds) {
       const user = await ctx.db.get(id);
-      if (!user) continue;
+      if (!user || user.isDemo) continue;
       const name = personName(user, user.email ?? "Account");
       if (user._id === me._id) skipped.push({ name, reason: "That's you" });
       else if (user.role === "admin") skipped.push({ name, reason: "Admin account" });

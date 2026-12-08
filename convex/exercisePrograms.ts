@@ -6,6 +6,7 @@
  * exerciseShareLinks.ts), follows the demonstrations and logs each exercise with a pain score.
  * The care team sees adherence.
  */
+import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { programmeCoverage } from "./physioPlans";
 import { insertNotification } from "./helpers/pushNotify";
 import { queueJoyProgrammeSent } from "./helpers/joyEvents";
@@ -1438,6 +1439,7 @@ export const startFlexCheckout = action({
     autoRenew: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ authorizationUrl: string; reference: string }> => {
+    await assertNotDemoCaller(ctx);
     const prep: FlexCheckout = await ctx.runQuery(prepareFlexCheckoutRef, { plan: args.plan, share: args.share, from: args.from });
     const back = `${checkoutOrigin(args.returnOrigin)}${prep.returnPath}`;
     const reference = flexReference(prep.patientId, prep.plan, Date.now());

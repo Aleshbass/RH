@@ -313,7 +313,8 @@ export const listClinicsForReferralRouting = query({
         const clinics = await ctx.db.query("clinics").take(1000);
         const rows = await Promise.all(
             clinics.map(async (clinic) => {
-                if (clinic.status === "suspended") return null;
+                // The sales-demo clinic (convex/demo.ts) never receives real referrals
+                if (clinic.status === "suspended" || clinic.isDemo) return null;
                 const approval = await ctx.db
                     .query("accountApprovalStatus")
                     .withIndex("by_user_id", (q) => q.eq("userId", clinic.ownerId))
@@ -416,6 +417,7 @@ export const assignPhysiotherapistToReferral = mutation({
         if (!physioUser || physioUser.role !== "physiotherapist") {
             throw new Error("Assigned user must be a registered physiotherapist");
         }
+        if (physioUser.isDemo) throw new Error("That's a demo account: choose a real physiotherapist");
         const approval = await ctx.db
             .query("accountApprovalStatus")
             .withIndex("by_user_id", (q) => q.eq("userId", args.physiotherapistUserId))

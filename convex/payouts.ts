@@ -868,6 +868,8 @@ async function prepareRun(ctx: MutationCtx, now: number) {
     .take(RUN_READ_CAP);
   for (const payout of pending) {
     if (payout.type !== "physiotherapist_earning") continue;
+    // Never pay a demo account (convex/demo.ts)
+    if ((await ctx.db.get(payout.userId))?.isDemo) continue;
     const inThisRun = payout.runId === run._id;
     if (!inThisRun && payout.skipRunId === run._id) continue;
     const { stage } = await stageOf(ctx, payout, now);

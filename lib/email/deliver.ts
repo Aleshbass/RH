@@ -13,6 +13,7 @@
 import { Resend } from "resend";
 import { reportResendQuota } from "./resendQuota";
 import { sendViaSes, sesConfigured, sesFromAddress } from "./ses";
+import { isDemoEmail } from "../../convex/helpers/demo";
 
 export type OutgoingEmail = {
   /** `Name <address>`; the address must be on a domain verified in both Resend and SES. */
@@ -39,6 +40,10 @@ const sesFrom = sesFromAddress;
  * (e.g. "template:PAYMENT_RECEIPT", "clinic-staff-invite").
  */
 export async function deliverEmail(email: OutgoingEmail, source: string): Promise<DeliveryResult> {
+  // Demo accounts' addresses (convex/demo.ts) never get email
+  const recipients = (Array.isArray(email.to) ? email.to : [email.to]).filter((address) => !isDemoEmail(address));
+  if (recipients.length === 0) return { success: true, id: "demo-not-sent" };
+  email = { ...email, to: Array.isArray(email.to) ? recipients : recipients[0] };
   // Amazon SES first
   let sesError = "SES is not set up";
   if (sesConfigured()) {

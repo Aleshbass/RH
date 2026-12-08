@@ -3,6 +3,7 @@
  * The patient pays from the link without signing in; the Paystack webhook marks the
  * invoice paid (same path as clinic links, see convex/clinicBilling.ts).
  */
+import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { ConvexError, v } from "convex/values";
 import { action, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -58,6 +59,7 @@ export const getPhysioInvoiceForPaymentLink = internalQuery({
 export const createPhysioPaymentLink = action({
   args: { invoiceId: v.id("invoices"), emailPatient: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<{ paymentLink: string; emailed: boolean }> => {
+    await assertNotDemoCaller(ctx);
     const found = await ctx.runQuery(internal.physioBilling.getPhysioInvoiceForPaymentLink, {
       invoiceId: args.invoiceId,
     });

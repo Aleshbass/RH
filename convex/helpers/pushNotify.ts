@@ -100,6 +100,8 @@ export async function queuePush(
 ): Promise<void> {
   try {
     if (options.category === null) return;
+    // Demo accounts (convex/demo.ts) keep the bell but never get a phone push
+    if ((await ctx.db.get(userId))?.isDemo) return;
     const device = await ctx.db
       .query("pushSubscriptions")
       .withIndex("by_user", (q) => q.eq("userId", userId))

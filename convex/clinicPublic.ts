@@ -346,7 +346,8 @@ export const listPublicClinics = query({
       // Independent physios' pages are found through the physio directory, not /clinics
       if (!page.clinicId) continue;
       const clinic = await ctx.db.get(page.clinicId);
-      if (!clinic || clinic.status === "suspended") continue;
+      // The demo clinic's page opens by its link in a sales demo, but isn't listed (convex/demo.ts)
+      if (!clinic || clinic.status === "suspended" || clinic.isDemo) continue;
       if (city && !`${clinic.city ?? ""} ${clinic.state ?? ""}`.toLowerCase().includes(city.trim().toLowerCase())) continue;
       rows.push({
         slug: page.slug,

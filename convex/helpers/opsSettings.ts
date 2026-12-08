@@ -14,6 +14,8 @@ export const OPS_KEYS = {
   adminIdleMinutes: "admin_idle_minutes",
   /** Minutes of no activity before clinician and clinic dashboards sign out (0 = never) */
   staffIdleMinutes: "staff_idle_minutes",
+  /** The demo world (convex/demo.ts): account ids, the demo clinic and when it was last reset */
+  demoState: "demo_state",
 } as const;
 
 export async function getOpsSetting<T>(ctx: QueryCtx, key: string, fallback: T): Promise<T> {

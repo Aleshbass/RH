@@ -222,7 +222,8 @@ export async function computePhysioSetup(
  */
 export async function isPhysioBookable(ctx: QueryCtx, physioUserId: Id<"users">): Promise<boolean> {
   const user = await ctx.db.get(physioUserId);
-  if (!user || user.role !== "physiotherapist" || isAccountSuspended(user)) {
+  // Demo accounts (convex/demo.ts) are never found or booked by real patients
+  if (!user || user.role !== "physiotherapist" || isAccountSuspended(user) || user.isDemo) {
     return false;
   }
 

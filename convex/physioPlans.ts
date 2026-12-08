@@ -16,6 +16,7 @@
  *
  * Payments use PHYSIOPRO_ references (app/api/webhooks/paystack routes them here).
  */
+import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -647,6 +648,7 @@ export const startCheckout = action({
     patientId: v.optional(v.id("users")),
   },
   handler: async (ctx, args): Promise<{ authorizationUrl: string }> => {
+    await assertNotDemoCaller(ctx);
     const p = await ctx.runMutation(prepareRef, { purpose: args.purpose, ...(args.patientId ? { patientId: args.patientId } : {}) });
     // Pro, Scribe top-ups and Joy months are Rehabify's revenue: with money routing on they go to
     // Rehabify's sub-account. The card check (PHYSIOPRO_CARD_) is refunded at once, and Paystack

@@ -1,5 +1,6 @@
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
+import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
 import { mutation, query, internalQuery, type MutationCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { api } from "./_generated/api";
@@ -233,6 +234,8 @@ export const invitePhysiotherapist = mutation({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail)) {
       throw new ConvexError("Enter a valid email address.");
     }
+    // The sales-demo clinic (convex/demo.ts) never emails a real person
+    if (clinic.isDemo && !isDemoEmail(inviteeEmail)) throw new ConvexError(DEMO_EMAIL_ONLY);
     if (args.clinicRoleId) {
       const role = await ctx.db.get(args.clinicRoleId);
       if (!role || role.clinicId !== clinic._id) {

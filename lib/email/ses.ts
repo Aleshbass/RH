@@ -8,6 +8,8 @@
  * Not the usual AWS_* names: Vercel reserves those for its own runtime.
  */
 
+import { isDemoEmail } from "../../convex/helpers/demo";
+
 export type SesEmail = {
   from: string;
   to: string | string[];
@@ -128,6 +130,10 @@ async function sesRequest(method: "GET" | "POST", path: string, query: [string, 
 
 /** Sends one email through SES. Never throws; the error says what SES answered. */
 export async function sendViaSes(email: SesEmail): Promise<SesResult> {
+  // Demo accounts' addresses (convex/demo.ts) never get email
+  const to = list(email.to).filter((address) => !isDemoEmail(address));
+  if (to.length === 0) return { ok: true, messageId: "demo-not-sent" };
+  email = { ...email, to };
   const body = JSON.stringify({
     FromEmailAddress: encodeAddress(email.from),
     Destination: { ToAddresses: list(email.to) },

@@ -145,6 +145,7 @@ import { headers } from "next/headers";
 import { clinicThemeNoFlashScript } from "@/lib/clinic-theme";
 import { domTranslationGuardScript } from "@/lib/domTranslationGuard";
 import { ViewAsBanner } from "@/components/auth/ViewAsBanner";
+import { DemoRibbon } from "@/components/demo/DemoRibbon";
 
 export default async function RootLayout({
   children,
@@ -199,6 +200,8 @@ export default async function RootLayout({
               <PlatformStatusGate />
               {/* "Viewing as … (admin support)" while an admin uses View as (convex/adminViewAs.ts) */}
               <ViewAsBanner />
+              {/* "Demo account" while a sales-demo account is signed in (convex/demo.ts) */}
+              <DemoRibbon />
 
               {/* Cookie banner and settings; also loads analytics (Umami) only once allowed */}
               <ConsentProvider>

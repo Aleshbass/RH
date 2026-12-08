@@ -1,6 +1,7 @@
 import { cheapestSessionPriceKobo } from "./helpers/referralFloor";
 import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/rehabifySources";
 import { ConvexError, v, type ObjectType } from "convex/values";
+import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
 import { isLiveNote } from "./helpers/liveNotes";
 import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
@@ -619,6 +620,11 @@ export async function enrolClinicPatient(
   options: { notify: boolean }
 ) {
   const { user, clinic } = member;
+  // The sales-demo clinic (convex/demo.ts): made-up patients only, and nobody is contacted
+  if (clinic.isDemo) {
+    if (args.email && !isDemoEmail(args.email)) throw new ConvexError(DEMO_EMAIL_ONLY);
+    options = { ...options, notify: false };
+  }
 
   if (args.assignedClinicianId) {
     await assertStaffInClinic(ctx, clinic, args.assignedClinicianId);
@@ -753,6 +759,7 @@ export async function enrolClinicPatient(
   // Joy says hello on WhatsApp a few minutes from now (joyAutoInvite.ts)
   const joyInvite = alreadyInCare || !options.notify ? null : await scheduleJoyAutoInvite(ctx, { patientId, clinicId: clinic._id, createdBy: user._id });
 
+  if (clinic.isDemo) await ctx.db.patch(patientUser._id, { isDemo: true });
   return {
     success: true,
     patientId: patientUser._id,

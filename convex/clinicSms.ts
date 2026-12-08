@@ -38,7 +38,7 @@ export const queueReminders = internalMutation({
       const patient = await ctx.db.get(visit.patientId);
       if (!patient?.phoneNumber || !patient.phoneNumber.startsWith("+") || reachableOnJoy(patient)) continue;
       const [clinic, clinician] = await Promise.all([ctx.db.get(visit.clinicId), ctx.db.get(visit.physiotherapistId)]);
-      if (!clinic || clinic.status === "suspended") continue;
+      if (!clinic || clinic.status === "suspended" || clinic.isDemo) continue;
       const when = new Date(visit.startTime).toLocaleString("en-GB", {
         weekday: "short",
         day: "numeric",

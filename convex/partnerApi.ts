@@ -393,6 +393,8 @@ export const listProviders = internalQuery({
     const results = [];
     for (const profile of profiles) {
       const location = profile.location ?? "";
+      // Demo accounts (convex/demo.ts) are never offered to partners
+      if ((await ctx.db.get(profile.userId))?.isDemo) continue;
       if (args.city && !lower(location).includes(lower(args.city))) continue;
       if (args.state && !lower(location).includes(lower(args.state))) continue;
       if (args.specialty && !(profile.specializations ?? []).some((s) => lower(s).includes(lower(args.specialty)))) continue;

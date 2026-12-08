@@ -1,3 +1,4 @@
+import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { CLINIC_LAUNCH_WEEK, seatsLabel } from "../lib/clinicPlans";
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
@@ -576,7 +577,10 @@ export const recordPaymentLink = internalMutation({
  */
 export const createPaymentLink = action({
   args: { invoiceId: v.id("invoices") },
-  handler: async (ctx, args): Promise<{ paymentLink: string }> => createClinicPaymentLink(ctx, args.invoiceId),
+  handler: async (ctx, args): Promise<{ paymentLink: string }> => {
+    await assertNotDemoCaller(ctx);
+    return await createClinicPaymentLink(ctx, args.invoiceId);
+  },
 });
 
 /**
@@ -1600,6 +1604,7 @@ export const recordSubscriptionCheckout = internalMutation({
 export const payClinicSubscriptionInvoice = action({
   args: { invoiceId: v.id("clinicSubscriptionInvoices") },
   handler: async (ctx, args): Promise<{ authorizationUrl: string }> => {
+    await assertNotDemoCaller(ctx);
     const info = await ctx.runQuery(checkoutInfoRef, { invoiceId: args.invoiceId });
     if (info.status === "paid") throw new ConvexError("This invoice is already paid.");
     if (info.status === "void") throw new ConvexError("This invoice was cancelled.");

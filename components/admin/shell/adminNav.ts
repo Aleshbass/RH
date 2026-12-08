@@ -142,6 +142,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Live now', href: a('/live'), icon: Activity, keywords: ['online', 'active', 'users', 'presence', 'realtime', 'concurrent', 'dau', 'right now'] },
       { title: 'Analytics', href: a('/analytics'), icon: BarChart3, keywords: ['stats', 'growth', 'revenue'] },
       { title: 'Growth & retention', href: a('/growth'), icon: TrendingUp, keywords: ['funnel', 'cohort', 'retention', 'repeat', 'take rate', 'supply', 'demand', 'city'] },
+      { title: 'Demo', href: a('/demo'), icon: PlayCircle, fullOnly: true, keywords: ['demo', 'sales', 'sales call', 'demo account', 'reset', 'sandbox', 'try it'] },
       { title: 'Website analytics', href: a('/web-analytics'), icon: LineChart, keywords: ['umami', 'posthog', 'visitors', 'traffic', 'tracking'] },
     ],
   },

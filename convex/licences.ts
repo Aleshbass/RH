@@ -294,6 +294,7 @@ export const sweepLapsedLicences = internalMutation({
         continue;
       }
       if (await pendingRenewal(ctx, profile.userId)) continue;
+      if ((await ctx.db.get(profile.userId))?.isDemo) continue;
       lapsed++;
       const result = await pauseForLapse(ctx, profile, false);
       if (result.paused) paused++;

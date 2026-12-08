@@ -122,6 +122,8 @@ export async function isJoyProviderEligible(
   ctx: QueryCtx, profile: Doc<"physiotherapistProfiles">, settings?: JoyEligibilitySettings,
 ): Promise<boolean> {
   if (!servesRehabifyNetwork(profile)) return false;
+  // Demo accounts (convex/demo.ts) are never offered by Joy
+  if ((await ctx.db.get(profile.userId))?.isDemo) return false;
   const { networkTermsEnforcedAt, agreementsEnforcedAt } = settings ?? await loadJoyEligibilitySettings(ctx);
   const passed = (at: number | undefined) => typeof at === "number" && at <= Date.now();
   if (passed(networkTermsEnforcedAt) || passed(agreementsEnforcedAt)) {

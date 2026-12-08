@@ -15,6 +15,7 @@
  *
  * Everything else (invoices, overage, receipts, reminders, read-only) is clinicBilling's.
  */
+import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
@@ -388,6 +389,7 @@ export const cardSetupInfo = internalQuery({
 export const startCardSetup = action({
   args: {},
   handler: async (ctx): Promise<{ authorizationUrl: string }> => {
+    await assertNotDemoCaller(ctx);
     const info = await ctx.runQuery(cardSetupInfoRef, {});
     if (!info.email) throw new ConvexError("Add an email address for your clinic in Clinic settings first.");
     const invoice = info.openInvoice;
