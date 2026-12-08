@@ -244,4 +244,68 @@ export const platformOpsTables = {
     .index("by_employer", ["employerId", "at"])
     .index("by_booking", ["bookingId"])
     .index("by_patient_and_employer", ["patientId", "employerId"]),
+
+  // A patient following a self-guided programme on their own (selfGuided.ts, selfGuidedData.ts).
+  // Their exercises live in an ordinary exercisePrograms row (created by the patient themselves),
+  // swapped for harder ones every 2 weeks, so the player, 3D, logs and reminders all work.
+  selfGuidedEnrolments: defineTable({
+    patientId: v.id("users"),
+    programmeKey: v.string(),
+    /** The programme version they started (its sign-off) */
+    version: v.string(),
+    programId: v.id("exercisePrograms"),
+    phase: v.number(),
+    status: v.union(
+      v.literal("active"),
+      v.literal("completed"),
+      // Stopped by the rules: pain up, not improving, red flag in a check-in
+      v.literal("referred"),
+      // Stopped by the patient, or paused after 3 weeks without a check-in
+      v.literal("stopped")
+    ),
+    baselinePain: v.number(),
+    latestPain: v.optional(v.number()),
+    /** Safety questions answered "no" to at the start (ids from selfGuidedData.ts) */
+    checksCleared: v.array(v.string()),
+    startedAt: v.number(),
+    phaseStartedAt: v.number(),
+    lastCheckInAt: v.optional(v.number()),
+    /** The weekly reminder sent for the current check-in (so it goes once) */
+    remindedFor: v.optional(v.number()),
+    endedAt: v.optional(v.number()),
+    endReason: v.optional(v.string()),
+    /** The care queue item raised when the rules sent them to a physio */
+    careSignalId: v.optional(v.id("careSignals")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_patient", ["patientId", "createdAt"])
+    .index("by_status", ["status", "createdAt"])
+    .index("by_program", ["programId"]),
+
+  // A weekly check-in, a "my pain is worse" report, or a start the safety check refused
+  selfGuidedCheckIns: defineTable({
+    enrolmentId: v.optional(v.id("selfGuidedEnrolments")),
+    patientId: v.id("users"),
+    programmeKey: v.string(),
+    kind: v.union(v.literal("weekly"), v.literal("flare"), v.literal("refused_start")),
+    week: v.number(),
+    pain: v.number(),
+    change: v.optional(v.union(v.literal("better"), v.literal("same"), v.literal("worse"))),
+    adherence: v.optional(v.union(v.literal("most"), v.literal("some"), v.literal("few"))),
+    note: v.optional(v.string()),
+    /** Safety questions answered "yes" (refused_start) */
+    flags: v.optional(v.array(v.string())),
+    outcome: v.union(
+      v.literal("continue"),
+      v.literal("moved_up"),
+      v.literal("completed"),
+      v.literal("referred"),
+      v.literal("refused")
+    ),
+    reason: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_enrolment", ["enrolmentId", "createdAt"])
+    .index("by_patient", ["patientId", "createdAt"]),
 };

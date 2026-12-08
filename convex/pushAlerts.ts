@@ -405,7 +405,8 @@ export const checkExerciseInactivity = internalMutation({
           .collect()
       ).filter((r) => r.status === "active");
       const current = active.find((r) => r.isPrimaryPhysiotherapist) ?? active.sort((a, b) => b.startDate - a.startDate)[0];
-      const recipients = new Set<Id<"users">>(list.map((p) => p.createdBy));
+      // Not the patient themselves: a self-guided programme is one they made
+      const recipients = new Set<Id<"users">>(list.filter((p) => p.createdBy !== patientId).map((p) => p.createdBy));
       if (current) recipients.add(current.physiotherapistId);
 
       // One alert per quiet spell: a new log starts a new spell

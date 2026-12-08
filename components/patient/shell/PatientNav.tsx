@@ -31,6 +31,7 @@ import {
 import { PatientThemeToggle, SoundSwitchRow } from '@/components/patient/shell/PatientControls'
 import { START_PATIENT_TOUR_EVENT } from '@/components/patient/shell/PatientTour'
 import { useCareHome } from '@/components/patient/careHome'
+import { selfGuidedRefs } from '@/components/selfGuided/refs'
 
 /**
  * The portal's brand: Rehabify's wordmark (ink, or white in dark mode), or in clinic mode the
@@ -129,6 +130,13 @@ function NavLink({ item, active, badge, onNavigate }: { item: PatientNavItem; ac
   )
 }
 
+/** The menu groups, without Self-guided until a programme is offered or they've been on one. */
+function useNavGroups() {
+  const selfGuided = useQuery(selfGuidedRefs.available, {})
+  if (selfGuided?.on) return PATIENT_NAV
+  return PATIENT_NAV.map((group) => ({ ...group, items: group.items.filter((item) => item.href !== NAV.selfGuided.href) }))
+}
+
 function useAccount() {
   const { user } = useUser()
   const { signOut } = useClerk()
@@ -192,6 +200,7 @@ function AccountMenu() {
 /** Desktop sidebar: a floating card with the navigation and the account. */
 export function PatientSidebar({ unreadMessages, className }: { unreadMessages?: number; className?: string }) {
   const pathname = usePathname() ?? ''
+  const navGroups = useNavGroups()
   return (
     <aside
       data-tour="navigation"
@@ -202,7 +211,7 @@ export function PatientSidebar({ unreadMessages, className }: { unreadMessages?:
       </Link>
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-3" aria-label="Main">
-        {PATIENT_NAV.map((group, i) => (
+        {navGroups.map((group, i) => (
           <div key={group.label ?? i} className="space-y-0.5">
             {group.label && <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-pt-faint">{group.label}</p>}
             {group.items.map((item) => (
@@ -239,6 +248,7 @@ export function PatientMobileNav({ unreadMessages }: { unreadMessages?: number }
   const { user, name, email, signOut } = useAccount()
   const tabHrefs = new Set(MOBILE_TABS.map((tab) => tab.href))
   const moreActive = !MOBILE_TABS.some((tab) => isActivePath(pathname, tab.href))
+  const navGroups = useNavGroups()
 
   return (
     <>
@@ -303,7 +313,7 @@ export function PatientMobileNav({ unreadMessages }: { unreadMessages?: number }
             </div>
           </div>
 
-          {PATIENT_NAV.map((group, i) => {
+          {navGroups.map((group, i) => {
             const items = group.items.filter((item) => !tabHrefs.has(item.href))
             if (items.length === 0) return null
             return (

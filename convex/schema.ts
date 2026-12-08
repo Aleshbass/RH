@@ -584,7 +584,9 @@ export default defineSchema({
       v.literal("joy_matching"),
       v.literal("browsing"),
       v.literal("no_physio"),
-      v.literal("help_choosing")
+      v.literal("help_choosing"),
+      // self_guided: a self-guided programme sent them to a physio, or its safety check refused a start (selfGuided.ts)
+      v.literal("self_guided")
     ),
     // What they told us in "Help me choose a physio" (guests have no record to save it to)
     request: v.optional(v.object({

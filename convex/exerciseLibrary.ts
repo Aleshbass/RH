@@ -278,6 +278,7 @@ async function programLabel(ctx: { db: any }, program: Doc<"exercisePrograms">) 
     const clinic = (await ctx.db.get(program.clinicId)) as Doc<"clinics"> | null;
     if (clinic) return clinic.name;
   }
+  if (program.createdBy === program.patientId) return "Rehabify self-guided";
   return displayName((await ctx.db.get(program.createdBy)) as Doc<"users"> | null);
 }
 

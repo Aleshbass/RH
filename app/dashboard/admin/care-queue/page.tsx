@@ -54,7 +54,7 @@ import { PhysioSheet } from '@/components/admin/physios/PhysioSheet'
 import { CARE_OUTCOMES, CARE_OUTCOME_LABEL, isCareOutcome, type CareOutcome } from '@/lib/careOutcomes'
 import { cn } from '@/lib/utils'
 
-type Kind = 'awaiting_physio' | 'unpaid_checkout' | 'joy_matching' | 'browsing' | 'no_physio' | 'help_choosing'
+type Kind = 'awaiting_physio' | 'unpaid_checkout' | 'joy_matching' | 'browsing' | 'no_physio' | 'help_choosing' | 'self_guided'
 type FollowUp = { at: number; by: string | null; outcome: string | null; text: string }
 type Row = {
   id: string
@@ -102,6 +102,7 @@ const nudgeRef = makeFunctionReference<'mutation', { signalId: string }, { ok: b
 const KIND: Record<Kind, { label: string; tone: 'red' | 'amber' | 'teal' | 'neutral' }> = {
   awaiting_physio: { label: 'Paid · waiting on physio', tone: 'red' },
   help_choosing: { label: 'Asked for help choosing', tone: 'red' },
+  self_guided: { label: 'Self-guided · needs a physio', tone: 'red' },
   joy_matching: { label: 'Joy · needs a physio', tone: 'amber' },
   no_physio: { label: 'Signed up · no physio yet', tone: 'amber' },
   unpaid_checkout: { label: 'Started · not paid', tone: 'teal' },
@@ -348,6 +349,7 @@ export default function CareQueuePage() {
                     { value: 'any', label: 'Any type', count: inStatus.length },
                     { value: 'awaiting_physio', label: 'Waiting on physio', count: kindCount('awaiting_physio') },
                     { value: 'help_choosing', label: 'Asked for help', count: kindCount('help_choosing') },
+                    { value: 'self_guided', label: 'Self-guided', count: kindCount('self_guided') },
                     { value: 'joy', label: 'Joy', count: kindCount('joy') },
                     { value: 'no_physio', label: 'New sign-ups', count: kindCount('no_physio') },
                     { value: 'unpaid_checkout', label: 'Not paid', count: kindCount('unpaid_checkout') },

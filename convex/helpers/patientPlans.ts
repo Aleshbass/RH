@@ -142,7 +142,8 @@ async function activePrograms(ctx: Ctx, patientId: Id<"users">) {
     .withIndex("by_patient", (q) => q.eq("patientId", patientId))
     .order("desc")
     .take(30);
-  return rows.filter((program) => program.status === "active" && program.items.length > 0);
+  // A self-guided programme (made by the patient) isn't from a physio, so plans never attach to it
+  return rows.filter((program) => program.status === "active" && program.items.length > 0 && program.createdBy !== patientId);
 }
 
 /**

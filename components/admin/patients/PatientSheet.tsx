@@ -69,6 +69,7 @@ const SIGNAL_LABEL: Record<string, string> = {
   browsing: 'Browsing Find a Physio',
   no_physio: 'No physio yet',
   help_choosing: 'Asked for help choosing',
+  self_guided: 'Self-guided, needs a physio',
 }
 
 const when = (t: number) => format(t, 'd MMM yyyy, h:mmaaa')

@@ -314,7 +314,7 @@ export const sweep = internalMutation({
 // Admin
 // ─────────────────────────────────────────────────────────────────────────────
 
-const KIND_ORDER: Record<string, number> = { awaiting_physio: 0, help_choosing: 1, joy_matching: 2, no_physio: 3, unpaid_checkout: 4, browsing: 5 };
+const KIND_ORDER: Record<string, number> = { awaiting_physio: 0, help_choosing: 1, self_guided: 1, joy_matching: 2, no_physio: 3, unpaid_checkout: 4, browsing: 5 };
 // Resolved cases stay on the page for a week, so the team can see who was reached and how it went
 const RESOLVED_WITHIN = 7 * DAY;
 const MAX_FOLLOW_UPS = 30;

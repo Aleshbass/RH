@@ -71,6 +71,7 @@ import {
 import { verifyPaystackSignature } from "./helpers/paystackSignature";
 import { issueReceipt } from "./helpers/receipts";
 import { createRefundRequest } from "./helpers/refunds";
+import { isSelfGuidedProgram, selfGuidedPainLogged, SELF_GUIDED_SENDER } from "./helpers/selfGuided";
 
 type Ctx = QueryCtx | MutationCtx;
 type StoredItem = Doc<"exercisePrograms">["items"][number];
@@ -304,7 +305,7 @@ export async function programView(ctx: Ctx, program: Doc<"exercisePrograms">, au
     status: program.status,
     createdAt: program.createdAt,
     updatedAt: program.updatedAt,
-    senderName: displayName(sender),
+    senderName: isSelfGuidedProgram(program) ? SELF_GUIDED_SENDER : displayName(sender),
     clinicName: clinic?.name ?? null,
     libraryVersion: EXERCISE_CATALOG.version,
     items: program.items.map((item, index) => {
@@ -995,7 +996,9 @@ export async function programCareTeam(ctx: Ctx, program: Doc<"exercisePrograms">
       .collect()
   ).filter((r) => r.status === "active");
   const current = active.find((r) => r.isPrimaryPhysiotherapist) ?? active.sort((a, b) => b.startDate - a.startDate)[0];
-  const recipients = new Set<Id<"users">>([program.createdBy]);
+  const recipients = new Set<Id<"users">>();
+  // A self-guided programme was made by the patient: only their physio (if any) hears about it
+  if (!isSelfGuidedProgram(program)) recipients.add(program.createdBy);
   if (current) recipients.add(current.physiotherapistId);
   return recipients;
 }
@@ -1131,6 +1134,8 @@ async function notifyHighPain(
       createdAt: Date.now(),
     });
   }
+  // A self-guided programme stops at this pain and the care team finds them a physio
+  await selfGuidedPainLogged(ctx, program, pain, what);
 }
 
 const logArgs = {

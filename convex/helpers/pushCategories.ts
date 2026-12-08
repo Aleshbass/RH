@@ -106,6 +106,7 @@ const CATEGORY_OF: Record<string, PushCategory> = {
   questionnaire_requested: "reminders",
   questionnaire_reminder: "reminders",
   outcome_check: "reminders",
+  self_guided_check_in: "reminders",
   // Community
   community_case: "community",
   community_answer: "community",

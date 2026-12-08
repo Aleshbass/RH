@@ -1,6 +1,7 @@
 import {
   Calendar,
   ClipboardList,
+  Dumbbell,
   FolderOpen,
   Home,
   MessageSquare,
@@ -42,6 +43,8 @@ export const NAV = {
   // Treatment plan and home exercises in one place (/exercises redirects here)
   carePlan: item('My care plan', 'treatment-plans', ClipboardList, 'Today’s exercises, your goals and your physio’s plan'),
   progress: item('Progress', 'insights', TrendingUp, 'How your recovery is going'),
+  // Only listed when a programme is offered or they've been on one (PatientNav useNavGroups)
+  selfGuided: item('Self-guided programme', 'self-guided', Dumbbell, 'Six weeks of exercises on your own, with a weekly check-in'),
   records: item('Records', 'records', FolderOpen, 'Scans, reports and letters'),
   invoices: item('Invoices', 'invoices', Receipt, 'Bills, payments and receipts'),
   careCircle: item('Care circle', 'care-circle', Users, 'Family and carers who help with your care'),
@@ -51,7 +54,7 @@ export const NAV = {
 /** Sidebar order: everyday things first, then care, then paperwork. */
 export const PATIENT_NAV: PatientNavGroup[] = [
   { items: [NAV.home, NAV.appointments, NAV.messages] },
-  { label: 'My care', items: [NAV.physio, NAV.videoCalls, NAV.carePlan, NAV.progress] },
+  { label: 'My care', items: [NAV.physio, NAV.videoCalls, NAV.carePlan, NAV.progress, NAV.selfGuided] },
   { label: 'Records & payments', items: [NAV.records, NAV.invoices] },
   { label: 'Family', items: [NAV.careCircle] },
 ]

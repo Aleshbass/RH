@@ -332,4 +332,7 @@ crons.daily("clinic-monthly-expenses", { hourUTC: 0, minuteUTC: 20 }, internal.c
 // Clinic SMS reminders (clinicSms.ts): visits about a day away, for patients not on WhatsApp
 crons.hourly("clinic-sms-reminders", { minuteUTC: 40 }, internal.clinicSms.queueReminders, {});
 
+// Self-guided programmes (selfGuided.ts): weekly check-in reminders (8:10 Lagos), and pausing ones nobody checks in on
+crons.daily("self-guided-sweep", { hourUTC: 7, minuteUTC: 10 }, internal.selfGuided.sweep, {});
+
 export default crons;
