@@ -13,6 +13,8 @@ import { query, mutation, internalQuery } from "../_generated/server";
 import { isPhysioNetworkEligible, offersServiceMode, recordProfileView, servesRehabifyNetwork } from "../physioSetup";
 import { recordPatientView } from "../helpers/patientViews";
 import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId } from "../../lib/rehabify-services";
+import { normalizeAvailabilitySchedule, practiceZoneOf } from "../calendar/availability";
+import { fitsAvailability, languageOptions, speaks } from "../helpers/searchFilters";
 
 /** Public coordinates are rounded to about 1 km so a physio's home or clinic address isn't exposed. */
 function approxCoord(value?: number): number | undefined {
@@ -41,11 +43,16 @@ export const searchPhysiotherapists = query({
     location: v.optional(v.string()),
     minPrice: v.optional(v.number()), // in Naira
     maxPrice: v.optional(v.number()), // in Naira
-    availability: v.optional(v.string()), // "today", "this_week", "evening", "weekend"
+    availability: v.optional(v.string()), // "morning", "evening", "weekend" (from weekly hours)
     verifiedOnly: v.optional(v.boolean()),
     offersOnline: v.optional(v.boolean()),
     offersInPerson: v.optional(v.boolean()),
     minYearsExperience: v.optional(v.number()),
+    // Home visits in these travel zones (an area, or every zone in a city)
+    zoneIds: v.optional(v.array(v.id("travelZones"))),
+    language: v.optional(v.string()),
+    // The physio's gender, for patients who prefer one; never shown in results
+    gender: v.optional(v.union(v.literal("female"), v.literal("male"))),
 
     // Sorting
     sortBy: v.optional(v.string()), // "verified", "price_low", "price_high", "experience", "rating"
@@ -69,6 +76,20 @@ export const searchPhysiotherapists = query({
     let candidates = allPhysios.filter(
       (profile) => profile.isAvailableOnMarketplace !== false && servesRehabifyNetwork(profile)
     );
+    // Languages listed by anyone who could be shown, for the filter (before it narrows the list)
+    const languages = languageOptions(candidates.map((p) => p.languagesSpoken));
+
+    if (args.zoneIds && args.zoneIds.length > 0) {
+      const wanted = new Set<string>(args.zoneIds);
+      candidates = candidates.filter((p) => p.offersInPersonSessions && (p.coveredZoneIds ?? []).some((z) => wanted.has(z)));
+    }
+    if (args.language) candidates = candidates.filter((p) => speaks(p.languagesSpoken, args.language));
+    if (args.gender) candidates = candidates.filter((p) => p.gender === args.gender);
+    if (args.availability) {
+      candidates = candidates.filter((p) =>
+        fitsAvailability(normalizeAvailabilitySchedule(p.availabilitySchedule, practiceZoneOf(p)).weeklyHours, args.availability)
+      );
+    }
 
     if (args.specializations && args.specializations.length > 0) {
       candidates = candidates.filter((p) => {
@@ -232,6 +253,7 @@ export const searchPhysiotherapists = query({
       offset,
       limit,
       hasMore: offset + limit < total,
+      languages,
     };
   },
 });

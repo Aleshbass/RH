@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { CareBrowsingSignal } from "@/components/marketplace/CareBrowsingSignal";
 import { HelpMeChoose } from "@/components/marketplace/HelpMeChoose";
+import { NO_FILTERS, SearchFilters, filterArgs, useTravelZones, type SearchFilterValues } from "@/components/marketplace/SearchFilters";
 
 type ViewMode = "list" | "map";
 
@@ -23,6 +24,7 @@ type SearchResults = {
   results: any[];
   total: number;
   hasMore: boolean;
+  languages?: string[];
 };
 
 export default function FindAPhysioPage() {
@@ -40,6 +42,14 @@ export default function FindAPhysioPage() {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [hoveredPhysioId, setHoveredPhysioId] = useState<string | null>(null);
+  // Filters (components/marketplace/SearchFilters.tsx); not remembered between visits
+  const [filters, setFilters] = useState<SearchFilterValues>(NO_FILTERS);
+  const zones = useTravelZones();
+  const changeFilters = (next: SearchFilterValues) => {
+    setFilters(next);
+    setLimit(PAGE_SIZE);
+  };
+  const filtersActive = Object.values(filters).some(Boolean);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -63,6 +73,7 @@ export default function FindAPhysioPage() {
     searchQuery: debouncedQuery || undefined,
     sortBy: storedSortBy,
     limit,
+    ...filterArgs(filters, zones),
   }) as SearchResults | undefined;
 
   // Keep showing the last results while the next page or search loads
@@ -172,6 +183,8 @@ export default function FindAPhysioPage() {
           </div>
         </div>
 
+        <SearchFilters values={filters} onChange={changeFilters} zones={zones} languages={shown?.languages ?? []} />
+
         <div className={cn(viewMode === "map" && "lg:grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-6")}>
           {/* On phones the map replaces the list; on wider screens they sit side by side */}
           <div
@@ -207,7 +220,11 @@ export default function FindAPhysioPage() {
             {shown && physios.length === 0 && (
               <div className="rounded-3xl bg-white px-6 py-16 text-center">
                 <h2 className="text-xl font-semibold">
-                  {debouncedQuery ? `No physiotherapists match “${debouncedQuery}”` : "No physiotherapists are listed right now"}
+                  {debouncedQuery
+                    ? `No physiotherapists match “${debouncedQuery}”`
+                    : filtersActive
+                      ? "No physiotherapists match these filters"
+                      : "No physiotherapists are listed right now"}
                 </h2>
                 <p className="mx-auto mt-2 max-w-sm text-rh-ink/60">
                   {debouncedQuery
@@ -222,6 +239,15 @@ export default function FindAPhysioPage() {
                       className="h-11 rounded-full border border-rh-ink/15 px-5 text-sm font-semibold transition-colors hover:border-rh-ink/40"
                     >
                       Clear search
+                    </button>
+                  )}
+                  {filtersActive && (
+                    <button
+                      type="button"
+                      onClick={() => changeFilters(NO_FILTERS)}
+                      className="h-11 rounded-full border border-rh-ink/15 px-5 text-sm font-semibold transition-colors hover:border-rh-ink/40"
+                    >
+                      Clear filters
                     </button>
                   )}
                   <a

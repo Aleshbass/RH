@@ -19,6 +19,7 @@
     "test:sim": "node --test \"tests/learn-simulation/*.test.mjs\"",
     "test:api": "node --test \"tests/partner-api/*.test.mjs\"",
     "test:money": "tsx scripts/money.test.ts && tsx scripts/rehabify-pricing.test.ts",
+    "test:unit": "tsx scripts/search-filters.test.ts",
     "api:postman": "node scripts/partner-api/build-postman.mjs",
     "test": "playwright test",
     "test:ui": "playwright test --ui",

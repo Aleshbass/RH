@@ -42,6 +42,8 @@ jobs:
         run: pnpm test:api
       - name: Money rules (cancellation refunds, splits, fees, payouts, promo codes, prices)
         run: pnpm test:money
+      - name: Other unit checks (search filters)
+        run: pnpm test:unit
 
   smoke:
     name: Production smoke tests
