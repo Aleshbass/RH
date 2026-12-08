@@ -232,6 +232,7 @@ import type * as helpers_guestMerge from "../helpers/guestMerge.js";
 import type * as helpers_imagekit from "../helpers/imagekit.js";
 import type * as helpers_journeys from "../helpers/journeys.js";
 import type * as helpers_joyEvents from "../helpers/joyEvents.js";
+import type * as helpers_joyPaymentDecision from "../helpers/joyPaymentDecision.js";
 import type * as helpers_joyPricing from "../helpers/joyPricing.js";
 import type * as helpers_lagosTime from "../helpers/lagosTime.js";
 import type * as helpers_learnAccess from "../helpers/learnAccess.js";
@@ -689,6 +690,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/imagekit": typeof helpers_imagekit;
   "helpers/journeys": typeof helpers_journeys;
   "helpers/joyEvents": typeof helpers_joyEvents;
+  "helpers/joyPaymentDecision": typeof helpers_joyPaymentDecision;
   "helpers/joyPricing": typeof helpers_joyPricing;
   "helpers/lagosTime": typeof helpers_lagosTime;
   "helpers/learnAccess": typeof helpers_learnAccess;
