@@ -210,6 +210,8 @@ import type * as helpers_clinicSubscriptions from "../helpers/clinicSubscription
 import type * as helpers_clinicVouchers from "../helpers/clinicVouchers.js";
 import type * as helpers_clinicalMeasures from "../helpers/clinicalMeasures.js";
 import type * as helpers_contactProviders from "../helpers/contactProviders.js";
+import type * as helpers_demo from "../helpers/demo.js";
+import type * as helpers_demoGuard from "../helpers/demoGuard.js";
 import type * as helpers_displayIdentity from "../helpers/displayIdentity.js";
 import type * as helpers_doctorReferralUpdates from "../helpers/doctorReferralUpdates.js";
 import type * as helpers_doctorReferrals from "../helpers/doctorReferrals.js";
@@ -661,6 +663,8 @@ declare const fullApi: ApiFromModules<{
   "helpers/clinicVouchers": typeof helpers_clinicVouchers;
   "helpers/clinicalMeasures": typeof helpers_clinicalMeasures;
   "helpers/contactProviders": typeof helpers_contactProviders;
+  "helpers/demo": typeof helpers_demo;
+  "helpers/demoGuard": typeof helpers_demoGuard;
   "helpers/displayIdentity": typeof helpers_displayIdentity;
   "helpers/doctorReferralUpdates": typeof helpers_doctorReferralUpdates;
   "helpers/doctorReferrals": typeof helpers_doctorReferrals;
