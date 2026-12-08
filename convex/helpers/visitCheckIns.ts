@@ -14,6 +14,7 @@ import { randomToken } from "./exerciseCrypto";
 import { lagosDate } from "./lagosTime";
 import { insertNotification } from "./pushNotify";
 import { isPlaceholderUser } from "./whatsappLink";
+import { queueJoyVisitCheck } from "./joyEvents";
 
 const sendEmail = makeFunctionReference<
   "action",
@@ -60,7 +61,7 @@ export async function startVisitPaymentCheckIn(ctx: MutationCtx, appointment: Do
   if (!patient) return;
   const token = randomToken(24);
   const now = Date.now();
-  await ctx.db.insert("visitPaymentCheckIns", {
+  const checkInId = await ctx.db.insert("visitPaymentCheckIns", {
     appointmentId: appointment._id,
     patientId: appointment.patientId,
     physiotherapistId: appointment.physiotherapistId,
@@ -101,5 +102,8 @@ export async function startVisitPaymentCheckIn(ctx: MutationCtx, appointment: Do
       buttonUrl: appLink(visitCheckInPath(token)),
       footnote: "Paid someone directly by mistake? Tell us here and we'll sort it out with you.",
     });
+  } else {
+    // No real email (they came through WhatsApp): Joy asks on WhatsApp
+    await queueJoyVisitCheck(ctx, patient, { checkInId, provider, visitDate: when, answerUrl: appLink(visitCheckInPath(token)) });
   }
 }

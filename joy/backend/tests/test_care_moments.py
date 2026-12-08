@@ -20,3 +20,12 @@ def test_a_milestone_gets_its_own_icon_and_a_default_sender():
 
 def test_nothing_is_sent_without_a_message():
     assert care_moment_text({"kind": "birthday", "title": "Happy birthday", "message": "  "}) == ""
+
+
+def test_visit_payment_check_has_the_question_and_link():
+    from app.api.internal.rh_events import visit_payment_check_text
+
+    text = visit_payment_check_text({"provider": "Harbour Physio", "visit_date": "Mon 8 Dec", "answer_url": "https://physioaroundme.com/visit-check/abc"})
+    assert "Harbour Physio" in text and "Mon 8 Dec" in text
+    assert "https://physioaroundme.com/visit-check/abc" in text
+    assert visit_payment_check_text({"provider": "X", "answer_url": "javascript:alert(1)"}) == ""

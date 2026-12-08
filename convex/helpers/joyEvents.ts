@@ -79,6 +79,31 @@ export async function queueJoyCareMoment(
 }
 
 /**
+ * The after-visit payment question (helpers/visitCheckIns.ts) for a patient who only uses
+ * WhatsApp: Joy sends it with the link to the answer page. One message per visit.
+ */
+export async function queueJoyVisitCheck(
+  ctx: MutationCtx,
+  patient: Doc<"users">,
+  details: { checkInId: string; provider: string; visitDate: string; answerUrl: string }
+) {
+  const reachable = patient.clerkId.startsWith("joy-whatsapp:") || Boolean(patient.whatsappLinkedAt);
+  if (!reachable || patient.isDemo) return;
+  const eventId = `visit-check-${details.checkInId}`;
+  const existing = await ctx.db.query("joyEventOutbox").withIndex("by_event_id", (q) => q.eq("eventId", eventId)).first();
+  if (existing) return;
+  const now = Date.now();
+  const data = {
+    patient_id: patient._id,
+    provider: details.provider.slice(0, 120),
+    visit_date: details.visitDate.slice(0, 60),
+    answer_url: details.answerUrl,
+  };
+  const payload = { event_id: eventId, event_type: "visit.payment_check", api_version: "1", occurred_at: new Date(now).toISOString(), data };
+  await ctx.db.insert("joyEventOutbox", { eventId, eventType: "visit.payment_check", payload, status: "pending", attempts: 0, createdAt: now, updatedAt: now });
+}
+
+/**
  * A physio or clinic booked a visit for a patient Joy can reach (not a Joy booking: those have their
  * own booking.* events). Joy sends the time on WhatsApp. payToConfirm: a Rehabify Care visit the
  * patient pays for in the app within 24 hours.

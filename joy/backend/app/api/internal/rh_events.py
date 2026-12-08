@@ -268,6 +268,17 @@ async def receive_event(request: Request, settings: Settings = Depends(get_setti
             enqueue_booking_confirmed(patient.phone_e164, "", text)
             append(session, kind=AuditKind.BOOKING, actor_phone="rh-service", person_id=patient.id,
                    payload={"event": "care_moment_sent", "kind": _short(data.get("kind"), 40)})
+    elif event_type == "visit.payment_check":
+        # After a Rehabify visit: did the patient pay the physio or clinic directly? For patients
+        # who only use WhatsApp (RH helpers/visitCheckIns.ts, helpers/joyEvents.queueJoyVisitCheck).
+        # The answer is given on the linked page, which records it.
+        data = payload.get("data") or {}
+        patient = _patient_for_rh_id(session, str(data.get("patient_id") or ""))
+        text = visit_payment_check_text(data)
+        if patient and text:
+            enqueue_booking_confirmed(patient.phone_e164, "", text)
+            append(session, kind=AuditKind.BOOKING, actor_phone="rh-service", person_id=patient.id,
+                   payload={"event": "visit_payment_check_sent"})
     elif event_type == "patient.connect_invite":
         # A clinic just added this patient: Joy says hello and they reply YES to connect
         # (RH convex/joyAutoInvite.ts, app/conversation/invites.py)
@@ -338,6 +349,22 @@ def _patient_for_rh_id(session: Session, rh_patient_id: str) -> Patient | None:
 def _short(value: object, limit: int) -> str:
     text = " ".join(str(value or "").split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def visit_payment_check_text(data: dict) -> str:
+    """The after-visit payment question with its answer link; empty without a safe link."""
+    url = str(data.get("answer_url") or "").strip()
+    if not url.startswith("https://") or len(url) > 300:
+        return ""
+    provider = _short(data.get("provider"), 120) or "your physiotherapist"
+    when = _short(data.get("visit_date"), 60)
+    on = f" on {when}" if when else ""
+    return (
+        f"Quick question about your visit with {provider}{on}: did you pay them anything directly, "
+        "by cash, bank transfer or POS?\n\n"
+        "As a Rehabify patient you pay through Rehabify, so we check. It takes ten seconds and only "
+        f"Rehabify sees your answer: {url}"
+    )
 
 
 def care_moment_text(data: dict) -> str:
