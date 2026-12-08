@@ -124,6 +124,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
             <p>Questions? support@physioaroundme.com, quoting {receipt.number}.</p>
           </footer>
         </article>
+        {!refund && receipt.relationship && (
+          <p className="mt-4 text-center text-sm print:hidden">
+            Claiming this back from your HMO?{' '}
+            <a href={`/receipt/${token}/claim`} className="font-semibold underline underline-offset-4">
+              Get a claim statement
+            </a>
+          </p>
+        )}
       </div>
     </main>
   )

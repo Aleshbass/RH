@@ -104,6 +104,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         answer: 'In your account under Invoices: every paid booking has a receipt you can open and download.',
       },
       {
+        id: 'hmo-claim',
+        question: 'Can I claim my visit back from my HMO?',
+        answer:
+          'Pay as normal, then open your receipt and choose Get a claim statement. Add your HMO name and enrollee number, print it or save it as a PDF, and send it with the receipt to your HMO. Your HMO decides what it pays back.',
+      },
+      {
         id: 'charged-twice',
         question: 'I was charged twice, or the wrong amount',
         answer: 'Tell us within 30 days. Once we have checked it, we refund the extra in full within 5 business days.',

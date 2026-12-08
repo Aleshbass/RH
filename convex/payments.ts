@@ -5,6 +5,7 @@ import { makeFunctionReference } from "convex/server";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { mainAccountChargeKobo, paystackRequest } from "./clinicBilling";
 import { Id, Doc } from "./_generated/dataModel";
+import { getService } from "../lib/rehabify-services";
 import { api } from "./_generated/api";
 import { internal } from "./_generated/api";
 import { closeInvoicePaymentLinks } from "./helpers/paymentLinks";
@@ -1222,6 +1223,62 @@ export const receiptByToken = query({
       paidTo = invoice?.clinicId ? ((await ctx.db.get(invoice.clinicId))?.name ?? null) : null;
     }
     return { ...receiptView(row), paidTo };
+  },
+});
+
+/**
+ * What a patient needs to claim a paid visit back from their HMO (app/receipt/[token]/claim): the
+ * receipt, the visit date and service, and who treated them with their licence number. The
+ * diagnosis isn't included (receipt links get forwarded); the patient adds it on the form.
+ */
+export const claimByToken = query({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    if (!/^[A-Za-z0-9]{16,64}$/.test(token)) return null;
+    const row = await ctx.db.query("receipts").withIndex("by_token", (q) => q.eq("accessToken", token)).unique();
+    if (!row || row.kind !== "payment") return null;
+    let physioId: Id<"users"> | undefined;
+    let clinicId: Id<"clinics"> | undefined;
+    let serviceDate: number | null = null;
+    let service: string | null = null;
+    if (row.relatedType === "marketplace_booking") {
+      const bookingId = ctx.db.normalizeId("marketplaceBookings", row.relatedId);
+      const booking = bookingId ? await ctx.db.get(bookingId) : null;
+      if (booking) {
+        physioId = booking.physiotherapistId ?? undefined;
+        const appointment = booking.appointmentId ? await ctx.db.get(booking.appointmentId) : null;
+        serviceDate = appointment?.startTime ?? booking.sessionDate ?? null;
+        service = (booking.serviceId ? getService(booking.serviceId)?.name : undefined) ?? "Physiotherapy session";
+      }
+    } else if (row.relatedType === "invoice") {
+      const invoiceId = ctx.db.normalizeId("invoices", row.relatedId);
+      const invoice = invoiceId ? await ctx.db.get(invoiceId) : null;
+      if (invoice) {
+        const appointment = invoice.relatedAppointmentIds?.[0] ? await ctx.db.get(invoice.relatedAppointmentIds[0]) : null;
+        physioId = appointment?.physiotherapistId ?? invoice.issuedById ?? invoice.physiotherapistId ?? undefined;
+        clinicId = invoice.clinicId ?? undefined;
+        serviceDate = appointment?.startTime ?? invoice.issueDate ?? null;
+        service = invoice.items?.[0]?.description ?? "Physiotherapy session";
+      }
+    } else {
+      return null; // plans, courses and subscriptions aren't treatment
+    }
+    const physio = physioId ? await ctx.db.get(physioId) : null;
+    const profile = physio ? await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", physio._id)).first() : null;
+    const clinic = clinicId ? await ctx.db.get(clinicId) : null;
+    return {
+      receipt: receiptView(row),
+      serviceDate,
+      service,
+      clinician: physio && physio.role === "physiotherapist"
+        ? {
+            name: `${physio.firstName ?? ""} ${physio.lastName ?? ""}`.trim() || "Physiotherapist",
+            licenceNumber: profile?.licenseNumber ?? null,
+            board: profile?.certificationBoard ?? null,
+          }
+        : null,
+      facility: clinic ? { name: clinic.name, address: clinic.address ?? null } : null,
+    };
   },
 });
 
