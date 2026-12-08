@@ -29,6 +29,83 @@ const resetRef = makeFunctionReference<'action', Record<string, never>, { starte
 const linkRef = makeFunctionReference<'action', { account: string }, { url: string; name: string; minutes: number }>('demo:loginLink')
 const signupLinkRef = makeFunctionReference<'mutation', Record<string, never>, { url: string; expiresAt: number }>('demo:makeSignupLink')
 
+const GUIDE: { title: string; points: string[] }[] = [
+  {
+    title: 'What it is',
+    points: [
+      'A made-up clinic, an independent physio and their patients inside the real Rehabify, so prospects see the real product without real patients or money.',
+      'Funmilayo Adeyemi owns Harbour Physio & Sports Clinic; Tunde Bakare is a physio there; Grace Okafor is on the front desk; Kemi Lawal is an independent physio; Chidi Nwosu is her patient.',
+      'Everyone has this week’s visits, signed notes, exercise programmes with 3D exercises, check-ins (one flagged for high pain), paid and unpaid invoices, packages, HMO claims, reviews and a chat.',
+    ],
+  },
+  {
+    title: 'Opening an account',
+    points: [
+      'Press Open next to the person. The link works once, for 30 minutes.',
+      'Use a private (incognito) window or another browser, so you stay signed in here.',
+      'A green “Demo account · made-up data” label shows on every page.',
+    ],
+  },
+  {
+    title: 'Showing sign-up and onboarding',
+    points: [
+      'Make a sign-up link (valid 3 hours) and open it in a private window.',
+      'Sign up with your own email plus a tag, e.g. yourname+demo1@…: the code really is sent.',
+      'New physios and clinics wait for approval like real ones: show the sign-up, then switch to the ready-made accounts for the dashboards.',
+    ],
+  },
+  {
+    title: 'Reset',
+    points: [
+      'Every night everything done in the demo is wiped and the made-up data comes back, with this week’s visits.',
+      'After a demo press Reset now so the next person starts clean (about 20 seconds). Sign-up accounts are deleted too.',
+    ],
+  },
+  {
+    title: 'Rules while demoing',
+    points: [
+      'Adding a patient or team member: a made-up email ending @demo.physioaroundme.com (or none) and any made-up phone number. Nobody added in the demo is contacted.',
+      'Payments are off: payment links, card set-up and plan upgrades say so. Use Record payment to show a payment.',
+      'Demo accounts get no phone notifications or emails, and never appear in Find a Physio, Joy, the partner API or referrals.',
+      'Joy on WhatsApp isn’t part of the demo: talk them through it.',
+    ],
+  },
+  {
+    title: 'Before each call',
+    points: ['Open each account you’ll use once, to check it loads.', 'Press Reset now if someone demoed earlier that day.'],
+  },
+]
+
+/** The admin's guide to the demo, folded away once read. */
+function DemoGuide() {
+  const [open, setOpen] = useState(true)
+  return (
+    <Panel
+      title="How the demo works"
+      actions={
+        <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'}
+        </Button>
+      }
+    >
+      {open && (
+        <div className="grid gap-5 px-5 pb-5 text-sm sm:grid-cols-2 sm:px-6">
+          {GUIDE.map((section) => (
+            <div key={section.title}>
+              <p className="font-semibold">{section.title}</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-neutral-600 dark:text-neutral-300">
+                {section.points.map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 /**
  * Admin › Demo: the sales-demo world (convex/demo.ts). A demo clinic, an independent physio and a
  * patient with made-up records, kept out of search, Joy, money figures and messages. Reset puts
@@ -75,6 +152,8 @@ export default function AdminDemoPage() {
         title="Demo"
         description="Made-up accounts for sales calls. Nothing here reaches real patients, search, Joy, payments or the money figures."
       />
+
+      <DemoGuide />
 
       {status === undefined ? (
         <Skeleton className="h-40 rounded-2xl" />
