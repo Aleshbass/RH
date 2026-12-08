@@ -90,7 +90,7 @@ export function VisitPolicyPanel() {
           </label>
           {naira('lateFee', 'Late cancellation fee', 'Asked when a patient cancels late.')}
           {naira('noShowFee', 'No-show fee', 'Asked when a visit is marked as a no-show.')}
-          {!policy.solo && naira('deposit', 'Deposit when booking', 'Offered in Book appointment, to hold the time.')}
+          {naira('deposit', 'Deposit when booking', 'Offered when you book a visit, to hold the time.')}
         </div>
         <div className="divide-y divide-pt-line rounded-2xl border border-pt-line px-3">
           <label className="flex items-center justify-between gap-3 py-3 text-sm text-pt-ink">

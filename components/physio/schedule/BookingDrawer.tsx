@@ -39,6 +39,22 @@ import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { Choice, HomeVisitFields, earningsFor, useRehabifyServices, type HomeVisit, type ScheduleService } from './rehabifyServices'
 import { readableError, scheduleApi } from './shared'
+import { makeFunctionReference } from 'convex/server'
+import { useMutation, useQuery } from 'convex/react'
+
+// An independent physio's deposit to hold a visit (Settings › Missed visits & waitlist), as clinics have
+const practiceRef = makeFunctionReference<'query', Record<string, never>, { kind: 'clinic' | 'solo' } | null>('practice:getMyPractice')
+const policyRef = makeFunctionReference<'query', Record<string, never>, { depositNaira: number | null } | null>('clinicPolicies:getPolicy')
+const depositInvoiceRef = makeFunctionReference<
+  'mutation',
+  {
+    patientId: Id<'users'>
+    appointmentIds: Id<'appointments'>[]
+    items: { description: string; quantity: number; unitPrice: number; totalPrice: number }[]
+    dueDate: number
+  },
+  { success: boolean; invoiceNumber?: string; message: string }
+>('billing:createInvoice')
 
 export type BookingPatient = { id: string; name: string }
 export type BookingOptions = {
@@ -158,6 +174,11 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
   const [address, setAddress] = useState('')
   const [location, setLocation] = useState('')
   const [notes, setNotes] = useState('')
+  const practice = useQuery(practiceRef, {})
+  const policy = useQuery(policyRef, practice?.kind === 'solo' ? {} : 'skip')
+  const requestDeposit = useMutation(depositInvoiceRef)
+  const [askDeposit, setAskDeposit] = useState(false)
+  const depositNaira = practice?.kind === 'solo' ? (policy?.depositNaira ?? null) : null
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{
     payoutKobo?: number
@@ -326,6 +347,22 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
         })) as { past?: boolean; booked?: number; skipped?: number[]; appointmentId?: string }
         setResult({ past: res?.past, booked: res?.booked, skipped: res?.skipped, appointmentId: res?.appointmentId })
         rememberLength(lengthMin)
+        // The deposit to hold it: a payment request to the patient, linked to the visit
+        if (askDeposit && depositNaira && !res?.past && res?.appointmentId) {
+          try {
+            const label = `Deposit for your visit on ${new Date(slot.start).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' })}`
+            await requestDeposit({
+              patientId: patient.id as Id<'users'>,
+              appointmentIds: [res.appointmentId as Id<'appointments'>],
+              items: [{ description: label, quantity: 1, unitPrice: depositNaira, totalPrice: depositNaira }],
+              dueDate: slot.start,
+            })
+            toast.success('Deposit request made', { description: 'Send the pay link from Billing › Invoices.' })
+          } catch (error) {
+            toast.error(readableError(error, 'The visit is booked, but the deposit request couldn’t be made.'))
+          }
+          setAskDeposit(false)
+        }
       }
       playSound('booked')
       goTo('done')
@@ -819,6 +856,15 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
             className={cn(fieldClass, 'resize-none')}
           />
         </div>
+        {!isRehabify && depositNaira && slot.start > Date.now() ? (
+          <label className="flex items-start gap-2 rounded-2xl bg-pt-sunken p-3 text-sm text-pt-ink">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-pt-ink" checked={askDeposit} onChange={(e) => setAskDeposit(e.target.checked)} />
+            <span>
+              Ask for a ₦{depositNaira.toLocaleString('en-NG')} deposit to hold it
+              <span className="block text-xs text-pt-muted">They get a payment request for the deposit.</span>
+            </span>
+          </label>
+        ) : null}
       </div>
     )
     footer = (
