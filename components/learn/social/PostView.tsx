@@ -17,12 +17,14 @@ import { useRouter } from 'next/navigation'
 import { useMutation, useQuery } from 'convex/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { toast } from 'sonner'
-import { ArrowLeft, Eye, EyeOff, Flag, Loader2, Lock, MessageCircle, MoreHorizontal, Reply as ReplyIcon, Send, Trash2 } from '@/components/icons'
+import { ArrowLeft, BadgeCheck, Bookmark, Eye, EyeOff, Flag, Loader2, Lock, MessageCircle, MoreHorizontal, Reply as ReplyIcon, Send, Trash2 } from '@/components/icons'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { displayFont, pillInk } from '../shared'
 import { TagBadge } from '../platform/identity'
-import { communityApi, errorText, postPath, relativeTime, roomPath, type PostPage } from './socialApi'
+import { communityApi, errorText, peerApi, postPath, relativeTime, roomPath, type PostPage } from './socialApi'
+import { PostMediaView } from './PostMedia'
+import { skillLabel } from '@/lib/learn/skills'
 import { BackToCommunity } from './Community'
 import { PostShareButton } from './PostShare'
 import { Avatar, EmptyState, JoinPrompt, Sheet, Skeleton, useKeyboardInset } from './ui'
@@ -461,7 +463,7 @@ export function PostView({ postId }: { postId: string }) {
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-[13px] font-semibold text-rh-ink">{data.room.title}</p>
           <p className="truncate text-[11px] text-rh-ink/50">
-            {post.kind === 'question' ? 'Question' : 'Discussion'} by {authorName}
+            {post.kind === 'question' ? 'Question' : post.kind === 'teach' ? 'Teaching' : 'Discussion'} by {authorName}
           </p>
         </div>
       </div>
@@ -505,9 +507,15 @@ export function PostView({ postId }: { postId: string }) {
             </header>
             <div className="col-span-2 mt-3 min-w-0 pb-4 sm:col-span-1 sm:col-start-2 sm:pb-5">
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className={cn('rounded-full px-2 py-0.5 font-semibold', post.kind === 'question' ? 'bg-rh-honeydew text-rh-ink' : 'bg-rh-cream text-rh-ink/75')}>
-                  {post.kind === 'question' ? 'Question' : 'Discussion'}
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 font-semibold',
+                    post.kind === 'question' ? 'bg-rh-honeydew text-rh-ink' : post.kind === 'teach' ? 'bg-rh-jasmine text-rh-ink' : 'bg-rh-cream text-rh-ink/75'
+                  )}
+                >
+                  {post.kind === 'question' ? 'Question' : post.kind === 'teach' ? 'Teaching' : 'Discussion'}
                 </span>
+                {post.skill && <span className="rounded-full bg-rh-ink/[0.05] px-2 py-0.5 font-semibold text-rh-ink/70">{skillLabel(post.skill)}</span>}
                 {post.hidden && <span className="rounded-full bg-rh-danger-soft px-2 py-0.5 font-semibold text-rh-danger-ink">Hidden from members</span>}
               </div>
               <h1
@@ -544,7 +552,18 @@ export function PostView({ postId }: { postId: string }) {
                 <div className="whitespace-pre-line break-words text-[14px] leading-6 text-rh-ink/85 [overflow-wrap:anywhere] sm:text-[16px] sm:leading-7">
                   <MentionText text={post.body} mentions={post.mentions} />
                 </div>
+                <PostMediaView images={post.images} youtubeId={post.youtubeId} />
               </Lovable>
+              {post.reviewed && (
+                <p className="mt-3 flex items-start gap-2 rounded-2xl bg-rh-ink px-3.5 py-2.5 text-[13px] leading-5 text-white">
+                  <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-rh-lime" />
+                  <span>
+                    <span className="font-semibold">Reviewed by Rehabify</span>
+                    {post.reviewed.note ? <span className="text-white/75"> · “{post.reviewed.note}”</span> : null}
+                  </span>
+                </p>
+              )}
+              <PeerActions postId={post.id} kind={post.kind} saved={post.saved} saveCount={post.saveCount} reviewed={Boolean(post.reviewed)} canReview={data.canReview} />
             </div>
           </div>
         </article>
@@ -669,5 +688,72 @@ export function PostView({ postId }: { postId: string }) {
 
       <ReportSheet target={reporting} onClose={() => setReporting(null)} />
     </main>
+  )
+}
+
+/** Save (bookmark into the portfolio), and for the Rehabify team: mark a teaching post reviewed. */
+function PeerActions({
+  postId,
+  kind,
+  saved,
+  saveCount,
+  reviewed,
+  canReview,
+}: {
+  postId: Id<'learnPosts'>
+  kind: 'question' | 'discussion' | 'teach'
+  saved: boolean
+  saveCount: number
+  reviewed: boolean
+  canReview: boolean
+}) {
+  const toggleSave = useMutation(peerApi.toggleSave)
+  const setReviewed = useMutation(peerApi.setReviewed)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() =>
+          void toggleSave({ postId })
+            .then((r) => {
+              playSound(r.saved ? 'vote' : 'receive')
+              toast.success(r.saved ? 'Saved to your portfolio' : 'Removed from your saves')
+            })
+            .catch((err) => toast.error(errorText(err, 'That didn’t save. Try again.')))
+        }
+        aria-pressed={saved}
+        className={cn(
+          'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition',
+          saved ? 'bg-rh-ink text-white' : 'bg-rh-ink/[0.05] text-rh-ink/70 hover:bg-rh-ink/[0.09] hover:text-rh-ink'
+        )}
+      >
+        <Bookmark className={cn('h-3.5 w-3.5', saved && 'text-rh-lime')} />
+        {saved ? 'Saved' : 'Save'}
+        {saveCount > 0 && <span className="tabular-nums opacity-60">{saveCount}</span>}
+      </button>
+      {canReview && kind === 'teach' && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            let note: string | undefined
+            if (!reviewed) note = window.prompt('A short note for the author (optional)') ?? undefined
+            setBusy(true)
+            try {
+              await setReviewed({ postId, reviewed: !reviewed, note })
+              toast.success(reviewed ? 'Review mark removed' : 'Marked as reviewed. The author earns points.')
+            } catch (err) {
+              toast.error(errorText(err, 'That didn’t save.'))
+            } finally {
+              setBusy(false)
+            }
+          }}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-rh-ink/15 px-3.5 text-sm font-semibold text-rh-ink/70 hover:text-rh-ink"
+        >
+          <BadgeCheck className="h-3.5 w-3.5" /> {reviewed ? 'Remove review mark' : 'Mark as reviewed'}
+        </button>
+      )}
+    </div>
   )
 }

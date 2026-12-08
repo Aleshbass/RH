@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import {
   ArrowLeft,
   ArrowUpRight,
+  BadgeCheck,
   Clock,
   Flame,
   GraduationCap,
@@ -23,7 +24,9 @@ import {
   Loader2,
   Lock,
   MessageCircle,
+  PlayCircle,
   Plus,
+  Presentation,
   Radio,
   Reply as ReplyIcon,
   ShieldAlert,
@@ -43,11 +46,15 @@ import {
   roomPath,
   SPACES_PATH,
   spacesApi,
+  TEACH_PATH,
   type CommunityHome as CommunityHomeData,
   type CommunityRoom,
+  type PostKind,
   type PostSummary,
   type ReportRow,
 } from './socialApi'
+import { MediaPicker, type PickedImage } from './PostMedia'
+import { LEARN_SKILLS } from '@/lib/learn/skills'
 import { Avatar, EmptyState, JoinPrompt, Sheet, Skeleton } from './ui'
 import { myGroupsRef, type MyGroup } from '@/lib/learnAdminsApi'
 import { GroupHub, GroupInviteButton } from './GroupHub'
@@ -73,7 +80,8 @@ import {
   type CommunityCardData,
 } from './CommunityCards'
 
-const KIND_LABEL = { question: 'Question', discussion: 'Discussion' } as const
+const KIND_LABEL = { question: 'Question', discussion: 'Discussion', teach: 'Teaching' } as const
+const KIND_TONE = { question: 'bg-rh-honeydew text-rh-ink', discussion: 'bg-rh-cream text-rh-ink/75', teach: 'bg-rh-jasmine text-rh-ink' } as const
 
 const firstName = (name: string) => name.split(/\s+/)[0] || name
 
@@ -122,9 +130,12 @@ export function PostRow({ post, showRoom = true, index = 0 }: { post: PostSummar
           </div>
           <span className="flex shrink-0 items-center gap-1 self-start text-[10.5px] font-semibold sm:text-[11px]">
             {post.hidden && <span className="rounded-full bg-rh-danger-soft px-2 py-0.5 text-rh-danger-ink">Hidden</span>}
-            <span className={cn('rounded-full px-2 py-0.5', post.kind === 'question' ? 'bg-rh-honeydew text-rh-ink' : 'bg-rh-cream text-rh-ink/75')}>
-              {KIND_LABEL[post.kind]}
-            </span>
+            {post.reviewed && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rh-ink px-2 py-0.5 text-white max-[379px]:hidden">
+                <BadgeCheck className="h-3 w-3 text-rh-lime" /> Reviewed
+              </span>
+            )}
+            <span className={cn('rounded-full px-2 py-0.5', KIND_TONE[post.kind])}>{KIND_LABEL[post.kind]}</span>
           </span>
         </header>
         <h3 className="mt-2.5 line-clamp-2 break-words text-[15px] font-semibold leading-snug text-rh-ink [overflow-wrap:anywhere] sm:mt-3 sm:text-[17px]">
@@ -136,9 +147,21 @@ export function PostRow({ post, showRoom = true, index = 0 }: { post: PostSummar
             {post.title}
           </Link>
         </h3>
-        {post.excerpt && (
+        {post.cover ? (
+          <div className="mt-2 flex gap-3">
+            <p className="min-w-0 flex-1 line-clamp-3 break-words text-[13px] leading-5 text-rh-ink/60 [overflow-wrap:anywhere] sm:text-[14px] sm:leading-6">{post.excerpt}</p>
+            <span className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-rh-cream sm:h-24 sm:w-32">
+              <Image src={post.cover} alt="" fill sizes="128px" unoptimized className="object-cover" />
+              {post.video && (
+                <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                  <PlayCircle className="h-7 w-7 text-white" />
+                </span>
+              )}
+            </span>
+          </div>
+        ) : post.excerpt ? (
           <p className="mt-1 line-clamp-2 break-words text-[13px] leading-5 text-rh-ink/60 [overflow-wrap:anywhere] sm:line-clamp-3 sm:text-[14px] sm:leading-6">{post.excerpt}</p>
-        )}
+        ) : null}
         <footer className="mt-3 flex min-w-0 items-center gap-3 text-xs text-rh-ink/55">
           <LoveCount count={post.helpfulCount} className="shrink-0 font-semibold" />
           {post.replyCount > 0 ? (
@@ -281,16 +304,23 @@ export function PostComposer({
   onClose,
   rooms,
   defaultRoom,
+  defaultKind = 'question',
 }: {
   open: boolean
   onClose: () => void
   rooms: CommunityRoom[]
   defaultRoom?: string
+  /** Opened from the teaching feed: a teaching post */
+  defaultKind?: PostKind
 }) {
   const router = useRouter()
   const createPost = useMutation(communityApi.createPost)
   const [room, setRoom] = useState(defaultRoom ?? rooms[0]?.slug ?? 'student-lounge')
-  const [kind, setKind] = useState<'question' | 'discussion'>('question')
+  const [kind, setKind] = useState<PostKind>(defaultKind)
+  const [images, setImages] = useState<PickedImage[]>([])
+  const [youtube, setYoutube] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const [skill, setSkill] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [mentions, setMentions] = useState<Mention[]>([])
@@ -302,11 +332,27 @@ export function PostComposer({
     setBusy(true)
     try {
       const tagged = activeMentions(`${title}\n${body}`, mentions)
-      const id = await createPost({ roomSlug: room, kind, title, body, ...(tagged.length ? { mentions: tagged } : {}) })
+      if (images.length > 0 && !confirmed) {
+        toast.error('Confirm the pictures show no patient first.')
+        return
+      }
+      const id = await createPost({
+        roomSlug: room,
+        kind,
+        title,
+        body,
+        ...(tagged.length ? { mentions: tagged } : {}),
+        ...(images.length ? { images: images.map(({ storageId, width, height }) => ({ storageId, width, height })) } : {}),
+        ...(youtube.trim() ? { youtube } : {}),
+        ...(kind === 'teach' && skill ? { skill } : {}),
+      })
       playSound('send')
       setTitle('')
       setBody('')
       setMentions([])
+      setImages([])
+      setYoutube('')
+      setConfirmed(false)
       onClose()
       router.push(postPath(id))
     } catch (err) {
@@ -338,11 +384,12 @@ export function PostComposer({
           <span
             aria-hidden
             className={cn(
-              'absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-white shadow-sm transition-transform duration-300 ease-out',
-              kind === 'discussion' && 'translate-x-full'
+              'absolute inset-y-1 left-1 w-[calc(33.333%-0.25rem)] rounded-full bg-white shadow-sm transition-transform duration-300 ease-out',
+              kind === 'discussion' && 'translate-x-full',
+              kind === 'teach' && 'translate-x-[200%]'
             )}
           />
-          {(['question', 'discussion'] as const).map((k) => (
+          {(['question', 'discussion', 'teach'] as const).map((k) => (
             <button
               key={k}
               type="button"
@@ -354,7 +401,7 @@ export function PostComposer({
                 kind === k ? 'text-rh-ink' : 'text-rh-ink/55 hover:text-rh-ink'
               )}
             >
-              <span className="relative">{k === 'question' ? 'Ask a question' : 'Start a discussion'}</span>
+              <span className="relative">{k === 'question' ? 'Ask' : k === 'discussion' ? 'Discuss' : 'Teach'}</span>
             </button>
           ))}
         </div>
@@ -372,14 +419,20 @@ export function PostComposer({
         </div>
         <div>
           <label htmlFor="post-title" className="text-sm font-semibold text-rh-ink">
-            {kind === 'question' ? 'Your question' : 'Title'}
+            {kind === 'question' ? 'Your question' : kind === 'teach' ? 'What you’re teaching' : 'Title'}
           </label>
           <input
             id="post-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={140}
-            placeholder={kind === 'question' ? 'e.g. How do you progress loading after an ACL repair?' : 'e.g. Revision plan for the MSK exam'}
+            placeholder={
+              kind === 'question'
+                ? 'e.g. How do you progress loading after an ACL repair?'
+                : kind === 'teach'
+                  ? 'e.g. The Ottawa ankle rules in 2 minutes'
+                  : 'e.g. Revision plan for the MSK exam'
+            }
             className={cn(fieldClass, 'mt-2')}
           />
         </div>
@@ -402,6 +455,28 @@ export function PostComposer({
             />
           </div>
           <p className="mt-2 text-xs leading-5 text-rh-ink/50 sm:hidden">Never share anything that could identify a patient.</p>
+        </div>
+        {kind === 'teach' && (
+          <div>
+            <label htmlFor="post-skill" className="text-sm font-semibold text-rh-ink">
+              Topic
+            </label>
+            <select id="post-skill" value={skill} onChange={(e) => setSkill(e.target.value)} className={cn(fieldClass, 'mt-2')}>
+              <option value="">Pick the skill it helps with</option>
+              {LEARN_SKILLS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs leading-5 text-rh-ink/50">Good teaching posts are reviewed by the Rehabify team and earn you points.</p>
+          </div>
+        )}
+        <div>
+          <p className="text-sm font-semibold text-rh-ink">Pictures and video</p>
+          <div className="mt-2">
+            <MediaPicker images={images} onImages={setImages} youtube={youtube} onYoutube={setYoutube} confirmed={confirmed} onConfirmed={setConfirmed} />
+          </div>
         </div>
       </form>
     </Sheet>
@@ -459,6 +534,22 @@ function ReportsPanel() {
 }
 
 // ── Pieces of the home page ───────────────────────────────────────────────────
+
+/** Peer learning (Dec 2026): the way into teaching posts and your saves. */
+function TeachPromo() {
+  return (
+    <Link href={TEACH_PATH} className="group block rounded-3xl bg-rh-ink p-5 text-white transition hover:bg-black">
+      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-rh-lime">
+        <Presentation className="h-5 w-5" />
+      </span>
+      <p className={cn('mt-3 text-[20px] leading-tight tracking-tight', displayFont)}>Learn from each other</p>
+      <p className="mt-1 text-sm leading-5 text-white/65">Students and physios teaching what they know. Save the best to your portfolio.</p>
+      <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-rh-lime">
+        See teaching posts <ArrowUpRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+      </span>
+    </Link>
+  )
+}
 
 function SpacesPromo() {
   const spaces = useQuery(spacesApi.list, {})
@@ -701,6 +792,7 @@ export function CommunityHome() {
         </section>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
+          <TeachPromo />
           <SpacesPromo />
         </aside>
       </div>

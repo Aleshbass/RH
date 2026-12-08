@@ -18,6 +18,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  Bookmark,
   ChevronDown,
   Crown,
   GraduationCap,
@@ -27,6 +28,7 @@ import {
   Menu,
   MessageCircle,
   Radio,
+  Repeat,
   Search,
   Stethoscope,
   TrendingUp,
@@ -48,7 +50,8 @@ import {
   WELCOME_PATH,
   type SignedInLearner,
 } from './learnApi'
-import { COMMUNITY_PATH, SPACES_PATH, spacesApi } from '../social/socialApi'
+import { COMMUNITY_PATH, PORTFOLIO_PATH, SPACES_PATH, spacesApi } from '../social/socialApi'
+import { REVISE_PATH } from '../exams/examApi'
 import { simApi, SIMULATIONS_PATH } from '../sims/simApi'
 import { LEADERBOARD_PATH, PROGRESS_PATH } from '../points/pointsApi'
 import { PointsPill } from '../points/PointsPill'
@@ -380,6 +383,9 @@ function accountLinks(identity: SignedInLearner, learnAdmin = false, platformAdm
     { href: MY_LEARNING_PATH, label: 'My learning', icon: BookOpen },
     { href: PROGRESS_PATH, label: 'My progress', icon: TrendingUp },
     { href: LEADERBOARD_PATH, label: 'Leaderboard', icon: Crown },
+    // Dec 2026: revision of missed questions, and the learning portfolio
+    { href: REVISE_PATH, label: 'Revision', icon: Repeat },
+    { href: PORTFOLIO_PATH, label: 'My portfolio', icon: Bookmark },
   ]
   // Learn super admins and admins: the Learn part of the admin console
   // (super admins start at Groups: courses and certificates are for platform admins only)

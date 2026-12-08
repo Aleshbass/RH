@@ -18,12 +18,17 @@ import { insertNotification } from "./helpers/pushNotify";
 import { blockingPrivacyIssue } from "../lib/community/privacy";
 import { canUserWatchCourse, isMskProgramLearner, learnMemberInfo, type LearnMemberInfo } from "./learn";
 import { groupBadgeFor, groupImageUrl } from "./helpers/learnGroupRules";
+import { isLearnSkill } from "../lib/learn/skills";
 
 type Ctx = QueryCtx | MutationCtx;
 
 const LEARN_URL = (process.env.LEARN_PUBLIC_URL ?? "https://learn.physioaroundme.com").replace(/\/+$/, "");
 const REPORTS_TO_HIDE = 3;
-const LIMITS = { post: { limit: 10, windowMs: 60 * 60 * 1000 }, reply: { limit: 40, windowMs: 60 * 60 * 1000 } };
+const LIMITS = {
+  post: { limit: 10, windowMs: 60 * 60 * 1000 },
+  reply: { limit: 40, windowMs: 60 * 60 * 1000 },
+  image: { limit: 30, windowMs: 60 * 60 * 1000 },
+};
 
 /** The open rooms every Learn member sees, before anyone has posted in them. */
 const DEFAULT_ROOMS = [
@@ -300,15 +305,32 @@ async function replyActivity(ctx: Ctx, posts: Doc<"learnPosts">[]) {
   return out;
 }
 
+/** A feed card's picture: the first image, else the YouTube thumbnail. */
+async function coversFor(ctx: Ctx, posts: Doc<"learnPosts">[]) {
+  const out = new Map<string, string>();
+  for (const p of posts) {
+    const first = p.images?.[0];
+    const url = first ? await ctx.storage.getUrl(first.storageId) : p.youtubeId ? `https://i.ytimg.com/vi/${p.youtubeId}/hqdefault.jpg` : null;
+    if (url) out.set(p._id, url);
+  }
+  return out;
+}
+
 function postSummary(
   post: Doc<"learnPosts">,
   author: Author | undefined,
   room: { slug: string; title: string; color?: string | null },
-  activity: ReplyActivity = NO_REPLIES
+  activity: ReplyActivity = NO_REPLIES,
+  cover: string | null = null
 ) {
   return {
     id: post._id,
     kind: post.kind,
+    cover,
+    video: Boolean(post.youtubeId),
+    reviewed: Boolean(post.reviewed),
+    skill: post.skill ?? null,
+    saveCount: post.saveCount ?? 0,
     title: post.title,
     excerpt: post.body.slice(0, 220),
     replyCount: post.replyCount,
@@ -339,11 +361,12 @@ export const getCommunityHome = query({
     const latest = recent.filter((p) => p.status === "open" && roomIds.has(p.roomId)).slice(0, 12);
     const authors = await authorsFor(ctx, latest.map((p) => p.authorId));
     const activity = await replyActivity(ctx, latest);
+    const covers = await coversFor(ctx, latest);
     return {
       signedIn,
       member: { name: member.name, tag: member.tag, isStudent: member.isStudent },
       rooms: rooms.map(publicRoom),
-      latest: latest.map((p) => postSummary(p, authors.get(p.authorId), roomIds.get(p.roomId)!, activity.get(p._id))),
+      latest: latest.map((p) => postSummary(p, authors.get(p.authorId), roomIds.get(p.roomId)!, activity.get(p._id), covers.get(p._id) ?? null)),
       // Approved Rehabify physios (and the team) also have the physio-only community
       physioCommunity: member.isRehabifyPhysio || member.isAdmin,
     };
@@ -399,11 +422,12 @@ export const getRoom = query({
       : [];
     const authors = await authorsFor(ctx, posts.map((p) => p.authorId));
     const activity = await replyActivity(ctx, posts);
+    const covers = await coversFor(ctx, posts);
     return {
       state: "ok" as const,
       group: room.kind === "group" && room.groupId ? await groupCard(ctx, room.groupId, member) : null,
       room: publicRoom(room),
-      posts: posts.map((p) => ({ ...postSummary(p, authors.get(p.authorId), room, activity.get(p._id)), hidden: p.status === "hidden" })),
+      posts: posts.map((p) => ({ ...postSummary(p, authors.get(p.authorId), room, activity.get(p._id), covers.get(p._id) ?? null), hidden: p.status === "hidden" })),
       hasMore: posts.length === limit,
     };
   },
@@ -443,6 +467,16 @@ export const getPost = query({
       const info = await learnMemberInfo(ctx, await ctx.db.get(row.userId));
       if (info) lovedBy.push(info.name.split(" ")[0] || info.name);
     }
+    const images: { url: string; width: number | null; height: number | null }[] = [];
+    for (const img of post.images ?? []) {
+      const url = await ctx.storage.getUrl(img.storageId);
+      if (url) images.push({ url, width: img.width ?? null, height: img.height ?? null });
+    }
+    const reviewer = post.reviewed ? await learnMemberInfo(ctx, await ctx.db.get(post.reviewed.by)) : null;
+    const saved = await ctx.db
+      .query("learnSaves")
+      .withIndex("by_user_post", (q) => q.eq("userId", member.user._id).eq("postId", post._id))
+      .first();
     const replyMentions = new Map<string, { id: Id<"users">; name: string }[]>();
     for (const r of replies) if (r.mentions?.length) replyMentions.set(r._id, await mentionNames(ctx, r.mentions));
     // A group room's thread header shows the group's colour
@@ -473,7 +507,15 @@ export const getPost = query({
         author: authors.get(post.authorId) ?? null,
         mentions: await mentionNames(ctx, post.mentions),
         lovedBy,
+        images,
+        youtubeId: post.youtubeId ?? null,
+        skill: post.skill ?? null,
+        reviewed: post.reviewed ? { by: reviewer?.name ?? "Rehabify", at: post.reviewed.at, note: post.reviewed.note ?? null } : null,
+        saved: Boolean(saved),
+        saveCount: post.saveCount ?? 0,
       },
+      // The Rehabify team marks good teaching posts as reviewed (learnPeer.ts)
+      canReview: member.isAdmin,
       replies: replies.map((r) => ({
         id: r._id,
         body: r.body,
@@ -530,6 +572,53 @@ async function rateLimit(ctx: MutationCtx, kind: keyof typeof LIMITS, userId: Id
   await ctx.db.patch(row._id, { count: row.count + 1 });
 }
 
+const MAX_IMAGES = 4;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Pictures on a post: uploaded images only, at most four, none over 5 MB. */
+async function checkedImages(ctx: MutationCtx, images: { storageId: Id<"_storage">; width?: number; height?: number }[]) {
+  if (images.length > MAX_IMAGES) throw new ConvexError(`Add up to ${MAX_IMAGES} pictures.`);
+  const out = [];
+  for (const img of images) {
+    const meta = await ctx.db.system.get(img.storageId);
+    if (!meta || !meta.contentType?.startsWith("image/") || meta.size > MAX_IMAGE_BYTES) {
+      throw new ConvexError("One of the pictures couldn’t be used. Try a smaller JPG or PNG.");
+    }
+    const dim = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) && n > 0 && n < 20000 ? Math.round(n) : undefined);
+    out.push({ storageId: img.storageId, width: dim(img.width), height: dim(img.height) });
+  }
+  return out;
+}
+
+/** The id in any YouTube link (watch, youtu.be, shorts, embed, live), or null. */
+export function youtubeIdOf(link: string): string | null {
+  const text = link.trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+  let url: URL;
+  try {
+    url = new URL(text.startsWith("http") ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www|m|music)\./, "");
+  let id: string | null = null;
+  if (host === "youtu.be") id = url.pathname.slice(1).split("/")[0];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    id = url.searchParams.get("v") ?? url.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?#]+)/)?.[1] ?? null;
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+}
+
+/** Upload target for a post picture (the browser posts the shrunk file straight to storage). */
+export const generatePostImageUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const member = await requireMember(ctx);
+    await rateLimit(ctx, "image", member.user._id);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
 function checkPrivacy(text: string) {
   const issue = blockingPrivacyIssue(text);
   if (issue) throw new ConvexError(`Keep patients unidentifiable: ${issue.message}`);
@@ -556,10 +645,13 @@ async function roomDocFor(ctx: MutationCtx, room: RoomView, userId: Id<"users">)
 export const createPost = mutation({
   args: {
     roomSlug: v.string(),
-    kind: v.union(v.literal("question"), v.literal("discussion")),
+    kind: v.union(v.literal("question"), v.literal("discussion"), v.literal("teach")),
     title: v.string(),
     body: v.string(),
     mentions: v.optional(v.array(v.id("users"))),
+    images: v.optional(v.array(v.object({ storageId: v.id("_storage"), width: v.optional(v.number()), height: v.optional(v.number()) }))),
+    youtube: v.optional(v.string()),
+    skill: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<Id<"learnPosts">> => {
     const member = await requireMember(ctx);
@@ -574,12 +666,18 @@ export const createPost = mutation({
     const doc = await roomDocFor(ctx, room, member.user._id);
     const now = Date.now();
     const mentioned = await validMentions(ctx, args.mentions, `${title}\n${body}`, room, member.user._id);
+    const images = await checkedImages(ctx, args.images ?? []);
+    const youtubeId = args.youtube?.trim() ? youtubeIdOf(args.youtube) : null;
+    if (args.youtube?.trim() && !youtubeId) throw new ConvexError("That isn’t a YouTube link we can show. Paste the video’s link from YouTube.");
     const postId = await ctx.db.insert("learnPosts", {
       roomId: doc._id,
       authorId: member.user._id,
       kind: args.kind,
       title,
       body,
+      ...(images.length ? { images } : {}),
+      ...(youtubeId ? { youtubeId } : {}),
+      ...(args.kind === "teach" && args.skill && isLearnSkill(args.skill) ? { skill: args.skill } : {}),
       ...(mentioned.length ? { mentions: mentioned.map((m) => m.id) } : {}),
       status: "open",
       replyCount: 0,

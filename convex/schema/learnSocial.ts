@@ -28,10 +28,18 @@ export const learnSocialTables = {
   learnPosts: defineTable({
     roomId: v.id("learnRooms"),
     authorId: v.id("users"),
-    kind: v.union(v.literal("question"), v.literal("discussion")),
+    // "teach": a learner explains a topic to others (peer learning, Dec 2026)
+    kind: v.union(v.literal("question"), v.literal("discussion"), v.literal("teach")),
     title: v.string(),
     body: v.string(),
     mentions: v.optional(v.array(v.id("users"))), // people tagged with @Name (Mary 2026-11-17)
+    // Dec 2026: up to 4 pictures (Convex storage, shrunk in the browser), a YouTube video, the skill
+    // a teaching post covers, and the Rehabify team's "Reviewed" mark (quality check)
+    images: v.optional(v.array(v.object({ storageId: v.id("_storage"), width: v.optional(v.number()), height: v.optional(v.number()) }))),
+    youtubeId: v.optional(v.string()),
+    skill: v.optional(v.string()),
+    reviewed: v.optional(v.object({ by: v.id("users"), at: v.number(), note: v.optional(v.string()) })),
+    saveCount: v.optional(v.number()),
     status: v.union(v.literal("open"), v.literal("hidden")),
     replyCount: v.number(),
     helpfulCount: v.number(),
@@ -41,7 +49,19 @@ export const learnSocialTables = {
   })
     .index("by_room_activity", ["roomId", "lastActivityAt"])
     .index("by_activity", ["lastActivityAt"])
-    .index("by_author", ["authorId", "createdAt"]),
+    .index("by_author", ["authorId", "createdAt"])
+    .index("by_kind_activity", ["kind", "lastActivityAt"]),
+
+  // Saved posts (peer learning, Dec 2026): a learner's bookmarks, shown in their portfolio
+  learnSaves: defineTable({
+    userId: v.id("users"),
+    postId: v.id("learnPosts"),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId", "createdAt"])
+    .index("by_user_post", ["userId", "postId"])
+    .index("by_post", ["postId"]),
 
   learnReplies: defineTable({
     postId: v.id("learnPosts"),

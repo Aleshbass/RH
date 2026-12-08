@@ -7,6 +7,7 @@ import { makeFunctionReference, type RegisteredMutation, type RegisteredQuery } 
 import type { Id } from '@/convex/_generated/dataModel'
 import type * as community from '@/convex/learnCommunity'
 import type * as spaces from '@/convex/learnSpaces'
+import type * as peer from '@/convex/learnPeer'
 import { learnPath } from '../platform/learnApi'
 
 type Returns<T> = T extends RegisteredQuery<'public', infer _A, infer R> ? Awaited<R> : T extends RegisteredMutation<'public', infer _A, infer R> ? Awaited<R> : never
@@ -18,6 +19,12 @@ export type CommunityRoom = CommunityHome['rooms'][number]
 export type PostSummary = CommunityHome['latest'][number]
 export type Author = NonNullable<PostSummary['author']>
 export type ReportRow = Returns<typeof community.adminReports>[number]
+export type PostKind = 'question' | 'discussion' | 'teach'
+export type TeachingFeed = NonNullable<Returns<typeof peer.teachingFeed>>
+export type PeerCard = TeachingFeed['posts'][number]
+export type Portfolio = NonNullable<Returns<typeof peer.myPortfolio>>
+export type TeachingQueueRow = Returns<typeof peer.adminTeachingQueue>[number]
+export type PostImage = { storageId: Id<'_storage'>; width?: number; height?: number }
 
 export type SpacesList = Returns<typeof spaces.listSpaces>
 export type SpaceCard = SpacesList['live'][number]
@@ -32,9 +39,19 @@ export const communityApi = {
   post: makeFunctionReference<'query', { postId: string }, PostPage>('learnCommunity:getPost'),
   createPost: makeFunctionReference<
     'mutation',
-    { roomSlug: string; kind: 'question' | 'discussion'; title: string; body: string; mentions?: Id<'users'>[] },
+    {
+      roomSlug: string
+      kind: PostKind
+      title: string
+      body: string
+      mentions?: Id<'users'>[]
+      images?: PostImage[]
+      youtube?: string
+      skill?: string
+    },
     Id<'learnPosts'>
   >('learnCommunity:createPost'),
+  imageUploadUrl: makeFunctionReference<'mutation', Record<string, never>, string>('learnCommunity:generatePostImageUploadUrl'),
   reply: makeFunctionReference<'mutation', { postId: Id<'learnPosts'>; body: string; mentions?: Id<'users'>[] }, Id<'learnReplies'>>('learnCommunity:reply'),
   toggleHelpful: makeFunctionReference<'mutation', Target, { marked: boolean }>('learnCommunity:toggleHelpful'),
   report: makeFunctionReference<'mutation', Target & { reason: string }, { hidden: boolean }>('learnCommunity:report'),
@@ -42,6 +59,18 @@ export const communityApi = {
   adminReports: makeFunctionReference<'query', Record<string, never>, ReportRow[]>('learnCommunity:adminReports'),
   adminModerate: makeFunctionReference<'mutation', Target & { action: 'hide' | 'restore' | 'dismiss' }, null>('learnCommunity:adminModerate'),
 }
+
+/** Peer learning: saves, teaching posts, the portfolio, and the team's review (convex/learnPeer.ts). */
+export const peerApi = {
+  toggleSave: makeFunctionReference<'mutation', { postId: Id<'learnPosts'> }, { saved: boolean }>('learnPeer:toggleSave'),
+  teaching: makeFunctionReference<'query', { skill?: string }, TeachingFeed | null>('learnPeer:teachingFeed'),
+  portfolio: makeFunctionReference<'query', Record<string, never>, Portfolio | null>('learnPeer:myPortfolio'),
+  adminQueue: makeFunctionReference<'query', { show: 'waiting' | 'reviewed' }, TeachingQueueRow[]>('learnPeer:adminTeachingQueue'),
+  setReviewed: makeFunctionReference<'mutation', { postId: Id<'learnPosts'>; reviewed: boolean; note?: string }, null>('learnPeer:setReviewed'),
+}
+
+export const TEACH_PATH = learnPath('/community/teach')
+export const PORTFOLIO_PATH = learnPath('/portfolio')
 
 export const spacesApi = {
   list: makeFunctionReference<'query', Record<string, never>, SpacesList>('learnSpaces:listSpaces'),
