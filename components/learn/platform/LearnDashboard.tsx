@@ -40,6 +40,8 @@ import { LoveCount } from '../social/Love'
 import { GroupStandings } from '../points/Leaderboard'
 import { LEADERBOARD_PATH } from '../points/pointsApi'
 import { SimsHomeBand } from '../sims/SimsHomeBand'
+import { CaseOfWeekCard } from '../schools/CaseOfWeekCard'
+import { MyPacks } from '../schools/MyPacks'
 
 const POPULAR = ['msk', 'spine', 'sports', 'neuro', 'students'] as const
 
@@ -405,6 +407,10 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
       )}
 
       <LiveSpaceStrip />
+
+      <CaseOfWeekCard className="mt-6" />
+
+      <MyPacks className="mt-6" />
 
       {needsGroup && <GroupPicker className="mt-6 rounded-[2rem] bg-rh-cream/60 p-5 sm:p-7" />}
 

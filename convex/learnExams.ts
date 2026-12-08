@@ -1270,3 +1270,34 @@ export const adminRemark = mutation({
     return null;
   },
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Exam packs (schools, Dec 2026): one sitting drawn from approved questions across courses
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Starts a learner's sitting of an exam pack (eligibility is checked by the caller, learnSchools.ts). */
+export async function startPackAttempt(ctx: MutationCtx, pack: Doc<"learnExamPacks">, userId: Id<"users">) {
+  const now = Date.now();
+  const pool: Question[] = [];
+  for (const courseId of pack.courseIds.slice(0, 20)) pool.push(...(await approvedForCourse(ctx, courseId)));
+  const skills = new Set(pack.skills ?? []);
+  const fits = (q: Question) => skills.size === 0 || skills.has(q.skill);
+  const mcq = pool.filter((q) => q.kind === "mcq" && fits(q));
+  const written = pool.filter((q) => q.kind === "written" && fits(q));
+  if (mcq.length < Math.min(5, pack.size)) throw new ConvexError("This exam isn't ready yet. Ask your lecturer.");
+  const random = seededRandom(seedFrom(`${userId}:${pack._id}:${now}`));
+  const ids = [...drawQuestions(mcq.map(poolEntry), pack.size, random), ...drawQuestions(written.map(poolEntry), pack.writtenCount, random)];
+  const deadlineAt = pack.timeLimitMin > 0 ? Math.min(now + pack.timeLimitMin * 60_000, pack.closesAt + 60 * 60_000) : undefined;
+  const attemptId = await ctx.db.insert("learnQuizAttempts", {
+    userId,
+    kind: "pack",
+    packId: pack._id,
+    items: newItems(new Map(pool.map((q) => [q._id as string, q])), ids, random),
+    status: "open",
+    passMark: pack.passMark,
+    startedAt: now,
+    deadlineAt,
+  });
+  if (deadlineAt) await ctx.scheduler.runAt(deadlineAt + DEADLINE_GRACE_MS, internal.learnExams.autoSubmit, { attemptId });
+  return attemptId;
+}

@@ -198,6 +198,8 @@ export const learnExamTables = {
     opensAt: v.number(),
     closesAt: v.number(),
     status: v.union(v.literal("draft"), v.literal("open"), v.literal("archived")),
+    // When the school's learners were told it's open (once)
+    notifiedAt: v.optional(v.number()),
     createdBy: v.id("users"),
     createdAt: v.number(),
     updatedAt: v.number(),

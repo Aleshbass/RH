@@ -15,6 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { getViewer } from "./helpers/partnerAccess";
 import { learnMemberInfo, type LearnMemberInfo } from "./learn";
 import { recordSimSkills } from "./learnExams";
+import { awardCaseOfWeek } from "./learnSchools";
 import { SIM_CASES } from "../content/sim-cases";
 import {
   applyChoice,
@@ -255,6 +256,8 @@ async function recordFinish(ctx: MutationCtx, attempt: Doc<"learnSimAttempts">, 
   if (passed) {
     await awardLearnPoints(ctx, { userId: attempt.userId, reason: "sim_pass", key: `simpass:${attempt.userId}:${attempt.caseSlug}`, label: `Passed: ${def.title}` });
   }
+  // This week's case of the week: a bonus once a week (learnSchools.ts)
+  await awardCaseOfWeek(ctx, attempt.userId, attempt.caseSlug);
   const doc = await caseBySlug(ctx, attempt.caseSlug);
   if (doc) {
     await ctx.db.patch(doc._id, {

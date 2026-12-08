@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { Activity, BellRing, Check, Clock, Loader2, MapPin, MessageCircle, Play, Volume2 } from '@/components/icons'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
+import { CaseOfWeekCard } from '../schools/CaseOfWeekCard'
 import { displayFont, pillLime } from '../shared'
 import { JoinPrompt } from '../social/ui'
 import { DISCLAIMER, errorText, modeLabel, simApi, simPath, SIMULATIONS_PATH, simTrack, SPECIALTY_LABEL, type SimCaseCard } from './simApi'
@@ -131,6 +132,8 @@ export function SimLobby() {
           ))}
         </ul>
       </div>
+
+      <CaseOfWeekCard className="mt-8" />
 
       <div className="mt-10">
         {data === undefined ? (

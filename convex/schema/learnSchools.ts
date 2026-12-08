@@ -48,7 +48,8 @@ export const learnSchoolTables = {
     updatedAt: v.number(),
   })
     .index("by_month_kind_points", ["month", "kind", "points"])
-    .index("by_month_kind_key", ["month", "kind", "key"]),
+    .index("by_month_kind_key", ["month", "kind", "key"])
+    .index("by_kind_key", ["kind", "key"]),
 
   // Case of the week (owner: "every Friday evening we discuss the case of the week together").
   learnCaseOfWeek: defineTable({

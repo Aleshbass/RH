@@ -18,6 +18,7 @@ import { displayFont, fieldClass, pillInk, pillOutline } from '../shared'
 import { TagBadge, useLearnerIdentity } from './identity'
 import { learnPath, learnPlatformApi, learnSignInHref, learnSignUpHref, mainSiteUrl, WELCOME_PATH, type SignedInLearner } from './learnApi'
 import { GroupPicker, useNeedsGroup } from '../social/GroupPicker'
+import { schoolApi } from '../schools/schoolApi'
 
 type Choice = LearnerKind | 'clinic'
 
@@ -201,6 +202,8 @@ function StudentFields({
 
 function Chooser({ identity, editing, onSaved }: { identity: SignedInLearner; editing: boolean; onSaved: () => void }) {
   const save = useMutation(learnPlatformApi.saveProfile)
+  // Students' schools join the schools list (Schools leaderboard, school dashboards)
+  const setPlace = useMutation(schoolApi.setMyPlace)
   const profile = identity.profile
   const [choice, setChoice] = useState<Choice | null>(editing && profile ? profile.kind : null)
   const [school, setSchool] = useState(profile?.school ?? '')
@@ -223,6 +226,7 @@ function Chooser({ identity, editing, onSaved }: { identity: SignedInLearner; ed
             ? { kind: 'other', profession }
             : { kind: 'physio' }
       )
+      if (choice === 'student' && school.trim()) await setPlace({ newSchool: school }).catch(() => {})
       toast.success('Saved')
       // The identity query updates and this page shows the Done screen
       onSaved()

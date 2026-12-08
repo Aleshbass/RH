@@ -10,6 +10,7 @@ import { learnPath } from '../platform/learnApi'
 import { relativeTime } from '../social/socialApi'
 import { examApi, examPath, REVISE_PATH } from './examApi'
 import { SkillsChart } from './SkillsChart'
+import { MyPacks } from '../schools/MyPacks'
 
 export function ProgressExams() {
   const revision = useQuery(examApi.revision, {})
@@ -35,6 +36,8 @@ export function ProgressExams() {
           <ArrowRight className="h-4 w-4 shrink-0 text-white/60" />
         </Link>
       )}
+
+      <MyPacks className="mt-8" />
 
       {skills && skills.some((s) => s.score !== null) && <SkillsChart rows={skills} className="mt-8" />}
 

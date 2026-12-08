@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react'
+import { AreaStandings } from '../schools/AreaStandings'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -37,7 +38,7 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
           role="tab"
           aria-selected={value === o.id}
           onClick={() => onChange(o.id)}
-          className={cn('relative rounded-full px-4 py-2 text-sm font-semibold transition-colors', value === o.id ? 'text-rh-ink' : 'text-rh-ink/55 hover:text-rh-ink')}
+          className={cn('relative rounded-full px-3 py-2 text-[13px] font-semibold transition-colors min-[400px]:px-4 min-[400px]:text-sm', value === o.id ? 'text-rh-ink' : 'text-rh-ink/55 hover:text-rh-ink')}
         >
           {value === o.id && <motion.span layoutId={`seg-${label}`} className="absolute inset-0 rounded-full bg-white shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
           <span className="relative whitespace-nowrap">{o.label}</span>
@@ -196,7 +197,7 @@ export function GroupStandings({ period, limit, compact = false }: { period: Per
 }
 
 export function Leaderboard() {
-  const [view, setView] = useState<'people' | 'groups'>('people')
+  const [view, setView] = useState<'people' | 'groups' | 'schools' | 'cities'>('people')
   const [period, setPeriod] = useState<Period>('month')
   const [scope, setScope] = useState<Scope>('all')
   const data = useQuery(pointsApi.leaderboard, { period, scope })
@@ -228,6 +229,8 @@ export function Leaderboard() {
           options={[
             { id: 'people', label: 'People' },
             { id: 'groups', label: 'Groups' },
+            { id: 'schools', label: 'Schools' },
+            { id: 'cities', label: 'Cities' },
           ]}
         />
       </div>
@@ -247,6 +250,10 @@ export function Leaderboard() {
       {view === 'groups' ? (
         <div className="mt-8">
           <GroupStandings period={period} />
+        </div>
+      ) : view === 'schools' || view === 'cities' ? (
+        <div className="mt-8">
+          <AreaStandings kind={view === 'schools' ? 'school' : 'city'} period={period} />
         </div>
       ) : data === undefined ? (
         <div className="mt-8 space-y-3">

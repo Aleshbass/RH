@@ -21,6 +21,7 @@ import { learnShareUrl, ShareSheet } from '../shareKit'
 import { BadgeArt } from './BadgeArt'
 import { InviteCard } from './InviteCard'
 import { ProgressExams } from '../exams/ProgressExams'
+import { PlaceCard } from '../schools/PlaceCard'
 import { badgePagePath, formatPoints, LEADERBOARD_PATH, pointsApi, PROGRESS_PATH, type ProgressData } from './pointsApi'
 
 type ProgressBadge = Extract<ProgressData, { state: 'ok' }>['badges'][number]
@@ -141,6 +142,8 @@ export function MyProgress() {
           })}
         </ul>
       </section>
+
+      <PlaceCard />
 
       <InviteCard />
 

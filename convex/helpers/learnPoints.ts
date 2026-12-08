@@ -26,6 +26,44 @@ async function addMonthly(ctx: MutationCtx, userId: Id<"users">, month: string, 
     .unique();
   if (row) await ctx.db.patch(row._id, { points: Math.max(0, row.points + points), updatedAt: Date.now() });
   else if (points > 0) await ctx.db.insert("learnPointsMonthly", { month, userId, points, updatedAt: Date.now() });
+  await addAreaMonthly(ctx, userId, month, points);
+}
+
+/**
+ * Schools and cities leaderboards (Dec 2026): a learner's points also count for their school and
+ * their city that month (learnAreaMonthly). The Rehabify team doesn't count, as on the people board.
+ */
+async function addAreaMonthly(ctx: MutationCtx, userId: Id<"users">, month: string, points: number) {
+  const user = await ctx.db.get(userId);
+  if (!user || user.role === "admin") return;
+  const profile = await ctx.db
+    .query("learnProfiles")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .first();
+  if (!profile) return;
+  const areas: { kind: "school" | "city"; key: string; label: string }[] = [];
+  if (profile.schoolId) {
+    const school = await ctx.db.get(profile.schoolId);
+    if (school && !school.mergedInto) areas.push({ kind: "school", key: school._id, label: school.shortName || school.name });
+  }
+  if (profile.cityKey && profile.city) areas.push({ kind: "city", key: profile.cityKey, label: profile.city });
+  for (const area of areas) {
+    const row = await ctx.db
+      .query("learnAreaMonthly")
+      .withIndex("by_month_kind_key", (q) => q.eq("month", month).eq("kind", area.kind).eq("key", area.key))
+      .unique();
+    const now = Date.now();
+    if (row) {
+      await ctx.db.patch(row._id, {
+        points: Math.max(0, row.points + points),
+        label: area.label,
+        learners: points > 0 && !row.learners.includes(userId) && row.learners.length < 2000 ? [...row.learners, userId] : row.learners,
+        updatedAt: now,
+      });
+    } else if (points > 0) {
+      await ctx.db.insert("learnAreaMonthly", { month, kind: area.kind, key: area.key, label: area.label, points, learners: [userId], updatedAt: now });
+    }
+  }
 }
 
 /** Unlocks any count-based badges the account has reached. */
