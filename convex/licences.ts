@@ -178,6 +178,8 @@ export const listLicences = query({
         previousNumber: profile?.licenseNumber ?? null,
         fileUrl: doc ? await ctx.storage.getUrl(doc.storageId) : null,
         submittedAt: r.submittedAt,
+        board: profile?.certificationBoard ?? null,
+        country: profile?.country ?? null,
       });
     }
     // Renewals decided in the last 90 days: who uploaded, when, and who checked it
@@ -199,6 +201,7 @@ export const listLicences = query({
         decidedAt: r.decidedAt ?? null,
         decidedBy: checker ? `${checker.firstName ?? ""} ${checker.lastName ?? ""}`.trim() || "An admin" : null,
         note: r.note ?? null,
+        registerChecked: Boolean(r.registerCheckedAt),
         fileUrl: doc ? await ctx.storage.getUrl(doc.storageId) : null,
       });
     }
@@ -235,14 +238,30 @@ export const listLicences = query({
 });
 
 export const decideRenewal = mutation({
-  args: { renewalId: v.id("licenceRenewals"), approve: v.boolean(), note: v.optional(v.string()) },
+  args: {
+    renewalId: v.id("licenceRenewals"),
+    approve: v.boolean(),
+    note: v.optional(v.string()),
+    /** The admin found this number, current, on the licensing board's register (required to approve) */
+    registerChecked: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const { user: admin } = await requireAdmin(ctx, "licences:decideRenewal");
     const renewal = await ctx.db.get(args.renewalId);
     if (!renewal || renewal.status !== "pending") throw new ConvexError("This renewal was already decided.");
     const note = args.note?.trim().slice(0, 300) || undefined;
     if (!args.approve && !note) throw new ConvexError("Say why, so the physio can fix it.");
-    await ctx.db.patch(renewal._id, { status: args.approve ? "approved" : "rejected", decidedAt: Date.now(), decidedBy: admin._id, note });
+    if (args.approve && !args.registerChecked) {
+      throw new ConvexError("Check the licence number on the licensing board's register (MRTB in Nigeria) before approving.");
+    }
+    const now = Date.now();
+    await ctx.db.patch(renewal._id, {
+      status: args.approve ? "approved" : "rejected",
+      decidedAt: now,
+      decidedBy: admin._id,
+      note,
+      ...(args.approve ? { registerCheckedAt: now } : {}),
+    });
     const profile = await ctx.db.get(renewal.profileId);
     if (args.approve && profile) {
       await ctx.db.patch(profile._id, { licenseExpiryDate: renewal.expiryDate, licenseNumber: renewal.licenseNumber });

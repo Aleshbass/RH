@@ -26,6 +26,8 @@ type Data = {
     previousNumber: string | null
     fileUrl: string | null
     submittedAt: number
+    board: string | null
+    country: string | null
   }[]
   recent: {
     _id: Id<'licenceRenewals'>
@@ -37,6 +39,7 @@ type Data = {
     decidedAt: number | null
     decidedBy: string | null
     note: string | null
+    registerChecked: boolean
     fileUrl: string | null
   }[]
   expiring: {
@@ -55,7 +58,9 @@ type Data = {
 
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 const listRef = makeFunctionReference<'query', Record<string, never>, Data>('licences:listLicences')
-const decideRef = makeFunctionReference<'mutation', { renewalId: Id<'licenceRenewals'>; approve: boolean; note?: string }, { success: boolean }>(
+// MRTB's public "Verify Practitioner" lookup is on its site (physios abroad: their own board's register)
+const MRTB_URL = 'https://www.mrtb.gov.ng/'
+const decideRef = makeFunctionReference<'mutation', { renewalId: Id<'licenceRenewals'>; approve: boolean; note?: string; registerChecked?: boolean }, { success: boolean }>(
   'licences:decideRenewal'
 )
 const pauseRef = makeFunctionReference<'mutation', { userId: Id<'users'>; paused: boolean }, { success: boolean }>('licences:setListingPausedForLicence')
@@ -77,6 +82,8 @@ export default function AdminLicencesPage() {
   const sendEmails = useMutation(emailRef)
   const setAuto = useMutation(autoRef)
   const [notes, setNotes] = useState<Record<string, string>>({})
+  // Renewals whose number the admin found on the board's register (required to approve)
+  const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<string | null>(null)
 
   const run = async (key: string, fn: () => Promise<unknown>, done: string) => {
@@ -138,8 +145,27 @@ export default function AdminLicencesPage() {
                         </a>
                       )}
                     </div>
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-neutral-50 px-3 py-2 text-sm dark:bg-white/[0.04]">
+                      {!r.country || /nigeria/i.test(r.country) ? (
+                        <a href={MRTB_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+                          Check No. {r.licenseNumber} on the MRTB register (Verify Practitioner) <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      ) : (
+                        <span className="text-neutral-600 dark:text-neutral-300">
+                          Check No. {r.licenseNumber} on the register of {r.board ?? 'their licensing board'} ({r.country})
+                        </span>
+                      )}
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="h-4 w-4" checked={Boolean(checked[r._id])} onChange={(e) => setChecked({ ...checked, [r._id]: e.target.checked })} />
+                        I found this number on the register, current to the new date
+                      </label>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button size="sm" disabled={busy === r._id} onClick={() => void run(r._id, () => decide({ renewalId: r._id, approve: true }), 'Approved')}>
+                      <Button
+                        size="sm"
+                        disabled={busy === r._id || !checked[r._id]}
+                        onClick={() => void run(r._id, () => decide({ renewalId: r._id, approve: true, registerChecked: true }), 'Approved')}
+                      >
                         Approve
                       </Button>
                       <Input
@@ -183,6 +209,7 @@ export default function AdminLicencesPage() {
                         Uploaded {format(r.submittedAt, 'd MMM yyyy, HH:mm')} · No. {r.licenseNumber} · valid to {pretty(r.expiryDate)}
                         {r.decidedAt ? ` · ${r.status === 'approved' ? 'approved' : 'declined'} ${format(r.decidedAt, 'd MMM, HH:mm')}${r.decidedBy ? ` by ${r.decidedBy}` : ''}` : ''}
                         {r.note ? ` · "${r.note}"` : ''}
+                        {r.status === 'approved' ? (r.registerChecked ? ' · checked on the register' : ' · approved before register checks') : ''}
                       </p>
                     </div>
                     {r.fileUrl && (

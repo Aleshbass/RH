@@ -199,6 +199,9 @@ export const platformOpsTables = {
     decidedAt: v.optional(v.number()),
     decidedBy: v.optional(v.id("users")),
     note: v.optional(v.string()),
+    // The admin confirmed the number on the licensing board's own register (MRTB in Nigeria)
+    // before approving (owner, 8 Dec 2026)
+    registerCheckedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
     .index("by_status", ["status"]),
