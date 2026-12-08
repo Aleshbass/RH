@@ -12,6 +12,7 @@ import { heldBookingSplitFrom, rehabifyOnlySplitFrom, worstCaseFeeKobo } from ".
 import { calculateSplit } from "../convex/platformSettings";
 import { physioOutstandingKobo, physioPaidKobo } from "../convex/billing";
 import { codeDiscountKobo, maxDiscountKobo, withDiscount, withoutDiscount, type PromoBooking } from "../convex/helpers/promoMath";
+import { decideJoyPayment } from "../convex/helpers/joyPaymentDecision";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -178,6 +179,26 @@ test("the patient always pays at least ₦1, and tiny bookings take no code", ()
   assert.equal(maxDiscountKobo(small), naira(49));
   assert.equal(maxDiscountKobo({ serviceAmount: 100, totalAmount: 100, rehabifyEarnings: 100 }), 0);
   assert.equal(maxDiscountKobo({ ...booking, paystackFeeEstimateKobo: naira(5000) }), 0, "fee bigger than Rehabify's part");
+});
+
+// ── Joy payments (helpers/joyPaymentDecision.ts) ───────────────────────────
+
+test("a Joy payment is judged against what the visit costs now", () => {
+  const base = { dueKobo: naira(6000), currency: "NGN", bookingPaid: false, bookingCancelled: false, legacyGrossKobo: naira(6190) };
+  assert.deepEqual(decideJoyPayment({ ...base, paidKobo: naira(6000) }), { kind: "confirm", chargedKobo: naira(6000), excessKobo: 0 });
+  // An older, dearer link: confirmed, the difference goes back
+  assert.deepEqual(decideJoyPayment({ ...base, paidKobo: naira(7000) }), { kind: "confirm", chargedKobo: naira(6000), excessKobo: naira(1000) });
+  // Too little: never confirmed, all of it goes back
+  assert.deepEqual(decideJoyPayment({ ...base, paidKobo: naira(5000) }), { kind: "refund_all", reason: "short" });
+  assert.deepEqual(decideJoyPayment({ ...base, paidKobo: naira(6000), currency: "USD" }), { kind: "refund_all", reason: "short" });
+  // An old link that added Paystack's fee on top: confirmed in full
+  assert.deepEqual(decideJoyPayment({ ...base, paidKobo: naira(6190) }), { kind: "confirm", chargedKobo: naira(6190), excessKobo: 0 });
+});
+
+test("a second payment, or one after a cancellation, always goes back", () => {
+  const base = { paidKobo: naira(6000), dueKobo: naira(6000), currency: "NGN", legacyGrossKobo: naira(6190) };
+  assert.deepEqual(decideJoyPayment({ ...base, bookingPaid: true, bookingCancelled: false }), { kind: "refund_all", reason: "paid_twice" });
+  assert.deepEqual(decideJoyPayment({ ...base, bookingPaid: false, bookingCancelled: true }), { kind: "refund_all", reason: "after_cancel" });
 });
 
 console.log(`\n${passed} checks passed`);

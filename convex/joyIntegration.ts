@@ -35,6 +35,45 @@ import { missingPolicies } from "./helpers/policyAcceptance";
 import { recoveryPlanForJoy } from "./helpers/patientPlans";
 import { PATIENT_CONSENT_POLICIES, consentDocumentsForJoy } from "../lib/policies";
 import { askPhysioToRespond } from "./marketplace/booking";
+import { createRefundRequest } from "./helpers/refunds";
+import { notifyAllAdmins } from "./helpers/adminAlerts";
+import { decideJoyPayment } from "./helpers/joyPaymentDecision";
+
+const nairaText = (kobo: number) => `₦${(Math.round(kobo) / 100).toLocaleString("en-NG")}`;
+
+/**
+ * Money a Joy patient paid that can't stay with Rehabify (paid twice, after a cancellation, too
+ * little to confirm, or more than the visit now costs): an automatic refund request for that
+ * payment (Admin › Refunds) and an alert, so no patient's money is left waiting on someone
+ * noticing a log line (owner, 8 Dec 2026).
+ */
+async function refundJoyPayment(
+  ctx: MutationCtx,
+  booking: Doc<"marketplaceBookings">,
+  reference: string,
+  amountKobo: number,
+  reason: string,
+  reasonText: string
+) {
+  const amount = Math.round(amountKobo);
+  if (amount <= 0) return;
+  await createRefundRequest(ctx, {
+    relatedType: "marketplace_booking",
+    relatedId: booking._id,
+    reference,
+    amountKobo: amount,
+    reason: `${reason}:${reference}`,
+    reasonText,
+    requestedBy: "system",
+    payerUserId: booking.patientId,
+  });
+  await notifyAllAdmins(ctx, {
+    title: `Joy payment to refund: ${nairaText(amount)}`,
+    body: reasonText,
+    link: "/dashboard/admin/refunds",
+    priority: "high",
+  });
+}
 
 const HOUR_MS = 60 * 60 * 1000;
 const BOOKING_HOLD_MS = 30 * 60 * 1000;
@@ -1297,27 +1336,67 @@ export const recordJoyPaymentWebhook = internalMutation({
   handler: async (ctx, args) => {
     const attempt = await ctx.db.query("joyPaymentAttempts").withIndex("by_reference", (q) => q.eq("reference", args.reference)).first();
     if (!attempt) return { handled: false };
-    // Payments started before all-inclusive pricing were grossed up by Paystack's fee
-    const legacyGross = calculatePaystackInboundGrossAmount(attempt.amountKobo).grossKobo;
-    if (args.currency !== "NGN" || (args.amountKobo !== attempt.amountKobo && args.amountKobo !== legacyGross)) {
-      // Recorded for the team rather than thrown: a retry would never succeed
-      await logJoyPaymentProblem(ctx, "joy_payment_amount_mismatch", args.reference, { expected: attempt.amountKobo, paid: args.amountKobo, currency: args.currency });
-      return { handled: true, duplicate: true };
-    }
     if (attempt.status === "verified") return { handled: true, duplicate: true, booking_id: attempt.bookingId };
     const booking = await ctx.db.get(attempt.bookingId);
     if (!booking) throw new Error("Payment booking not found");
     const now = Date.now();
+    // Money arrived on this link: marked first, so a repeated Paystack event never acts twice
     await ctx.db.patch(attempt._id, { status: "verified", verifiedAt: now, updatedAt: now });
-    // Paid twice (another attempt already paid) or paid after the booking was cancelled: keep
-    // the evidence for a refund, but don't re-run the booking or credit a partner again.
-    if (booking.paymentStatus === "completed" || booking.bookingStatus === "cancelled") {
-      await logJoyPaymentProblem(ctx, booking.paymentStatus === "completed" ? "joy_payment_paid_twice" : "joy_payment_after_cancel", args.reference, {
-        bookingId: booking._id,
-        paid: args.amountKobo,
-      });
+    const paid = args.amountKobo;
+    const due = booking.totalAmount;
+    const decision = decideJoyPayment({
+      paidKobo: paid,
+      dueKobo: due,
+      currency: args.currency,
+      bookingPaid: booking.paymentStatus === "completed",
+      bookingCancelled: booking.bookingStatus === "cancelled",
+      legacyGrossKobo: calculatePaystackInboundGrossAmount(due).grossKobo,
+    });
+    // Paid twice (another attempt already paid) or after the booking was cancelled: don't re-run
+    // the booking or credit a partner again; this payment goes back to the patient
+    if (decision.kind === "refund_all" && decision.reason !== "short") {
+      const twice = decision.reason === "paid_twice";
+      await logJoyPaymentProblem(ctx, twice ? "joy_payment_paid_twice" : "joy_payment_after_cancel", args.reference, { bookingId: booking._id, paid });
+      await refundJoyPayment(
+        ctx,
+        booking,
+        args.reference,
+        paid,
+        twice ? "joy_paid_twice" : "joy_paid_after_cancel",
+        twice ? `Paid twice for Joy booking ${booking.bookingCode ?? booking._id}: this second payment goes back.` : `Paid after Joy booking ${booking.bookingCode ?? booking._id} was cancelled: it goes back.`
+      );
       return { handled: true, duplicate: true };
     }
+    // Checked against what the visit costs now, not the link (helpers/joyPaymentDecision.ts)
+    if (decision.kind === "refund_all") {
+      // Too little (or the wrong currency) to confirm the visit: it all goes back, and Joy tells the
+      // patient the payment didn't go through so they get a fresh link (booking.payment_failed)
+      await logJoyPaymentProblem(ctx, "joy_payment_amount_mismatch", args.reference, { expected: due, paid, currency: args.currency });
+      await refundJoyPayment(
+        ctx,
+        booking,
+        args.reference,
+        paid,
+        "joy_payment_short",
+        `${nairaText(paid)} ${args.currency} was paid for Joy booking ${booking.bookingCode ?? booking._id}, which costs ${nairaText(due)}: refunded in full; Joy sends the patient a new link.`
+      );
+      await queueJoyEvent(ctx, `pay-short-${args.reference}`, "booking.payment_failed", { booking_id: booking._id, patient_id: booking.patientId });
+      return { handled: true, duplicate: true };
+    }
+    // More than the visit costs now (an older, dearer link): the visit is confirmed and the
+    // difference goes back
+    const excess = decision.excessKobo;
+    if (excess > 0) {
+      await refundJoyPayment(
+        ctx,
+        booking,
+        args.reference,
+        excess,
+        "joy_paid_more",
+        `Joy booking ${booking.bookingCode ?? booking._id} was paid ${nairaText(paid)} on an older link; it costs ${nairaText(due)}, so ${nairaText(excess)} goes back.`
+      );
+    }
+    const charged = decision.chargedKobo;
     // Payment evidence is deliberately separate from allocation/provider
     // acceptance. A later authorized workflow may create the appointment.
     if (booking.joyBookingRoute === "admin_scheduled_virtual") {
@@ -1325,7 +1404,7 @@ export const recordJoyPaymentWebhook = internalMutation({
         paymentStatus: "completed",
         paidAt: now,
         paymentReference: args.reference,
-        paidAmountKobo: args.amountKobo,
+        paidAmountKobo: charged,
         bookingStatus: "awaiting_admin_schedule",
         adminSchedulingStatus: "awaiting_schedule",
         updatedAt: now,
@@ -1334,7 +1413,7 @@ export const recordJoyPaymentWebhook = internalMutation({
       await logJourney(ctx, { patientId: booking.patientId, bookingId: booking._id, stage: "payment_completed", eventKey: `payment-completed-${booking._id}` });
       await logJourney(ctx, { patientId: booking.patientId, bookingId: booking._id, stage: "awaiting_admin_schedule", eventKey: `awaiting-admin-schedule-${booking._id}` });
       // Queued with the payment, so a lost delivery is retried by the outbox cron
-      const receiptUrl = await joyPaymentReceipt(ctx, booking, args.reference, args.amountKobo, now);
+      const receiptUrl = await joyPaymentReceipt(ctx, booking, args.reference, charged, now);
       await queueJoyEvent(ctx, `pay-${args.reference}`, "booking.payment_confirmed", {
         booking_id: booking._id, patient_id: booking.patientId, payment_reference: args.reference,
         // Added Oct 2026: the receipt's link, for Joy to send on WhatsApp (Payment Policy 7)
@@ -1352,12 +1431,12 @@ export const recordJoyPaymentWebhook = internalMutation({
     }
     if (await joyPaidSlotUnavailable(ctx, booking, now)) {
       await ctx.db.patch(booking._id, {
-        paymentStatus: "completed", paidAt: now, paymentReference: args.reference, paidAmountKobo: args.amountKobo, updatedAt: now,
+        paymentStatus: "completed", paidAt: now, paymentReference: args.reference, paidAmountKobo: charged, updatedAt: now,
         providerResponse: "rejected", replacementStatus: "awaiting_patient_slot",
       });
       await creditPartnerForJoyPayment(ctx, booking, args.reference, now);
       await logJourney(ctx, { patientId: booking.patientId, bookingId: booking._id, stage: "payment_completed", eventKey: `payment-completed-${booking._id}` });
-      const lateReceiptUrl = await joyPaymentReceipt(ctx, booking, args.reference, args.amountKobo, now);
+      const lateReceiptUrl = await joyPaymentReceipt(ctx, booking, args.reference, charged, now);
       await queueJoyEvent(ctx, `pay-${args.reference}`, "booking.payment_confirmed", {
         booking_id: booking._id, patient_id: booking.patientId, payment_reference: args.reference,
         receipt_url: lateReceiptUrl, slot_unavailable: true,
@@ -1371,12 +1450,12 @@ export const recordJoyPaymentWebhook = internalMutation({
     }
     // Booking Policy 5.4: 2 hours to answer (never later than 10 minutes before the start)
     const joyResponseDueAt = providerResponseDueAt(now, booking.sessionDate);
-    await ctx.db.patch(booking._id, { paymentStatus: "completed", paidAt: now, paymentReference: args.reference, paidAmountKobo: args.amountKobo, updatedAt: now, providerResponse: "pending", providerResponseDueAt: joyResponseDueAt });
+    await ctx.db.patch(booking._id, { paymentStatus: "completed", paidAt: now, paymentReference: args.reference, paidAmountKobo: charged, updatedAt: now, providerResponse: "pending", providerResponseDueAt: joyResponseDueAt });
     await creditPartnerForJoyPayment(ctx, booking, args.reference, now);
     await logJourney(ctx, { patientId: booking.patientId, bookingId: booking._id, stage: "payment_completed", eventKey: `payment-completed-${booking._id}` });
     await logJourney(ctx, { patientId: booking.patientId, bookingId: booking._id, stage: "provider_requested", eventKey: `provider-requested-${booking._id}-${booking.physiotherapistId}` });
     // Queued with the payment, so a lost delivery is retried by the outbox cron
-    const receiptUrl = await joyPaymentReceipt(ctx, booking, args.reference, args.amountKobo, now);
+    const receiptUrl = await joyPaymentReceipt(ctx, booking, args.reference, charged, now);
     const eventData = {
       booking_id: booking._id, patient_id: booking.patientId, physiotherapist_id: booking.physiotherapistId,
       payment_reference: args.reference, provider_response_due_at: joyResponseDueAt,
