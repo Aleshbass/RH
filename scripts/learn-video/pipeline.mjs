@@ -141,9 +141,62 @@ export async function encodeHls({ input, outDir, key, onProgress = () => {} }) {
       '-frames:v', '1', '-vf', 'scale=-2:720', '-q:v', '4', path.join(outDir, 'poster.jpg'),
     ]).catch(() => {}) // a lesson works without a poster
 
+    // A small mono audio track for the lesson transcript (AI tutor, exam question drafts)
+    if (info.hasAudio) await extractAudio(ffmpeg, input, outDir).catch(() => {})
+
     return { durationSec: info.durationSec, renditions }
   } finally {
     await rm(keyDir, { recursive: true, force: true })
+  }
+}
+
+/** outDir/audio/audio.mp3: mono 16 kHz 32 kbps (about 14 MB an hour), enough for speech to text. */
+async function extractAudio(ffmpeg, input, outDir, extraInputArgs = []) {
+  const dir = path.join(outDir, 'audio')
+  await mkdir(dir, { recursive: true })
+  await run(ffmpeg, [
+    '-hide_banner', '-nostdin', '-y', '-loglevel', 'error',
+    ...extraInputArgs,
+    '-i', input,
+    '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k',
+    path.join(dir, 'audio.mp3'),
+  ])
+  return path.join(dir, 'audio.mp3')
+}
+
+/**
+ * An audio job for a video encoded before audio tracks existed: downloads the encrypted 480p
+ * segments, decrypts them with ffmpeg (key in a private temp file), uploads audio.mp3 and reports.
+ */
+export async function audioJob({ post, job, onProgress = () => {} }) {
+  const ffmpeg = findTool('ffmpeg')
+  const dir = await mkdtemp(path.join(tmpdir(), 'rha-'))
+  try {
+    const keyFile = path.join(dir, 'video.key')
+    await writeFile(keyFile, Buffer.from(job.key, 'base64'), { mode: 0o600 })
+    const names = Object.keys(job.segments).sort()
+    let done = 0
+    for (const name of names) {
+      const res = await request(job.segments[name], { toFile: path.join(dir, name) })
+      if (res.status < 200 || res.status >= 300) throw new Error(`segment download failed (${res.status})`)
+      onProgress({ stage: 'downloading', fraction: ++done / names.length })
+    }
+    // The stored playlist with the key pointing at the local file
+    const playlist = job.playlist
+      .split('\n')
+      .map((line) => (line.startsWith('#EXT-X-KEY:') ? line.replace(/URI="[^"]*"/, `URI="${keyFile.replace(/\\/g, '/')}"`) : line))
+      .join('\n')
+    const local = path.join(dir, 'index.m3u8')
+    await writeFile(local, playlist)
+    const audio = await extractAudio(ffmpeg, local, dir, ['-allowed_extensions', 'ALL', '-protocol_whitelist', 'file,crypto'])
+    await rm(keyFile, { force: true })
+    await putWithRetry(job.uploadUrl, await readFile(audio), 'audio/mpeg')
+    await post('audio-done', { assetId: job.assetId, ok: true })
+  } catch (err) {
+    await post('audio-done', { assetId: job.assetId, ok: false, error: String(err?.message ?? err).slice(0, 300) }).catch(() => {})
+    throw err
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }
 
@@ -198,7 +251,7 @@ export function siteUrlFrom(convexUrl) {
   return url.origin
 }
 
-const CONTENT_TYPES = { '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t' }
+const CONTENT_TYPES = { '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t', '.mp3': 'audio/mpeg' }
 
 async function putWithRetry(url, body, type, tries = 4) {
   for (let attempt = 1; ; attempt++) {
@@ -219,7 +272,7 @@ export async function uploadOutputs({ post, assetId, outDir, onProgress = () => 
   for (const name of await readdir(outDir)) {
     const dir = path.join(outDir, name)
     if (!(await stat(dir)).isDirectory()) continue
-    for (const file of await readdir(dir)) if (/\.(m3u8|ts)$/.test(file)) files.push(`${name}/${file}`)
+    for (const file of await readdir(dir)) if (/\.(m3u8|ts)$/.test(file) || (name === 'audio' && file === 'audio.mp3')) files.push(`${name}/${file}`)
   }
   // Segments first, playlists last: a playlist never points at a file that isn't there yet
   files.sort((a, b) => Number(a.endsWith('.m3u8')) - Number(b.endsWith('.m3u8')) || a.localeCompare(b))
@@ -264,6 +317,7 @@ export async function publishFile({ post, assetId, key, input, onProgress, keepD
       posterStorageId,
       playlists,
       renditions: renditions.map(({ name, width, height, bandwidth }) => ({ name, width, height, bandwidth })),
+      audio: existsSync(path.join(outDir, 'audio', 'audio.mp3')),
     })
     return { durationSec, renditions, outDir }
   } catch (err) {

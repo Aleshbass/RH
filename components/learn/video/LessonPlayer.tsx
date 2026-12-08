@@ -6,11 +6,15 @@
  * queued at the end.
  */
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import Image from 'next/image'
-import { useAction, useMutation } from 'convex/react'
+import { useRouter } from 'next/navigation'
+import { useAction, useMutation, useQuery } from 'convex/react'
 import { useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, Loader2, Maximize, Play, RotateCcw } from '@/components/icons'
+import { toast } from 'sonner'
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Loader2, Maximize, Play, RotateCcw } from '@/components/icons'
+import { examApi, examPath } from '../exams/examApi'
+import { TutorPanel } from '../exams/TutorPanel'
 import { errorMessage } from '@/components/partners/portal/shared'
 import type { Id } from '@/convex/_generated/dataModel'
 import { playSound } from '@/lib/sounds'
@@ -239,18 +243,33 @@ function YoutubeFrame({
   return <div ref={host} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full" />
 }
 
+/** Lets the page around the player jump the video (tutor links) and read where it is. */
+export type PlayerControls = { seek: (sec: number) => void; time: () => number }
+
+/** This lesson's check (a few questions after the lesson), when it has one. */
+type LessonCheckInfo = { questions: number; passed: boolean; bestPct: number | null }
+
 /** Everything that belongs to one lesson; keyed by lesson so it starts fresh on every switch. */
 function Stage({
   course,
   lessonId,
   onSelectLesson,
   onWatch,
+  startAt,
+  controls,
+  check,
+  onStartCheck,
 }: {
   course: VideoCourse
   lessonId: LessonId
   onSelectLesson: (id: LessonId) => void
   /** How much of this lesson has been watched (0 to 1), reported as it plays. */
   onWatch?: (fraction: number) => void
+  /** Open at this second (a "watch this part again" link) instead of the saved place */
+  startAt?: number | null
+  controls?: MutableRefObject<PlayerControls | null>
+  check?: LessonCheckInfo | null
+  onStartCheck?: () => void
 }) {
   const reduce = useReducedMotion()
   const getPlayback = useAction(videoApi.playback)
@@ -263,7 +282,11 @@ function Stage({
 
   // Read once when the lesson opens: the live query updates as progress saves
   const [resumeAt] = useState(() =>
-    course.progress.resume?.lessonId === lessonId && !lesson?.done ? course.progress.resume.positionSec : 0
+    startAt && startAt > 0
+      ? startAt
+      : course.progress.resume?.lessonId === lessonId && !lesson?.done
+        ? course.progress.resume.positionSec
+        : 0
   )
   const [source, setSource] = useState<string | null>(null)
   // Protected lessons: an encrypted stream with a short-lived token (ProtectedStream)
@@ -298,6 +321,29 @@ function Stage({
     if (ytRef.current) ytRef.current.seekTo(seconds, true)
     else if (videoRef.current) videoRef.current.currentTime = seconds
   }
+
+  // The tutor's time links jump the video; the tutor also asks where the learner paused
+  useEffect(() => {
+    if (!controls) return
+    controls.current = {
+      seek: (sec: number) => {
+        if (ytRef.current) {
+          ytRef.current.seekTo(sec, true)
+          ytRef.current.playVideo()
+        } else if (videoRef.current) {
+          videoRef.current.currentTime = sec
+          void videoRef.current.play().catch(() => {})
+        }
+        setEnded(false)
+        setCountdown(null)
+        frameRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+      },
+      time: () => ytRef.current?.getCurrentTime() ?? videoRef.current?.currentTime ?? 0,
+    }
+    return () => {
+      controls.current = null
+    }
+  }, [controls, reduce])
 
   const load = useCallback(async () => {
     setError(null)
@@ -555,6 +601,28 @@ function Stage({
           </div>
         )}
 
+        {ended && check && check.questions > 0 && !check.passed && onStartCheck && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-rh-ink/95 p-6 text-center text-white">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-rh-lime text-rh-ink">
+              <ClipboardCheck className="h-5 w-5" />
+            </span>
+            <p className={cn('mt-4 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>Check what you learnt</p>
+            <p className="mt-1 text-sm text-white/60">
+              {check.questions} quick {check.questions === 1 ? 'question' : 'questions'} · about a minute
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={onStartCheck} className={cn(pillLime, 'h-11')}>
+                Start the check
+              </button>
+              {next && (
+                <button type="button" onClick={() => onSelectLesson(next.id)} className="h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white">
+                  Skip to the next lesson
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {ended && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-rh-ink/90 p-6 text-center text-white">
             {next ? (
@@ -599,6 +667,27 @@ function Stage({
         <h1 className={cn('mt-1 text-[26px] leading-tight tracking-tight text-rh-ink sm:text-[32px]', displayFont)}>{lesson.title}</h1>
         {lesson.description && <p className="mt-3 max-w-2xl whitespace-pre-line text-[15px] leading-7 text-rh-ink/70">{lesson.description}</p>}
 
+        {check && check.questions > 0 && onStartCheck && (
+          <button
+            type="button"
+            onClick={onStartCheck}
+            className="mt-5 flex w-full max-w-md items-center gap-3 rounded-2xl border border-rh-ink/[0.08] bg-white px-4 py-3 text-left transition hover:border-rh-ink/25"
+          >
+            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', check.passed ? 'bg-rh-lime text-rh-ink' : 'bg-rh-ink text-rh-lime')}>
+              {check.passed ? <Check className="h-4 w-4" /> : <ClipboardCheck className="h-4 w-4" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-rh-ink">Lesson check</span>
+              <span className="block text-xs text-rh-ink/55">
+                {check.passed
+                  ? `Passed${check.bestPct !== null ? ` · best ${check.bestPct}%` : ''} · take it again any time`
+                  : `${check.questions} ${check.questions === 1 ? 'question' : 'questions'} on this lesson`}
+              </span>
+            </span>
+            <ArrowRight className="h-4 w-4 shrink-0 text-rh-ink/40" />
+          </button>
+        )}
+
         <div className="mt-6 flex flex-wrap gap-2">
           {index > 0 && (
             <button type="button" onClick={() => onSelectLesson(course.lessons[index - 1].id)} className={cn(pillOutline, 'h-11')}>
@@ -619,14 +708,31 @@ function Stage({
 export function LessonPlayer({
   course,
   lessonId,
+  startAt,
   onSelectLesson,
   onBack,
 }: {
   course: VideoCourse
   lessonId: LessonId
+  /** Open the lesson at this second (links back from exam answers and the tutor) */
+  startAt?: number | null
   onSelectLesson: (id: LessonId) => void
   onBack: () => void
 }) {
+  const router = useRouter()
+  const exams = useQuery(examApi.courseState, { courseId: course.id })
+  const startCheck = useMutation(examApi.startLessonCheck)
+  const controls = useRef<PlayerControls | null>(null)
+  const checkRow = exams?.lessonChecks.find((c) => c.lessonId === lessonId) ?? null
+  const check = checkRow && exams?.settings.lessonChecks ? { questions: checkRow.questions, passed: checkRow.passed, bestPct: checkRow.bestPct } : null
+  const onStartCheck = async () => {
+    try {
+      const id = await startCheck({ lessonId })
+      router.push(examPath(id))
+    } catch (err) {
+      toast.error(errorMessage(err, 'Couldn’t start the check. Try again.'))
+    }
+  }
   // The current lesson's watched part, while it plays (dropped once the lesson counts as done)
   const [watch, setWatch] = useState<{ id: LessonId; fraction: number } | null>(null)
   const current = course.lessons.find((l) => l.id === lessonId)
@@ -644,7 +750,25 @@ export function LessonPlayer({
       </button>
 
       <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <Stage key={lessonId} course={course} lessonId={lessonId} onSelectLesson={onSelectLesson} onWatch={(f) => setWatch({ id: lessonId, fraction: f })} />
+        <div className="min-w-0">
+          <Stage
+            key={lessonId}
+            course={course}
+            lessonId={lessonId}
+            onSelectLesson={onSelectLesson}
+            onWatch={(f) => setWatch({ id: lessonId, fraction: f })}
+            startAt={startAt}
+            controls={controls}
+            check={check}
+            onStartCheck={() => void onStartCheck()}
+          />
+          <TutorPanel
+            key={`tutor-${lessonId}`}
+            lessonId={lessonId}
+            onSeek={(sec) => controls.current?.seek(sec)}
+            getTime={() => controls.current?.time() ?? 0}
+          />
+        </div>
 
         <aside className="min-w-0 rounded-[1.75rem] bg-white p-4 shadow-soft lg:sticky lg:top-28">
           <div className="px-2 pb-3 pt-1">

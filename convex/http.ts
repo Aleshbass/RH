@@ -10,7 +10,19 @@ import { rpc as partnerGatewayRpc } from "./partnerGateway";
 import { resendWebhook } from "./emailEvents";
 import { clickLink, openPixel, unsubscribeLink } from "./emailLinks";
 import { quotaHit as emailQuotaHit } from "./emailQuota";
-import { videoKey, videoMaster, videoMedia, videoPreflight, workerClaim, workerComplete, workerCreate, workerFail, workerUploadUrls } from "./learnVideo";
+import {
+  videoKey,
+  videoMaster,
+  videoMedia,
+  videoPreflight,
+  workerAudioDone,
+  workerClaim,
+  workerClaimAudio,
+  workerComplete,
+  workerCreate,
+  workerFail,
+  workerUploadUrls,
+} from "./learnVideo";
 
 const http = httpRouter();
 
@@ -93,6 +105,9 @@ http.route({ path: "/learn/video/worker/claim", method: "POST", handler: workerC
 http.route({ path: "/learn/video/worker/upload-urls", method: "POST", handler: workerUploadUrls });
 http.route({ path: "/learn/video/worker/complete", method: "POST", handler: workerComplete });
 http.route({ path: "/learn/video/worker/fail", method: "POST", handler: workerFail });
+// Audio tracks for lesson transcripts (Dec 2026)
+http.route({ path: "/learn/video/worker/claim-audio", method: "POST", handler: workerClaimAudio });
+http.route({ path: "/learn/video/worker/audio-done", method: "POST", handler: workerAudioDone });
 
 export default http;
 

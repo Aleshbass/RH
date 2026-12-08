@@ -23,6 +23,12 @@ export type LearnEarnReason =
   | 'streak'
   | 'invite'
   | 'invited'
+  | 'quiz'
+  | 'exam'
+  | 'revision'
+  | 'teach'
+  | 'case_week'
+  | 'followup'
 
 export const LEARN_EARN: Record<LearnEarnReason, { points: number; dailyCap: number; label: string }> = {
   lesson: { points: 10, dailyCap: 200, label: 'Finished a lesson' },
@@ -41,6 +47,14 @@ export const LEARN_EARN: Record<LearnEarnReason, { points: number; dailyCap: num
   // A friend joins with your invite link and finishes their first lesson: both of you earn
   invite: { points: 50, dailyCap: 500, label: 'A friend you invited started learning' },
   invited: { points: 25, dailyCap: 25, label: 'Joined Rehabify Learn with an invite' },
+  // Exams and revision (Dec 2026)
+  quiz: { points: 10, dailyCap: 100, label: 'Passed a lesson check' },
+  exam: { points: 150, dailyCap: 300, label: 'Passed a final exam' },
+  revision: { points: 10, dailyCap: 10, label: 'Did your revision' },
+  // Peer teaching: a post the Rehabify team marks as reviewed (quality, not volume)
+  teach: { points: 40, dailyCap: 120, label: 'Your teaching post was reviewed by Rehabify' },
+  case_week: { points: 30, dailyCap: 30, label: 'Played the case of the week' },
+  followup: { points: 40, dailyCap: 120, label: 'Saw a patient through their follow-up week' },
 }
 
 export type LearnBadgeId =
@@ -56,6 +70,9 @@ export type LearnBadgeId =
   | 'club-1000'
   | 'ambassador'
   | 'top-10'
+  | 'quiz-whiz'
+  | 'exam-ace'
+  | 'teacher'
 
 /** `count`: the running count on the learner's account that unlocks it (see convex/learnPoints.ts). */
 export const LEARN_BADGES: { id: LearnBadgeId; name: string; how: string; count?: { key: LearnCountKey; atLeast: number } }[] = [
@@ -71,9 +88,25 @@ export const LEARN_BADGES: { id: LearnBadgeId; name: string; how: string; count?
   { id: 'club-1000', name: '1,000 club', how: 'Earn 1,000 points', count: { key: 'total', atLeast: 1000 } },
   { id: 'ambassador', name: 'Ambassador', how: 'Invite 3 friends who start learning', count: { key: 'invite', atLeast: 3 } },
   { id: 'top-10', name: 'Top 10', how: 'Finish a month in the top 10' },
+  { id: 'quiz-whiz', name: 'Quiz whiz', how: 'Pass 10 lesson checks', count: { key: 'quiz', atLeast: 10 } },
+  { id: 'exam-ace', name: 'Exam ace', how: 'Pass a course final exam', count: { key: 'exam', atLeast: 1 } },
+  { id: 'teacher', name: 'Teacher', how: 'Have 3 teaching posts reviewed by Rehabify', count: { key: 'teach', atLeast: 3 } },
 ]
 
-export type LearnCountKey = 'lesson' | 'course' | 'sim_pass' | 'post' | 'helpful' | 'stage' | 'certificate' | 'invite' | 'bestStreak' | 'total'
+export type LearnCountKey =
+  | 'lesson'
+  | 'course'
+  | 'sim_pass'
+  | 'post'
+  | 'helpful'
+  | 'stage'
+  | 'certificate'
+  | 'invite'
+  | 'quiz'
+  | 'exam'
+  | 'teach'
+  | 'bestStreak'
+  | 'total'
 
 /** Which running count each earn reason adds to (the badge rules read these). */
 export const COUNT_FOR: Partial<Record<LearnEarnReason, LearnCountKey>> = {
@@ -86,6 +119,9 @@ export const COUNT_FOR: Partial<Record<LearnEarnReason, LearnCountKey>> = {
   space_speak: 'stage',
   certificate: 'certificate',
   invite: 'invite',
+  quiz: 'quiz',
+  exam: 'exam',
+  teach: 'teach',
 }
 
 const LAGOS_OFFSET_MS = 60 * 60 * 1000

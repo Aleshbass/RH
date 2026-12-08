@@ -11,6 +11,8 @@ import { blogTables } from "./schema/blog";
 import { learnSocialTables } from "./schema/learnSocial";
 import { learnSimTables } from "./schema/learnSims";
 import { learnPointsTables } from "./schema/learnPoints";
+import { learnExamTables } from "./schema/learnExams";
+import { learnSchoolTables } from "./schema/learnSchools";
 import { visitSafetyTables } from "./schema/visitSafety";
 import { presenceTables } from "./schema/presence";
 import { joySyncTables } from "./schema/joySync";
@@ -4902,6 +4904,9 @@ export default defineSchema({
   ...learnSocialTables,
   ...learnSimTables,
   ...learnPointsTables,
+  // Learn exams, AI help, revision, schools, cities and the case of the week (Dec 2026)
+  ...learnExamTables,
+  ...learnSchoolTables,
   ...visitSafetyTables,
   // Who is on the platform right now (schema/presence.ts)
   ...presenceTables,
@@ -6751,6 +6756,20 @@ export default defineSchema({
     reviewStatus: v.optional(v.union(v.literal("in_review"), v.literal("changes_requested"))),
     reviewNote: v.optional(v.string()),
     submittedAt: v.optional(v.number()),
+    // Lesson checks and the final exam (Dec 2026, lib/learn/exams.ts ExamSettings; unset = defaults)
+    exam: v.optional(
+      v.object({
+        lessonChecks: v.boolean(),
+        lessonCheckSize: v.number(),
+        finalEnabled: v.boolean(),
+        finalSize: v.number(),
+        writtenCount: v.number(),
+        passMark: v.number(),
+        timeLimitMin: v.number(),
+        maxAttempts: v.number(),
+        certificate: v.boolean(),
+      })
+    ),
     createdBy: v.id("users"),
     updatedBy: v.optional(v.id("users")),
     createdAt: v.number(),
@@ -6846,6 +6865,16 @@ export default defineSchema({
     posterStorageId: v.optional(v.id("_storage")),
     posterUrl: v.optional(v.string()),
     claimedAt: v.optional(v.number()), // encoder started (a stuck job is re-queued)
+    // A plain mono audio track in R2 (audio/audio.mp3, Dec 2026), made with the video or later from
+    // it, for the lesson transcript (AI tutor, question drafts). Never served to learners.
+    audio: v.optional(
+      v.object({
+        status: v.union(v.literal("queued"), v.literal("working"), v.literal("ready"), v.literal("failed")),
+        key: v.optional(v.string()),
+        claimedAt: v.optional(v.number()),
+        error: v.optional(v.string()),
+      })
+    ),
     attempts: v.optional(v.number()),
     error: v.optional(v.string()),
     createdBy: v.optional(v.id("users")),
@@ -6970,9 +6999,16 @@ export default defineSchema({
     studentLevel: v.optional(v.string()),
     graduationYear: v.optional(v.number()),
     profession: v.optional(v.string()), // kind "other"
+    // Dec 2026: the school picked from the list (schools leaderboard, school dashboard) and the city
+    schoolId: v.optional(v.id("learnSchools")),
+    city: v.optional(v.string()),
+    cityKey: v.optional(v.string()), // "lagos|ng": the city leaderboard key
+    country: v.optional(v.string()), // ISO 3166-1 alpha-2
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_user", ["userId"]),
+  })
+    .index("by_user", ["userId"])
+    .index("by_school", ["schoolId"]),
 
   // People who asked to hear about the next cohort while registration was closed.
   learnInterest: defineTable({

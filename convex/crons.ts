@@ -296,6 +296,8 @@ crons.monthly("learn-leaderboard-close-month", { day: 1, hourUTC: 0, minuteUTC: 
 
 // Learn "talk to the patient" (learnSimConsult.ts): conversation lines older than 12 months are deleted (said on the case intro)
 crons.weekly("learn-sim-conversations-prune", { dayOfWeek: "sunday", hourUTC: 2, minuteUTC: 40 }, internal.learnSimConsult.pruneOldConversations, {});
+// Learn lesson tutor (learnExamAi.ts): conversations untouched for 12 months are deleted
+crons.weekly("learn-tutor-chats-prune", { dayOfWeek: "sunday", hourUTC: 2, minuteUTC: 50 }, internal.learnExamAi.pruneTutorChats, {});
 
 // Naira exchange rates for the local-currency estimate shown to people outside Nigeria (exchangeRates.ts)
 crons.daily("exchange-rates-refresh", { hourUTC: 6, minuteUTC: 5 }, internal.exchangeRates.refresh, {});

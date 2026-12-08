@@ -20,6 +20,7 @@ import { relativeTime } from '../social/socialApi'
 import { learnShareUrl, ShareSheet } from '../shareKit'
 import { BadgeArt } from './BadgeArt'
 import { InviteCard } from './InviteCard'
+import { ProgressExams } from '../exams/ProgressExams'
 import { badgePagePath, formatPoints, LEADERBOARD_PATH, pointsApi, PROGRESS_PATH, type ProgressData } from './pointsApi'
 
 type ProgressBadge = Extract<ProgressData, { state: 'ok' }>['badges'][number]
@@ -100,6 +101,8 @@ export function MyProgress() {
           <Tile icon={Flame} label="Streak" value={`${data.streak} day${data.streak === 1 ? '' : 's'}`} sub={`Best: ${data.bestStreak} day${data.bestStreak === 1 ? '' : 's'} · learn something every day`} />
         </div>
       </div>
+
+      <ProgressExams />
 
       <section className="mt-8">
         <div className="flex items-end justify-between gap-3">

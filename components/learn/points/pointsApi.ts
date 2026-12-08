@@ -3,6 +3,8 @@ import { makeFunctionReference } from 'convex/server'
 import {
   Award,
   BookOpen,
+  Brain,
+  ClipboardCheck,
   CheckCircle2,
   Crown,
   Flame,
@@ -10,6 +12,7 @@ import {
   HeartPulse,
   MessageCircle,
   Mic,
+  Presentation,
   ShieldCheck,
   Star,
   Target,
@@ -99,6 +102,9 @@ export const BADGE_ICON: Record<string, typeof Award> = {
   'club-1000': Star,
   ambassador: UserPlus,
   'top-10': Crown,
+  'quiz-whiz': Brain,
+  'exam-ace': ClipboardCheck,
+  teacher: Presentation,
 }
 export const DefaultBadgeIcon = CheckCircle2
 

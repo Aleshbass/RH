@@ -1,5 +1,6 @@
 import {
   Activity,
+  School,
   ArrowLeftRight,
   Award,
   BarChart3,
@@ -97,6 +98,9 @@ export const LEARN_COURSES_HOME = '/dashboard/admin/learn/courses'
 export const LEARN_SIMULATIONS_HOME = '/dashboard/admin/learn/simulations'
 export const LEARN_GROUPS_HOME = '/dashboard/admin/learn/groups'
 export const LEARN_LEADERBOARD_HOME = '/dashboard/admin/learn/leaderboard'
+export const LEARN_MARKING_HOME = '/dashboard/admin/learn/marking'
+export const LEARN_SCHOOLS_HOME = '/dashboard/admin/learn/schools'
+export const LEARN_COMMUNITY_REVIEW_HOME = '/dashboard/admin/learn/community'
 export const LEARN_HOME = '/dashboard/admin/learn'
 
 /** Learn admin powers in shared pages: admins and Learn super admins (simulations, groups, leaderboard). */
@@ -106,10 +110,14 @@ export const hasLearnAdmin = (role: ConsoleRole | null | undefined) => role === 
 const ROLE_AREAS: Record<LimitedRole, { home: string; label: string; also?: string[] }> = {
   blog_editor: { home: BLOG_HOME, label: 'Blog' },
   // Learn instructors also sign off simulation cases (physio reviewers)
-  learn_instructor: { home: LEARN_COURSES_HOME, label: 'Learn', also: [LEARN_SIMULATIONS_HOME] },
+  learn_instructor: { home: LEARN_COURSES_HOME, label: 'Learn', also: [LEARN_SIMULATIONS_HOME, LEARN_MARKING_HOME] },
   // Learn super admins run the community side of Learn: groups, the leaderboard and simulations.
   // Courses, the MSK program and certificates stay with platform admins (owner 2026-11-17).
-  learn_admin: { home: LEARN_GROUPS_HOME, label: 'Learn', also: [LEARN_LEADERBOARD_HOME, LEARN_SIMULATIONS_HOME] },
+  learn_admin: {
+    home: LEARN_GROUPS_HOME,
+    label: 'Learn',
+    also: [LEARN_LEADERBOARD_HOME, LEARN_SIMULATIONS_HOME, LEARN_SCHOOLS_HOME, LEARN_COMMUNITY_REVIEW_HOME],
+  },
 }
 
 export const consoleHome = (role: ConsoleRole) => (role === 'admin' ? ADMIN_HOME : ROLE_AREAS[role].home)
@@ -263,6 +271,9 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Groups', href: a('/learn/groups'), icon: Users, adminOnly: true, keywords: ['small groups', 'cohort', 'class', 'members', 'leads', 'leaders', 'champion', 'activities', 'team'] },
       { title: 'Super admins', href: a('/learn/super-admins'), icon: ShieldCheck, adminOnly: true, keywords: ['learn admin', 'super admin', 'group leader', 'champion', 'access'] },
       { title: 'Leaderboard', href: a('/learn/leaderboard'), icon: Crown, adminOnly: true, keywords: ['points', 'badges', 'top learners', 'monthly', 'prize', 'ranking'] },
+      { title: 'Marking', href: a('/learn/marking'), icon: ClipboardCheck, courseAdmin: true, keywords: ['exam', 'written answers', 're-mark', 'appeal', 'quiz', 'ai marking'] },
+      { title: 'Schools & case of the week', href: a('/learn/schools'), icon: School, adminOnly: true, keywords: ['university', 'school', 'city', 'lecturer', 'exam pack', 'case of the week', 'friday'] },
+      { title: 'Community review', href: a('/learn/community'), icon: MessageCircle, adminOnly: true, keywords: ['teaching posts', 'peer learning', 'reviewed', 'verified', 'quality', 'reports'] },
     ],
   },
   {

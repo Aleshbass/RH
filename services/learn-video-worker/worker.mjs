@@ -16,7 +16,7 @@ import path from 'node:path'
 import { timingSafeEqual, createHash } from 'node:crypto'
 import { fromBase64 } from '../../scripts/learn-video/keyBytes.mjs'
 import { request } from '../../scripts/learn-video/net.mjs'
-import { publishFile, workerApi } from '../../scripts/learn-video/pipeline.mjs'
+import { audioJob, publishFile, workerApi } from '../../scripts/learn-video/pipeline.mjs'
 
 const API = process.env.LEARN_VIDEO_API_URL
 const SECRET = process.env.LEARN_VIDEO_WORKER_SECRET
@@ -42,6 +42,15 @@ async function processQueue() {
         const { job } = await post('claim')
         if (!job) break
         await encodeJob(job)
+      }
+      // Then audio tracks for older videos (lesson transcripts), one at a time
+      for (;;) {
+        const { job } = await post('claim-audio')
+        if (!job) break
+        log(`audio ${job.assetId}: starting`)
+        await audioJob({ post, job })
+          .then(() => log(`audio ${job.assetId}: done`))
+          .catch((err) => log(`audio ${job.assetId}: failed: ${err?.message ?? err}`))
       }
     } while (again)
   } catch (err) {

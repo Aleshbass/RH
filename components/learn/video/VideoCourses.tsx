@@ -16,6 +16,7 @@ import type { Id } from '@/convex/_generated/dataModel'
 import { cn } from '@/lib/utils'
 import { displayFont, pillInk, pillLime } from '../shared'
 import { courseFraction, LessonList, LessonPlayer, ProgressBar } from './LessonPlayer'
+import { CourseExamCard } from '../exams/CourseExamCard'
 import {
   formatLength,
   imagekitLoader,
@@ -28,11 +29,12 @@ import {
 
 type CourseId = Id<'learnVideoCourses'>
 type LessonId = Id<'learnVideoLessons'>
-type Route = { courseId: CourseId | null; lessonId: LessonId | null }
+type Route = { courseId: CourseId | null; lessonId: LessonId | null; at?: number | null }
 
+/** #courses/<course>/<lesson>, optionally @<seconds> (links back from exam answers) */
 function readRoute(): Route {
-  const match = window.location.hash.match(/^#courses(?:\/([a-z0-9]+))?(?:\/([a-z0-9]+))?/i)
-  return { courseId: (match?.[1] as CourseId) ?? null, lessonId: (match?.[2] as LessonId) ?? null }
+  const match = window.location.hash.match(/^#courses(?:\/([a-z0-9]+))?(?:\/([a-z0-9]+))?(?:@(\d+))?/i)
+  return { courseId: (match?.[1] as CourseId) ?? null, lessonId: (match?.[2] as LessonId) ?? null, at: match?.[3] ? Number(match[3]) : null }
 }
 
 function hashFor(route: Route) {
@@ -325,7 +327,11 @@ function CourseDetail({
         </button>
       </section>
 
-      <section className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:items-start">
+      <div className="mt-10">
+        <CourseExamCard courseId={course.id} />
+      </div>
+
+      <section className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:items-start">
         <div className="rounded-[1.75rem] bg-white p-6 shadow-soft sm:p-8">
           <h2 className={cn('text-2xl tracking-tight text-rh-ink', displayFont)}>What you’ll learn</h2>
           <ul className="mt-5 space-y-3.5">
@@ -446,8 +452,10 @@ export function VideoCourses({ heading }: { heading?: CatalogHeading } = {}) {
   if (lessonId) {
     return (
       <LessonPlayer
+        key={`${lessonId}@${route.at ?? ''}`}
         course={course}
         lessonId={lessonId}
+        startAt={route.at}
         // Moving between lessons replaces the entry, so Back returns to the course page
         onSelectLesson={(id) => go({ courseId: course.id, lessonId: id }, 'replace')}
         onBack={() => go({ courseId: course.id, lessonId: null })}

@@ -1740,7 +1740,7 @@ export const adminGenerateFileUploadUrl = mutation({
 const JOIN_WINDOW_MS = 30 * 60 * 1000;
 // No 0/O/1/I, so a code read off paper is never ambiguous
 const CERT_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-const CERTIFICATE_NOTE =
+export const CERTIFICATE_NOTE =
   "Professional development certificate. It does not replace professional licensure or specialist accreditation by a regulatory body.";
 
 async function cohortAssessment(ctx: Ctx, cohortId: Id<"learnCohorts">) {
@@ -1782,7 +1782,7 @@ function certificateView(registration: Doc<"learnRegistrations">) {
 type CertificateSignature = { name: string; title: string; path: string };
 
 /** The drawn signatures printed on certificates, left (slot 1) then right (slot 2). */
-async function certificateSignatures(ctx: Ctx): Promise<CertificateSignature[]> {
+export async function certificateSignatures(ctx: Ctx): Promise<CertificateSignature[]> {
   const rows = await ctx.db.query("learnSignatures").withIndex("by_slot").collect();
   return rows
     .filter((r) => r.slot === 1 || r.slot === 2)
@@ -1978,7 +1978,7 @@ export const submitAssessment = mutation({
   },
 });
 
-async function newCertificateCode(ctx: MutationCtx) {
+export async function newCertificateCode(ctx: MutationCtx) {
   for (let tries = 0; tries < 10; tries++) {
     let raw = "";
     for (let i = 0; i < 8; i++) raw += CERT_ALPHABET[Math.floor(Math.random() * CERT_ALPHABET.length)];
@@ -1987,7 +1987,12 @@ async function newCertificateCode(ctx: MutationCtx) {
       .query("learnRegistrations")
       .withIndex("by_certificate", (q) => q.eq("certificateCode", code))
       .first();
-    if (!taken) return code;
+    // Course certificates (learnExams.ts) share the number format and the verify page
+    const takenByCourse = await ctx.db
+      .query("learnCourseCertificates")
+      .withIndex("by_code", (q) => q.eq("code", code))
+      .first();
+    if (!taken && !takenByCourse) return code;
   }
   throw new ConvexError("Couldn't create a certificate number. Please try again.");
 }
@@ -2045,6 +2050,15 @@ export const getPublicCertificates = query({
         issuedAt: r.certificateIssuedAt ?? r.updatedAt,
       });
     }
+    // Video course certificates (passed the final exam)
+    const courseCerts = await ctx.db
+      .query("learnCourseCertificates")
+      .withIndex("by_user", (q) => q.eq("userId", physio._id))
+      .take(50);
+    for (const c of courseCerts) {
+      if (c.revokedAt) continue;
+      rows.push({ code: c.code, title: c.courseTitle, cohort: null, issuedAt: c.issuedAt });
+    }
     return rows.sort((a, b) => b.issuedAt - a.issuedAt);
   },
 });
@@ -2060,7 +2074,31 @@ export const verifyCertificate = query({
       .withIndex("by_certificate", (q) => q.eq("certificateCode", code))
       .first();
     const cohort = registration ? await ctx.db.get(registration.cohortId) : null;
-    if (!registration || !cohort) return { state: "not_found" as const };
+    if (!registration || !cohort) {
+      // A video course certificate (passed the course's final exam, learnExams.ts)
+      const course = await ctx.db
+        .query("learnCourseCertificates")
+        .withIndex("by_code", (q) => q.eq("code", code))
+        .first();
+      if (!course) return { state: "not_found" as const };
+      if (course.revokedAt) return { state: "revoked" as const, code };
+      const lessons = await courseLessons(ctx, course.courseId);
+      const minutes = Math.round(lessons.reduce((sum, l) => sum + lessonMedia(l).durationSec, 0) / 60);
+      return {
+        state: "valid" as const,
+        code,
+        name: course.name,
+        issuedAt: course.issuedAt,
+        programTitle: course.courseTitle,
+        cohortLabel: `Online course · final exam ${course.scorePct}%`,
+        dateRange: formatCohortDate(new Date(course.issuedAt + 3_600_000).toISOString().slice(0, 10)),
+        duration: lessons.length ? `${lessons.length} ${lessons.length === 1 ? "lesson" : "lessons"}${minutes ? ` · ${minutes >= 90 ? `${Math.round(minutes / 6) / 10} hours` : `${minutes} min`}` : ""}` : "",
+        signatoryName: null,
+        signatoryTitle: null,
+        signatures: await certificateSignatures(ctx),
+        note: CERTIFICATE_NOTE,
+      };
+    }
     if (registration.certificateRevokedAt) return { state: "revoked" as const, code };
     return {
       state: "valid" as const,
@@ -2529,20 +2567,20 @@ async function canWatchCourse(ctx: Ctx, viewer: VideoViewer, course: Doc<"learnV
 }
 
 /** The viewer when they may watch this course, else null. */
-async function videoLearnerFor(ctx: Ctx, course: Doc<"learnVideoCourses"> | null) {
+export async function videoLearnerFor(ctx: Ctx, course: Doc<"learnVideoCourses"> | null) {
   const viewer = await videoViewer(ctx);
   if (!viewer || !course || !(await canWatchCourse(ctx, viewer, course))) return null;
   return viewer;
 }
 
-async function courseLessons(ctx: Ctx, courseId: Id<"learnVideoCourses">) {
+export async function courseLessons(ctx: Ctx, courseId: Id<"learnVideoCourses">) {
   return await ctx.db
     .query("learnVideoLessons")
     .withIndex("by_course_order", (q) => q.eq("courseId", courseId))
     .take(200);
 }
 
-async function videoProgressRow(ctx: Ctx, email: string, courseId: Id<"learnVideoCourses">) {
+export async function videoProgressRow(ctx: Ctx, email: string, courseId: Id<"learnVideoCourses">) {
   return await ctx.db
     .query("learnVideoProgress")
     .withIndex("by_email_course", (q) => q.eq("email", email).eq("courseId", courseId))

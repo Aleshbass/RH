@@ -58,6 +58,7 @@ import {
 } from '@/components/admin/ui'
 import { Callout, errorMessage, LoadingBlock, textareaClass } from '@/components/admin/partners/shared'
 import { AdminDrawer, Field } from '@/components/admin/learn/drawer'
+import { ExamBuilder } from '@/components/admin/learn/ExamBuilder'
 import {
   formatBytes,
   formatLength,
@@ -1223,6 +1224,8 @@ function CourseManager({ course, onBack }: { course: AdminVideoCourse; onBack: (
           </ol>
         )}
       </Panel>
+
+      <ExamBuilder courseId={course.id} />
 
       <CourseForm key={course.id} course={course} onSaved={() => {}} />
 

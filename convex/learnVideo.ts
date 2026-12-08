@@ -58,7 +58,9 @@ const LIMITS = {
 } as const;
 
 const RENDITIONS = ["480p", "720p"] as const;
-const OUTPUT_FILE = /^(master\.m3u8|(480p|720p)\/(index\.m3u8|seg_\d{4,6}\.ts))$/;
+// audio/audio.mp3: the lesson's audio for its transcript (learnExamAi.ts), never served to learners
+const OUTPUT_FILE = /^(master\.m3u8|(480p|720p)\/(index\.m3u8|seg_\d{4,6}\.ts)|audio\/audio\.mp3)$/;
+const AUDIO_FILE = "audio/audio.mp3";
 
 export type HlsPlayback = { masterUrl: string; token: string; expiresAt: number };
 
@@ -217,11 +219,18 @@ export const completeAsset = internalMutation({
     playlists: v.array(v.object({ name: v.string(), body: v.string() })),
     durationSec: v.number(),
     posterStorageId: v.optional(v.id("_storage")),
+    // The encoder also uploaded the audio track (newer encoders)
+    audio: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const asset = await ctx.db.get(args.assetId);
     if (!asset) throw new ConvexError("Video not found.");
     if (asset.status !== "encoding") throw new ConvexError(`This video isn't being encoded (${asset.status}).`);
+    if (args.audio) {
+      await ctx.db.patch(asset._id, { audio: { status: "ready", key: `${asset.path}${AUDIO_FILE}` } });
+      // The lesson gets its transcript straight away (AI tutor, question drafts)
+      if (asset.lessonId) await ctx.scheduler.runAfter(0, internal.learnExamAi.autoTranscribe, { lessonId: asset.lessonId });
+    }
     const now = Date.now();
     const posterUrl = args.posterStorageId ? ((await ctx.storage.getUrl(args.posterStorageId)) ?? undefined) : undefined;
     if (asset.posterStorageId && asset.posterStorageId !== args.posterStorageId) await ctx.storage.delete(asset.posterStorageId);
@@ -723,6 +732,7 @@ export const workerComplete = httpAction(async (ctx, request) => {
     playlists,
     durationSec: Number(body.durationSec) || 0,
     posterStorageId: posterStorageId ?? undefined,
+    audio: body.audio === true,
   });
   if (done.sourceKey) await ctx.scheduler.runAfter(0, internal.learnVideo.deleteSource, { sourceKey: done.sourceKey });
   return json(200, { ok: true });
@@ -746,3 +756,115 @@ export const workerFail = httpAction(async (ctx, request) => {
   });
   return json(200, { ok: true });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Audio tracks (Dec 2026): for lesson transcripts (learnExamAi.ts). Videos encoded before this
+// have none, so the encoder makes one from the encrypted 480p stream when asked.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Asks the encoder for this video's audio track (no-op when it's there or already asked for). */
+export const requestAudio = internalMutation({
+  args: { assetId: v.id("learnVideoAssets") },
+  handler: async (ctx, args) => {
+    const asset = await ctx.db.get(args.assetId);
+    if (!asset || asset.status !== "ready") return { state: "unavailable" as const };
+    if (asset.audio?.status === "ready" && asset.audio.key) return { state: "ready" as const, key: asset.audio.key };
+    if (asset.audio?.status === "queued" || asset.audio?.status === "working") return { state: "queued" as const };
+    await ctx.db.patch(asset._id, { audio: { status: "queued" }, updatedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.learnVideo.wakeWorker, {});
+    return { state: "queued" as const };
+  },
+});
+
+export const claimAudioJob = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const ready = await ctx.db
+      .query("learnVideoAssets")
+      .withIndex("by_status", (q) => q.eq("status", "ready"))
+      .take(1000);
+    const job = ready.find(
+      (a) => a.audio?.status === "queued" || (a.audio?.status === "working" && (a.audio.claimedAt ?? 0) < now - STALE_ENCODING_MS)
+    );
+    if (!job) return null;
+    const playlist = job.playlists?.find((p) => p.name === "480p") ?? job.playlists?.[0];
+    if (!playlist) {
+      await ctx.db.patch(job._id, { audio: { status: "failed", error: "No stream to take the audio from." }, updatedAt: now });
+      return null;
+    }
+    await ctx.db.patch(job._id, { audio: { status: "working", claimedAt: now }, updatedAt: now });
+    return { assetId: job._id, keyId: job.keyId, path: job.path, rendition: playlist.name, playlist: playlist.body };
+  },
+});
+
+export const finishAudio = internalMutation({
+  args: { assetId: v.id("learnVideoAssets"), ok: v.boolean(), error: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const asset = await ctx.db.get(args.assetId);
+    if (!asset || asset.audio?.status !== "working") return null;
+    const now = Date.now();
+    if (!args.ok) {
+      await ctx.db.patch(asset._id, { audio: { status: "failed", error: clean(args.error, 300) || "The audio couldn't be made." }, updatedAt: now });
+      if (asset.lessonId) await ctx.scheduler.runAfter(0, internal.learnExamAi.audioFailed, { lessonId: asset.lessonId });
+      return null;
+    }
+    await ctx.db.patch(asset._id, { audio: { status: "ready", key: `${asset.path}${AUDIO_FILE}` }, updatedAt: now });
+    if (asset.lessonId) await ctx.scheduler.runAfter(0, internal.learnExamAi.autoTranscribe, { lessonId: asset.lessonId, force: true });
+    return null;
+  },
+});
+
+/**
+ * The encoder's audio job: the encrypted 480p playlist with presigned segment links, the key, and
+ * a presigned PUT for audio/audio.mp3.
+ */
+export const workerClaimAudio = httpAction(async (ctx, request) => {
+  const denied = await workerGuard(request);
+  if (denied) return denied;
+  const job: { assetId: Id<"learnVideoAssets">; keyId: string; path: string; rendition: string; playlist: string } | null =
+    await ctx.runMutation(internal.learnVideo.claimAudioJob, {});
+  if (!job) return json(200, { job: null });
+  const config = requireR2();
+  const segments: Record<string, string> = {};
+  for (const line of job.playlist.split("\n")) {
+    const name = line.trim();
+    if (/^seg_\d{4,6}\.ts$/.test(name)) segments[name] = await r2Presign(config, "GET", `${job.path}${job.rendition}/${name}`, WORKER_LINK_SEC);
+  }
+  return json(200, {
+    job: {
+      assetId: job.assetId,
+      key: toBase64(await deriveVideoKey(job.keyId)),
+      playlist: job.playlist,
+      segments,
+      uploadUrl: await r2Presign(config, "PUT", `${job.path}${AUDIO_FILE}`, WORKER_LINK_SEC),
+    },
+  });
+});
+
+export const workerAudioDone = httpAction(async (ctx, request) => {
+  const denied = await workerGuard(request);
+  if (denied) return denied;
+  const body = await readJson(request);
+  const asset = await ctx.runQuery(internal.learnVideo.assetForWorker, { assetId: typeof body.assetId === "string" ? body.assetId : "" });
+  if (!asset) return json(404, { error: "video not found" });
+  await ctx.runMutation(internal.learnVideo.finishAudio, {
+    assetId: asset.id,
+    ok: body.ok === true,
+    error: typeof body.error === "string" ? body.error : undefined,
+  });
+  return json(200, { ok: true });
+});
+
+/** A short-lived link to the audio track, for the transcription service (server side only). */
+export const audioLink = internalQuery({
+  args: { assetId: v.id("learnVideoAssets") },
+  handler: async (ctx, args) => {
+    const asset = await ctx.db.get(args.assetId);
+    return asset?.audio?.status === "ready" && asset.audio.key ? { key: asset.audio.key } : null;
+  },
+});
+
+export async function presignAudio(key: string): Promise<string> {
+  return await r2Presign(requireR2(), "GET", key, 30 * 60);
+}

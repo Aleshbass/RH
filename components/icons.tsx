@@ -20,9 +20,9 @@ import {
   faAlignLeft, faArrowDown, faArrowLeft, faArrowRight, faArrowRightArrowLeft, faArrowRotateLeft,
   faArrowTrendDown, faArrowTrendUp, faArrowTurnDown, faArrowUp, faArrowUpFromBracket, faArrowUpRightFromSquare,
   faArrowsRotate, faAward, faBaby, faBan, faBars, faBell, faBolt, faBone, faBook, faBookOpen,
-  faBox, faBoxArchive, faBoxOpen, faBrain, faBriefcase, faBuilding, faBullhorn, faBullseye,
+  faBookmark, faBox, faBoxArchive, faBoxOpen, faBrain, faBriefcase, faBuilding, faBullhorn, faBullseye,
   faCakeCandles, faCalendar, faCalendarCheck, faCalendarDay, faCalendarDays, faCalendarPlus, faCalendarWeek,
-  faCalendarXmark, faCamera, faCameraRotate, faCar, faChartColumn, faChartLine, faCheck,
+  faCalendarXmark, faCamera, faChalkboardUser, faCameraRotate, faCar, faChartColumn, faChartLine, faCheck,
   faCheckDouble, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faCircle,
   faCircleCheck, faCircleExclamation, faCircleInfo, faCircleNotch, faCirclePlay,
   faCircleQuestion, faCircleXmark, faClipboardCheck, faClipboardList, faClock,
@@ -40,10 +40,10 @@ import {
   faPen, faPenToSquare, faPercent, faPhone, faPhoneSlash, faPhoneVolume, faPills, faPlay,
   faPlug, faPlugCircleXmark, faPlus, faPrint, faQrcode, faQuoteLeft, faReceipt,
   faRectangleXmark, faRepeat, faReply, faRightFromBracket, faRightToBracket, faRocket,
-  faRotateLeft, faRulerCombined, faScaleBalanced, faShare, faShareNodes, faShield, faShieldHalved, faShoePrints,
+  faRotateLeft, faRulerCombined, faScaleBalanced, faSchool, faShare, faShareNodes, faShield, faShieldHalved, faShoePrints,
   faSliders, faSquare, faSquarePlus, faStar, faStethoscope, faStopwatch, faStore, faSun, faTableCellsLarge,
   faTableColumns, faTag, faTags, faTemperatureHalf, faTerminal, faThumbsUp, faTrash, faTrashCan,
-  faTowerBroadcast, faTriangleExclamation, faTruck, faTv, faUpload, faUser, faUserCheck, faUserGear, faUserGroup,
+  faTowerBroadcast, faTriangleExclamation, faTrophy, faTruck, faTv, faUpload, faUser, faUserCheck, faUserGear, faUserGroup,
   faUserPlus, faUserXmark, faUsers, faVideo, faVideoSlash, faVolumeHigh, faVolumeXmark,
   faWallet, faWeightScale, faWifi, faWrench, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
@@ -145,6 +145,7 @@ export const Bell = /*#__PURE__*/ createIcon('Bell', faBell)
 export const BellRing = /*#__PURE__*/ createIcon('BellRing', faBell)
 export const Bone = /*#__PURE__*/ createIcon('Bone', faBone)
 export const BookOpen = /*#__PURE__*/ createIcon('BookOpen', faBookOpen)
+export const Bookmark = /*#__PURE__*/ createIcon('Bookmark', faBookmark)
 export const Box = /*#__PURE__*/ createIcon('Box', faBox)
 export const Brain = /*#__PURE__*/ createIcon('Brain', faBrain)
 export const Briefcase = /*#__PURE__*/ createIcon('Briefcase', faBriefcase)
@@ -291,6 +292,7 @@ export const Pill = /*#__PURE__*/ createIcon('Pill', faPills)
 export const Play = /*#__PURE__*/ createIcon('Play', faPlay)
 export const PlayCircle = /*#__PURE__*/ createIcon('PlayCircle', faCirclePlay)
 export const Plus = /*#__PURE__*/ createIcon('Plus', faPlus)
+export const Presentation = /*#__PURE__*/ createIcon('Presentation', faChalkboardUser)
 export const Printer = /*#__PURE__*/ createIcon('Printer', faPrint)
 export const QrCode = /*#__PURE__*/ createIcon('QrCode', faQrcode)
 export const Quote = /*#__PURE__*/ createIcon('Quote', faQuoteLeft)
@@ -307,6 +309,7 @@ export const RotateCcw = /*#__PURE__*/ createIcon('RotateCcw', faRotateLeft)
 export const Ruler = /*#__PURE__*/ createIcon('Ruler', faRulerCombined)
 export const Save = /*#__PURE__*/ createIcon('Save', faFloppyDisk)
 export const Scale = /*#__PURE__*/ createIcon('Scale', faScaleBalanced)
+export const School = /*#__PURE__*/ createIcon('School', faSchool)
 export const Search = /*#__PURE__*/ createIcon('Search', faMagnifyingGlass)
 export const SearchX = /*#__PURE__*/ createIcon('SearchX', faMagnifyingGlass)
 export const Send = /*#__PURE__*/ createIcon('Send', faPaperPlane)
@@ -344,6 +347,7 @@ export const TrendingDown = /*#__PURE__*/ createIcon('TrendingDown', faArrowTren
 export const TrendingUp = /*#__PURE__*/ createIcon('TrendingUp', faArrowTrendUp)
 export const Truck = /*#__PURE__*/ createIcon('Truck', faTruck)
 export const TriangleAlert = /*#__PURE__*/ createIcon('TriangleAlert', faTriangleExclamation)
+export const Trophy = /*#__PURE__*/ createIcon('Trophy', faTrophy)
 export const Turtle = /*#__PURE__*/ createIcon('Turtle', faGaugeSimple)
 export const Twitter = /*#__PURE__*/ createIcon('Twitter', faXTwitter)
 export const Undo2 = /*#__PURE__*/ createIcon('Undo2', faArrowRotateLeft)

@@ -27,6 +27,9 @@ const ART: Record<string, { shape: Shape; from: string; to: string; ribbon?: str
   'club-1000': { shape: 'burst12', from: '#fde68a', to: '#d97706' },
   ambassador: { shape: 'shield', from: '#67e8f9', to: '#0e7490', ribbon: '#155e75' },
   'top-10': { shape: 'circle', from: '#fde047', to: '#b45309', ribbon: '#b91c1c' },
+  'quiz-whiz': { shape: 'hexagon', from: '#a3e635', to: '#15803d' },
+  'exam-ace': { shape: 'shield', from: '#c084fc', to: '#7e22ce', ribbon: '#6b21a8' },
+  teacher: { shape: 'burst8', from: '#5eead4', to: '#1d4ed8' },
 }
 
 function star(points: number, outer: number, inner: number) {
