@@ -827,6 +827,8 @@ export default defineSchema({
     // switched off for it (switched back on when a renewal is approved)
     licenceLapsedAt: v.optional(v.number()),
     listingPausedForLicence: v.optional(v.boolean()),
+    // The expiry date admins were last warned about, 30 days ahead (licences.sweepLapsedLicences)
+    licenceSoonAlertedFor: v.optional(v.string()),
     cpdPoints: v.optional(v.float64()),
     yearsOfExperience: v.optional(v.float64()),
     availabilitySchedule: v.optional(v.any()), // More complex availability rules

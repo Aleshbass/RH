@@ -34,9 +34,11 @@ async function pendingRenewal(ctx: QueryCtx, userId: Id<"users">) {
 }
 
 /** Lapsed → paused (if the switch is on). Returns true when the listing was switched off. */
+/** Marks the licence lapsed (and pauses the listing when forced or switched on). Says whether it's newly lapsed and whether it paused. */
 async function pauseForLapse(ctx: MutationCtx, profile: Doc<"physiotherapistProfiles">, force: boolean) {
   const patch: Partial<Doc<"physiotherapistProfiles">> = {};
-  if (!profile.licenceLapsedAt) patch.licenceLapsedAt = Date.now();
+  const newlyLapsed = !profile.licenceLapsedAt;
+  if (newlyLapsed) patch.licenceLapsedAt = Date.now();
   const pause = force || (await getOpsSetting(ctx, OPS_KEYS.licenceAutoPause, false));
   let paused = false;
   if (pause && profile.isAvailableOnMarketplace !== false) {
@@ -45,7 +47,7 @@ async function pauseForLapse(ctx: MutationCtx, profile: Doc<"physiotherapistProf
     paused = true;
   }
   if (Object.keys(patch).length) await ctx.db.patch(profile._id, patch);
-  return paused;
+  return { paused, newlyLapsed };
 }
 
 /** A renewal was approved (or the date fixed): clear the lapse and restore a paused listing. */
@@ -262,36 +264,63 @@ export const setLicenceAutoPause = mutation({
   },
 });
 
-/** Daily (after the expiry reminders): mark lapsed licences, and pause listings if switched on. */
+/**
+ * Daily (after the physio's own expiry reminders): mark lapsed licences, pause listings if switched
+ * on, and tell admins who has newly lapsed (owner, 8 Dec: admins must know whose licence expired,
+ * paused or not). Each physio is in the alert once, on the day it lapses.
+ */
 export const sweepLapsedLicences = internalMutation({
   args: {},
   handler: async (ctx) => {
     const profiles = await ctx.db.query("physiotherapistProfiles").take(5000);
     let lapsed = 0;
     let paused = 0;
-    const pausedNames: string[] = [];
+    const newNames: string[] = [];
+    const soonNames: string[] = [];
     for (const profile of profiles) {
       const left = daysLeft(profile.licenseExpiryDate);
       if (left === null || left >= 0) {
         // A date fixed or renewed since: clear an old lapse
         if (left !== null && (profile.licenceLapsedAt || profile.listingPausedForLicence)) await liftLapse(ctx, profile);
+        // Expiring within 30 days: warn admins once per expiry date, unless a renewal is waiting
+        const date = profile.licenseExpiryDate?.slice(0, 10);
+        if (left !== null && left <= 30 && date && profile.licenceSoonAlertedFor !== date && !(await pendingRenewal(ctx, profile.userId))) {
+          const u = await ctx.db.get(profile.userId);
+          if (u && u.role === "physiotherapist") {
+            soonNames.push(`${`${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "A physio"} (${date})`);
+            await ctx.db.patch(profile._id, { licenceSoonAlertedFor: date });
+          }
+        }
         continue;
       }
       if (await pendingRenewal(ctx, profile.userId)) continue;
       lapsed++;
-      if (await pauseForLapse(ctx, profile, false)) {
-        paused++;
-        const u = await ctx.db.get(profile.userId);
-        pausedNames.push(`${u?.firstName ?? ""} ${u?.lastName ?? ""}`.trim() || "A physio");
+      const result = await pauseForLapse(ctx, profile, false);
+      if (result.paused) paused++;
+      const u = result.newlyLapsed ? await ctx.db.get(profile.userId) : null;
+      if (u && u.role === "physiotherapist") {
+        const name = `${u?.firstName ?? ""} ${u?.lastName ?? ""}`.trim() || "A physio";
+        newNames.push(`${name} (expired ${profile.licenseExpiryDate?.slice(0, 10) ?? "?"}${result.paused ? ", listing paused" : ", still listed"})`);
       }
     }
-    if (paused > 0) {
+    if (newNames.length > 0) {
+      const n = newNames.length;
       await notifyAllAdmins(ctx, {
-        title: `${paused} listing${paused === 1 ? "" : "s"} paused for an expired licence`,
-        body: pausedNames.slice(0, 5).join(", ") + (paused > 5 ? ` and ${paused - 5} more` : ""),
+        title: `${n} physio licence${n === 1 ? "" : "s"} expired`,
+        body: newNames.slice(0, 8).join("; ") + (n > 8 ? `; and ${n - 8} more` : "") + ". See Admin › Licences.",
         link: "/dashboard/admin/licences",
+        priority: "high",
       });
     }
-    return { lapsed, paused };
+    if (soonNames.length > 0) {
+      const n = soonNames.length;
+      await notifyAllAdmins(ctx, {
+        title: `${n} physio licence${n === 1 ? "" : "s"} expiring within 30 days`,
+        body: soonNames.slice(0, 8).join("; ") + (n > 8 ? `; and ${n - 8} more` : "") + ". They've been reminded. See Admin › Licences.",
+        link: "/dashboard/admin/licences",
+        priority: "medium",
+      });
+    }
+    return { lapsed, paused, newlyLapsed: newNames.length, expiringSoon: soonNames.length };
   },
 });
