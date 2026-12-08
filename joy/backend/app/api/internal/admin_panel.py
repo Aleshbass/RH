@@ -6,9 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.internal.auth import require_internal_key
+from app.audit.logger import append
 from app.db import get_session
 from app.models.audit_log import AuditEvent
-from app.models.types import AuditKind
+from app.models.conversation import Conversation, Message
+from app.models.rh_identity_mapping import RHIdentityMapping
+from app.models.types import AuditKind, Persona
 
 router = APIRouter(dependencies=[Depends(require_internal_key)])
 
@@ -50,6 +53,54 @@ def list_audit_events(
     )
     events = session.scalars(stmt).all()
     return {"events": [_event_row(event) for event in events]}
+
+
+@router.get("/api/internal/conversations/by-rh-user/{rh_user_id}")
+def patient_conversation(
+    rh_user_id: str,
+    session: Session = Depends(get_session),
+    limit: int = Query(default=200, ge=1, le=500),
+    admin: str = Query(default="", max_length=120),
+) -> dict:
+    """A patient's WhatsApp conversation with Joy, newest last, for Rehabify admins
+    (RH convex/joyChats.ts). Every read is written to the audit log."""
+    if not rh_user_id or len(rh_user_id) > 128:
+        return {"found": False, "messages": []}
+    mapping = session.scalar(
+        select(RHIdentityMapping).where(
+            RHIdentityMapping.persona == Persona.PATIENT,
+            (RHIdentityMapping.rh_record_id == rh_user_id) | (RHIdentityMapping.rh_user_id == rh_user_id),
+        )
+    )
+    if mapping is None:
+        return {"found": False, "messages": []}
+    conversation = session.scalar(
+        select(Conversation).where(Conversation.person_id == mapping.joy_person_id, Conversation.persona == Persona.PATIENT)
+    )
+    if conversation is None:
+        return {"found": False, "messages": []}
+    rows = session.scalars(
+        select(Message)
+        .where(Message.conversation_id == conversation.id)
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(limit)
+    ).all()
+    append(
+        session,
+        kind=AuditKind.ADMIN,
+        actor_phone="rh-admin",
+        person_id=mapping.joy_person_id,
+        payload={"event": "admin_viewed_conversation", "admin": admin[:120], "messages": len(rows)},
+    )
+    return {
+        "found": True,
+        "stage": str(conversation.stage) if conversation.stage is not None else None,
+        "human_takeover": bool(getattr(conversation, "human_takeover", False)),
+        "messages": [
+            {"role": row.role, "text": row.text, "created_at": row.created_at.isoformat() if row.created_at else None}
+            for row in reversed(rows)
+        ],
+    }
 
 
 @router.get("/api/internal/safety-engine")

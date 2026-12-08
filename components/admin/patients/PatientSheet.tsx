@@ -16,6 +16,7 @@ import { CARE_OUTCOME_LABEL, isCareOutcome } from '@/lib/careOutcomes'
 import { ContactButtons, SourceTags } from './PatientBits'
 import { EditDetails } from './EditDetails'
 import { SuggestedPhysios } from './SuggestedPhysios'
+import { JoyConversation } from './JoyConversation'
 import { FORMAT_LABEL, HELP_FORMAT_LABEL, MISSING_LABEL, patientApi, placeText, type PatientRecord } from './patientApi'
 
 const sectionTitle = 'text-sm font-semibold text-rh-ink dark:text-white'
@@ -411,6 +412,10 @@ function Body({ record, onOpenPhysio }: { record: PatientRecord; onOpenPhysio: (
             </ol>
           </Section>
         )}
+
+        <Section title="WhatsApp conversation with Joy">
+          <JoyConversation key={record.userId} patientId={record.userId} />
+        </Section>
 
         {record.signals.length > 0 && (
           <Section title="Looking for care">

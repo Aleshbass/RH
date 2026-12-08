@@ -305,6 +305,7 @@ import type * as incidents from "../incidents.js";
 import type * as jobHealth from "../jobHealth.js";
 import type * as joyAccounts from "../joyAccounts.js";
 import type * as joyAutoInvite from "../joyAutoInvite.js";
+import type * as joyChats from "../joyChats.js";
 import type * as joyConnect from "../joyConnect.js";
 import type * as joyGateway from "../joyGateway.js";
 import type * as joyHandoff from "../joyHandoff.js";
@@ -760,6 +761,7 @@ declare const fullApi: ApiFromModules<{
   jobHealth: typeof jobHealth;
   joyAccounts: typeof joyAccounts;
   joyAutoInvite: typeof joyAutoInvite;
+  joyChats: typeof joyChats;
   joyConnect: typeof joyConnect;
   joyGateway: typeof joyGateway;
   joyHandoff: typeof joyHandoff;
