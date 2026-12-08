@@ -32,7 +32,7 @@ export const consultationBookingPolicySections: readonly PolicySection[] = [
     paragraphs: [
       "**2.1 Joy is not a clinician.** Joy collects information to route you to an appropriate service and Physiotherapist. Joy does not diagnose, prescribe, replace an examination or provide emergency care.",
       "**2.2 Safety screening.** Before booking, Joy or our care team will ask about symptoms that may need urgent medical attention or that make physiotherapy unsafe without a doctor's review (\"red flags\"). Please answer honestly; this protects you.",
-      "**2.3 Emergencies.** If you describe red-flag or urgent symptoms, we will stop the booking and direct you to emergency or doctor-led care. **For any emergency, call 112 or go to the nearest hospital emergency department. Do not wait for a reply from Joy, our team or a Physiotherapist.** If we stop a booking for safety reasons after you have paid, you receive a full refund.",
+      "**2.3 Emergencies.** If you describe red-flag or urgent symptoms, we will stop the booking and direct you to emergency or doctor-led care. **For any emergency, go to the nearest hospital emergency department, or call Rehabify on 0806 152 5811. Do not wait for a reply from Joy, our team or a Physiotherapist.** If we stop a booking for safety reasons after you have paid, you receive a full refund.",
       "**2.4 Clinical review before booking.** Some cases need a short review by a Physiotherapist before a routine booking can go ahead, for example after recent surgery, a recent fracture, a neurological event, during pregnancy, for complex chronic pain, or for a Child. Where that applies, we will tell you and may suggest the initial recovery consultation.",
       "**2.5 Doctor's clearance.** A Physiotherapist may ask for a referral letter, a surgeon's post-operative instructions, imaging reports or medical clearance before treating you. If they cannot treat you safely without it, they will explain why and what to do next.",
     ],
@@ -185,10 +185,10 @@ const canonicalPolicyText = [
 
 export const consultationBookingPolicy = {
   policy_id: "consultation-booking-policy",
-  version: "2026-11-06",
+  version: "2026-12-05",
   url: "https://physioaroundme.com/consultation-booking-policy",
   content_sha256: createHash("sha256").update(canonicalPolicyText, "utf8").digest("hex"),
-  effective_at: "2026-11-06T00:00:00.000Z",
+  effective_at: "2026-12-05T00:00:00.000Z",
   acceptance_text: "I accept the Consultation & Booking Policy.",
   language: "en",
   approval_status: "APPROVED" as const,

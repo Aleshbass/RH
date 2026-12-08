@@ -17,7 +17,7 @@ export type PolicyId =
 export type PolicyDocument = { id: PolicyId; title: string; href: string; version: string };
 
 export const POLICIES: Record<PolicyId, PolicyDocument> = {
-  terms: { id: 'terms', title: 'Terms of Service', href: '/terms-and-conditions', version: '2026-10-26' },
+  terms: { id: 'terms', title: 'Terms of Service', href: '/terms-and-conditions', version: '2026-12-05' },
   privacy: { id: 'privacy', title: 'Privacy Policy', href: '/privacy-policy', version: '2026-10-26' },
   // No longer asked (the owner removed it, 2026-10-29): kept only so acceptances already recorded
   // under this id still have a title and link.
@@ -33,7 +33,7 @@ export const POLICIES: Record<PolicyId, PolicyDocument> = {
     id: 'booking_policy',
     title: 'Consultation & Booking Policy',
     href: '/consultation-booking-policy',
-    version: '2026-11-06',
+    version: '2026-12-05',
   },
   payout_policy: { id: 'payout_policy', title: 'Payout Policy', href: '/payout-policy', version: '2026-10-23' },
   cookie_policy: { id: 'cookie_policy', title: 'Cookie Policy', href: '/cookie-policy', version: '2026-10-26' },

@@ -57,10 +57,10 @@ const STATIC_ROUTES: StaticRoute[] = [
   { path: '/learn/courses', changeFrequency: 'weekly', priority: 0.6 },
   { path: '/learn/programs/msk-specialist', changeFrequency: 'weekly', priority: 0.6 },
   // Policies
-  { path: '/terms-and-conditions', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-10-26' },
+  { path: '/terms-and-conditions', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-12-05' },
   { path: '/privacy-policy', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-10-26' },
   { path: '/payment-policy', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-11-06' },
-  { path: '/consultation-booking-policy', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-11-06' },
+  { path: '/consultation-booking-policy', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-12-05' },
   { path: '/cookie-policy', changeFrequency: 'yearly', priority: 0.3, lastModified: '2026-10-26' },
   { path: '/payout-policy', changeFrequency: 'yearly', priority: 0.3 },
   // Agreements (read-only copies; people sign them in their dashboard)

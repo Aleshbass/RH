@@ -1,10 +1,10 @@
 import { ol, p, type LegalDocument } from './types';
 
-/** Rehabify Terms of Service, effective 26 October 2026 (owner-approved wording). */
+/** Rehabify Terms of Service, effective 5 December 2026 (owner-approved wording; 3.5 now gives Rehabify's line instead of 112). */
 export const TERMS_OF_SERVICE: LegalDocument = {
   title: 'Terms of Service',
-  effectiveDate: '26 October 2026',
-  version: '2026-10-26',
+  effectiveDate: '5 December 2026',
+  version: '2026-12-05',
   intro: [p('These Terms govern every use of Rehabify by patients, caregivers, physiotherapists, clinics and partners. Please read them carefully.')],
   sections: [
     {
@@ -84,7 +84,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
           "**3.4 Clinical independence.** No commercial arrangement, price, package, incentive or target will override a Physiotherapist's professional judgement. Physiotherapists decide what care is clinically appropriate. You will never be required to buy a fixed number of sessions, and a recommended course of treatment is only a recommendation that you are free to accept, decline or seek a second opinion on. Rehabify does not pay any Physiotherapist, doctor or other referrer for recommending more treatment."
         ),
         p(
-          '**3.5 Emergencies. The Platform is not an emergency service. Joy, our support team and our Physiotherapists cannot respond to medical emergencies through the Platform.** If you have chest pain, difficulty breathing, signs of stroke (face drooping, arm weakness, slurred speech), sudden severe pain, loss of bladder or bowel control, numbness in the groin or saddle area, a suspected fracture or dislocation, heavy bleeding, a head injury, thoughts of harming yourself or any other urgent symptom, call **112** (the national emergency number) or go to the nearest hospital emergency department immediately. If information you share suggests an urgent problem, we may stop a booking and direct you to emergency or doctor-led care; this is for your safety and is not a refusal of service.'
+          '**3.5 Emergencies. The Platform is not an emergency service. Joy, our support team and our Physiotherapists cannot respond to medical emergencies through the Platform.** If you have chest pain, difficulty breathing, signs of stroke (face drooping, arm weakness, slurred speech), sudden severe pain, loss of bladder or bowel control, numbness in the groin or saddle area, a suspected fracture or dislocation, heavy bleeding, a head injury, thoughts of harming yourself or any other urgent symptom, go to the nearest hospital emergency department immediately, or call Rehabify on **0806 152 5811** and we will help you get seen. If information you share suggests an urgent problem, we may stop a booking and direct you to emergency or doctor-led care; this is for your safety and is not a refusal of service.'
         ),
         p(
           '**3.6 Limits of physiotherapy and of remote care.** Physiotherapy is not a substitute for medical diagnosis by a doctor where one is needed. A Physiotherapist may advise you to see a doctor or another professional before or during treatment. Virtual sessions cannot include a hands-on examination; your Physiotherapist will tell you if a virtual session is not suitable for your condition and may recommend an in-person assessment.'
