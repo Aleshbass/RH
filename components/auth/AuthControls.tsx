@@ -28,9 +28,38 @@ export const SPACE = {
 };
 
 /** Google OAuth via Clerk's redirect flow; /sso-callback finishes it and returns to `redirectTarget`. */
+/** Clerk's Google errors we record by name (anything else is "google_callback_failed"). */
+const GOOGLE_CODES = new Set(["oauth_access_denied", "external_account_exists", "not_allowed_access", "oauth_identification_claim_exception"]);
+
+/** Logs a failed Google sign-in for the admin audit log (/api/security/failed-sign-in). Never blocks. */
+function reportGoogleFailure(clerkCode: string | undefined, fallback: "google_start_failed" | "google_callback_failed") {
+  const code = clerkCode && GOOGLE_CODES.has(clerkCode) ? `google_${clerkCode}` : fallback;
+  fetch("/api/security/failed-sign-in", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
 export function useGoogleAuth(redirectTarget: string, onError: (error: AuthError) => void) {
   const { signIn, isLoaded } = useSignIn();
   const [loading, setLoading] = useState(false);
+
+  // Back from Google with an error (Clerk returns here with the attempt marked failed): record it once
+  const verification = signIn?.firstFactorVerification;
+  const failedCode = verification?.strategy === "oauth_google" ? verification.error?.code : undefined;
+  useEffect(() => {
+    if (!failedCode || !signIn?.id) return;
+    const key = `rh_google_fail_${signIn.id}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // Storage blocked: it may be recorded twice
+    }
+    reportGoogleFailure(failedCode, "google_callback_failed");
+  }, [failedCode, signIn?.id]);
 
   const start = async () => {
     if (!isLoaded || !signIn) return;
@@ -49,6 +78,7 @@ export function useGoogleAuth(redirectTarget: string, onError: (error: AuthError
         redirectUrlComplete: urls.redirectUrlComplete,
       });
     } catch (err) {
+      reportGoogleFailure((err as { errors?: { code?: string }[] })?.errors?.[0]?.code, "google_start_failed");
       onError(parseAuthError(err, "Google sign-in couldn't start. Please try again."));
       setLoading(false);
     }

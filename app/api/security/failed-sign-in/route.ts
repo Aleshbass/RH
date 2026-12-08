@@ -14,6 +14,13 @@ const FAILURE_CODES = new Set([
   'verification_failed',
   'too_many_requests',
   'user_locked',
+  // Google sign-in (components/auth/AuthControls.tsx useGoogleAuth)
+  'google_start_failed',
+  'google_callback_failed',
+  'google_oauth_access_denied',
+  'google_external_account_exists',
+  'google_not_allowed_access',
+  'google_oauth_identification_claim_exception',
 ])
 
 /**
