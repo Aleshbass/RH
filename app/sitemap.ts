@@ -4,12 +4,15 @@ import { getConvexClient } from '@/lib/convex-client';
 import { SITE_CONFIG } from '@/lib/seo/config';
 import { LEARN_URL } from '@/lib/site-hosts';
 import { loadBlogSitemap } from '@/lib/blog/server';
+import { CITY_PAGES, CONDITION_PAGES, CONDITION_PAGES_SIGNED_OFF } from '@/lib/seo/landingPages';
+import { publicClinics } from '@/lib/seo/landingData';
 
 /**
  * sitemap.xml — the only sitemap source (next-sitemap is no longer run after the build).
  *
- * Lists public, indexable pages, the profile of every physiotherapist patients can book, and the
- * published blog (posts, topics, authors; lib/blog/server). Auth pages, redirect stubs (/faqs,
+ * Lists public, indexable pages, the profile of every physiotherapist patients can book, clinics'
+ * public pages, the city (and, once signed off, condition) pages, and the published blog (posts,
+ * topics, authors; lib/blog/server). Auth pages, redirect stubs (/faqs,
  * /support, /forum, /physio-register/verify) and
  * private areas are left out. Check a route still renders real content before adding it.
  * docs.* and partners.* are separate hosts and are not listed here.
@@ -37,6 +40,7 @@ type StaticRoute = {
 const STATIC_ROUTES: StaticRoute[] = [
   { path: '', changeFrequency: 'daily', priority: 1.0 },
   { path: '/find-a-physio', changeFrequency: 'daily', priority: 0.9 },
+  { path: '/clinics', changeFrequency: 'weekly', priority: 0.7 },
   { path: '/pricing', changeFrequency: 'monthly', priority: 0.8 },
   { path: '/rehabify-access', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/about', changeFrequency: 'monthly', priority: 0.7 },
@@ -101,12 +105,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(route.lastModified && { lastModified: new Date(route.lastModified) }),
   }));
 
-  const [physioIds, blog] = await Promise.all([bookablePhysioIds(), loadBlogSitemap()]);
+  const [physioIds, blog, clinics] = await Promise.all([bookablePhysioIds(), loadBlogSitemap(), publicClinics()]);
   const physioEntries: MetadataRoute.Sitemap = physioIds.map((id) => ({
     url: `${baseUrl}/find-a-physio/${id}`,
     changeFrequency: 'weekly',
     priority: 0.6,
   }));
+  // Clinics' own public pages (/c/<slug>), and the city and condition pages (lib/seo/landingPages.ts);
+  // condition pages only once a clinician has signed off their wording
+  const landingEntries: MetadataRoute.Sitemap = [
+    ...clinics.map((c) => ({ url: `${baseUrl}/c/${c.slug}`, changeFrequency: 'weekly' as const, priority: 0.6 })),
+    ...CITY_PAGES.map((c) => ({ url: `${baseUrl}/physiotherapy-in/${c.slug}`, changeFrequency: 'weekly' as const, priority: 0.7 })),
+    ...(CONDITION_PAGES_SIGNED_OFF
+      ? CONDITION_PAGES.map((c) => ({ url: `${baseUrl}/conditions/${c.slug}`, changeFrequency: 'monthly' as const, priority: 0.7 }))
+      : []),
+  ];
 
   // The blog index is listed once something is published (until then it says "on the way")
   const blogEntries: MetadataRoute.Sitemap = [];
@@ -130,5 +143,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  return [...staticEntries, ...blogEntries, ...physioEntries];
+  return [...staticEntries, ...landingEntries, ...blogEntries, ...physioEntries];
 }
