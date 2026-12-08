@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  ExternalLink,
   FileText,
   Hourglass,
   MapPin,
@@ -51,6 +52,9 @@ import { RoleBadge, UserAvatar, displayName } from '@/components/dashboard/admin
 import { CountryFlag } from '@/components/onboarding/common/CountryPicker'
 import { countryCodeFromName } from '@/lib/practiceCountries'
 import { playSound } from '@/lib/sounds'
+
+// MRTB's public "Verify Practitioner" lookup is on its site (physios abroad: their own board's register)
+const MRTB_URL = 'https://www.mrtb.gov.ng/'
 import { cn } from '@/lib/utils'
 
 type QueueItem = {
@@ -106,6 +110,8 @@ export default function AdminApprovalsPage() {
   const [filter, setFilter] = useState<RoleFilter>('all')
   const [reviewUserId, setReviewUserId] = useState<Id<'users'> | null>(null)
   const [approveTarget, setApproveTarget] = useState<QueueItem | null>(null)
+  // A physio's licence found on the board's register (required to approve a physio)
+  const [quickRegisterChecked, setQuickRegisterChecked] = useState(false)
   const [declineTarget, setDeclineTarget] = useState<QueueItem | null>(null)
   const [declineReason, setDeclineReason] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<QueueItem | null>(null)
@@ -139,10 +145,10 @@ export default function AdminApprovalsPage() {
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
-  const runApprove = async (userId: Id<'users'>, name: string, comments?: string) => {
+  const runApprove = async (userId: Id<'users'>, name: string, comments?: string, registerChecked?: boolean) => {
     markLeaving(userId, 'approve')
     try {
-      const result = await approveUser({ userId, comments })
+      const result = await approveUser({ userId, comments, registerChecked })
       playSound('approve')
       if (result?.message === 'Already approved') {
         toast.success(`${name} is already approved`, { description: 'Nothing else to do. They can sign in to their dashboard.' })
@@ -175,8 +181,9 @@ export default function AdminApprovalsPage() {
 
   const confirmQuickApprove = async () => {
     if (!approveTarget) return
-    await runApprove(approveTarget.userId, displayName(approveTarget.user))
+    await runApprove(approveTarget.userId, displayName(approveTarget.user), undefined, quickRegisterChecked)
     setApproveTarget(null)
+    setQuickRegisterChecked(false)
   }
 
   const confirmDecline = async () => {
@@ -218,10 +225,10 @@ export default function AdminApprovalsPage() {
     if (item) reviewName.current = displayName(item.user)
   }, [queue, reviewUserId])
 
-  const reviewApprove = async (userId: Id<'users'>, comments?: string) => {
+  const reviewApprove = async (userId: Id<'users'>, comments?: string, registerChecked?: boolean) => {
     const item = queue?.find((q) => q.userId === userId)
     try {
-      await runApprove(userId, item ? displayName(item.user) : reviewName.current, comments)
+      await runApprove(userId, item ? displayName(item.user) : reviewName.current, comments, registerChecked)
     } catch (error) {
       playSound('error')
       throw error
@@ -470,7 +477,12 @@ export default function AdminApprovalsPage() {
 
       <ConfirmDialog
         open={!!approveTarget}
-        onOpenChange={(o) => !o && setApproveTarget(null)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setApproveTarget(null)
+            setQuickRegisterChecked(false)
+          }
+        }}
         title={`Approve ${displayName(approveTarget?.user)}?`}
         description={
           approveTarget && approveTarget.documents.length === 0
@@ -478,8 +490,25 @@ export default function AdminApprovalsPage() {
             : 'They get access to their dashboard straight away and receive an approval email.'
         }
         confirmLabel="Approve"
+        confirmDisabled={approveTarget?.user?.role === 'physiotherapist' && !quickRegisterChecked}
         onConfirm={confirmQuickApprove}
-      />
+      >
+        {approveTarget?.user?.role === 'physiotherapist' && (
+              <div className="mt-3 space-y-2 rounded-xl bg-white/70 p-3 text-sm dark:bg-white/[0.04]">
+                {!approveTarget.summary?.country || /nigeria/i.test(approveTarget.summary?.country) ? (
+                  <a href={MRTB_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+                    Check {approveTarget.summary?.licenseNumber ? `No. ${approveTarget.summary?.licenseNumber}` : 'their licence'} on the MRTB register (Verify Practitioner) <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <p>Check {approveTarget.summary?.licenseNumber ? `No. ${approveTarget.summary?.licenseNumber}` : 'their licence'} on the register of {approveTarget.summary?.certificationBoard ?? 'their licensing board'} ({approveTarget.summary?.country})</p>
+                )}
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" className="h-4 w-4" checked={quickRegisterChecked} onChange={(e) => setQuickRegisterChecked(e.target.checked)} />
+                  I found this licence on the register, and it’s current
+                </label>
+              </div>
+        )}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={!!declineTarget}

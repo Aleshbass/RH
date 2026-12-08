@@ -1875,6 +1875,8 @@ export const approveUser = mutation({
   args: {
     userId: v.id("users"),
     comments: v.optional(v.string()),
+    /** A physio's licence was found, current, on the licensing board's register (required for physios) */
+    registerChecked: v.optional(v.boolean()),
   },
   returns: v.object({
     success: v.boolean(),
@@ -1904,12 +1906,17 @@ export const approveUser = mutation({
       return { success: true, message: "Already approved" };
     }
 
+    // A physio's licence is checked on the board's register before they can see patients
+    if (user.role === "physiotherapist" && !args.registerChecked) {
+      throw new ConvexError("Check their licence number on the licensing board's register (MRTB in Nigeria) before approving.");
+    }
     // Pending, or declined earlier and now approved after all
     await ctx.db.patch(approvalStatus._id, {
       status: "approved",
       reviewedAt: Date.now(),
       reviewedBy: currentUser._id,
       comments: args.comments,
+      ...(user.role === "physiotherapist" ? { registerCheckedAt: Date.now() } : {}),
     });
 
     // Update user status to active and onboarded so they can access the dashboard immediately

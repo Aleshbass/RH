@@ -1423,6 +1423,8 @@ export default defineSchema({
     reviewedAt: v.optional(v.number()),
     reviewedBy: v.optional(v.id("users")),
     comments: v.optional(v.string()),
+    // A physio's licence was found on the board's register (MRTB in Nigeria) before approval (owner, 8 Dec 2026)
+    registerCheckedAt: v.optional(v.number()),
     requiredDocuments: v.optional(v.array(v.string())),
   })
     .index("by_user_id", ["userId"])

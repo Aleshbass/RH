@@ -25,6 +25,9 @@ import {
 import { RoleBadge, UserAvatar, displayName } from '@/components/dashboard/admin/UserManagement'
 import { cn } from '@/lib/utils'
 
+// MRTB's public "Verify Practitioner" lookup is on its site (physios abroad: their own board's register)
+const MRTB_URL = 'https://www.mrtb.gov.ng/'
+
 interface PhysiotherapistProfile {
   licenseNumber?: string
   yearsOfExperience?: number
@@ -80,7 +83,7 @@ interface UserApprovalDialogProps {
   isOpen: boolean
   onClose: () => void
   /** Should toast/play sounds itself and throw on failure (the dialog then stays open). */
-  onApprove: (userId: Id<'users'>, comments?: string) => Promise<void>
+  onApprove: (userId: Id<'users'>, comments?: string, registerChecked?: boolean) => Promise<void>
   onDecline: (userId: Id<'users'>, comments: string) => Promise<void>
 }
 
@@ -127,11 +130,14 @@ export function UserApprovalDialog({ userId, isOpen, onClose, onApprove, onDecli
   const [action, setAction] = useState<'approve' | 'decline' | null>(null)
   const [comments, setComments] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  // A physio's licence found on the board's register (required to approve a physio)
+  const [registerChecked, setRegisterChecked] = useState(false)
 
   // Reset the form whenever a different applicant is opened
   useEffect(() => {
     setAction(null)
     setComments('')
+    setRegisterChecked(false)
   }, [userId, isOpen])
 
   const approvalDetails = useQuery(api.accountApproval.getApprovalDetails, userId && isOpen ? { userId } : 'skip') as
@@ -144,7 +150,7 @@ export function UserApprovalDialog({ userId, isOpen, onClose, onApprove, onDecli
     if (action === 'decline' && !comments.trim()) return
     setIsLoading(true)
     try {
-      if (action === 'approve') await onApprove(userId, comments.trim() || undefined)
+      if (action === 'approve') await onApprove(userId, comments.trim() || undefined, registerChecked)
       else await onDecline(userId, comments.trim())
       setAction(null)
       setComments('')
@@ -158,6 +164,7 @@ export function UserApprovalDialog({ userId, isOpen, onClose, onApprove, onDecli
 
   const user = approvalDetails?.user
   const profileDetails = approvalDetails?.profileDetails ?? null
+  const physioLicence = user?.role === 'physiotherapist' ? (profileDetails as (PhysiotherapistProfile & { country?: string }) | null) : null
   const documents = approvalDetails?.documents ?? []
 
   const renderProfile = () => {
@@ -380,6 +387,21 @@ export function UserApprovalDialog({ userId, isOpen, onClose, onApprove, onDecli
                 placeholder={action === 'approve' ? 'Welcome aboard…' : 'For example: the licence uploaded has expired.'}
                 className={inputClass}
               />
+              {action === 'approve' && user.role === 'physiotherapist' && (
+              <div className="mt-3 space-y-2 rounded-xl bg-white/70 p-3 text-sm dark:bg-white/[0.04]">
+                {!physioLicence?.country || /nigeria/i.test(physioLicence?.country) ? (
+                  <a href={MRTB_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+                    Check {physioLicence?.licenseNumber ? `No. ${physioLicence?.licenseNumber}` : 'their licence'} on the MRTB register (Verify Practitioner) <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <p>Check {physioLicence?.licenseNumber ? `No. ${physioLicence?.licenseNumber}` : 'their licence'} on the register of {physioLicence?.certificationBoard ?? 'their licensing board'} ({physioLicence?.country})</p>
+                )}
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" className="h-4 w-4" checked={registerChecked} onChange={(e) => setRegisterChecked(e.target.checked)} />
+                  I found this licence on the register, and it’s current
+                </label>
+              </div>
+              )}
             </div>
           )}
         </div>
@@ -420,7 +442,7 @@ export function UserApprovalDialog({ userId, isOpen, onClose, onApprove, onDecli
               </Button>
               <Button
                 onClick={handleAction}
-                disabled={isLoading || (action === 'decline' && !comments.trim())}
+                disabled={isLoading || (action === 'decline' && !comments.trim()) || (action === 'approve' && user?.role === 'physiotherapist' && !registerChecked)}
                 className={action === 'approve' ? primaryButtonClass : dangerButtonClass}
               >
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
