@@ -756,6 +756,8 @@ export const completeUserProfile = mutation({
             const newClinicId = await ctx.db.insert("clinics", {
               name: (args.profileData as any)?.clinicName || defaultClinicName,
               ownerId: user._id,
+              // Made during a demo sign-up (convex/demo.ts)
+              ...(user.isDemo ? { isDemo: true, joyAutoInvite: false } : {}),
               contactEmail: user.email,
               contactPhone: user.phoneNumber,
               workingHours: {},

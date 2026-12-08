@@ -14,13 +14,14 @@
  */
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { action, internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireFullAdmin } from "./helpers/adminAccess";
 import { currentUser } from "./helpers/careAccess";
 import { getOpsSetting, OPS_KEYS, setOpsSetting } from "./helpers/opsSettings";
 import { DEMO_EMAIL_DOMAIN } from "./helpers/demo";
 import { publicAppUrl } from "./helpers/appUrl";
+import { randomString } from "./helpers/partnerShared";
 import {
   ACCOUNTS,
   CLINIC,
@@ -49,7 +50,13 @@ type DemoState = {
   accountUserIds?: Partial<Record<AccountKey, Id<"users">>>;
   lastResetAt?: number;
   resetting?: boolean;
+  /** Links for showing sign-up and onboarding: each valid for SIGNUP_LINK_HOURS */
+  signupCodes?: { code: string; expiresAt: number }[];
+  /** Accounts made through those links: deleted (sign-in too) by the next reset */
+  signupUserIds?: Id<"users">[];
 };
+
+const SIGNUP_LINK_HOURS = 3;
 
 const emailFor = (first: string, last: string) => `${first}.${last}@${DEMO_EMAIL_DOMAIN}`.toLowerCase();
 
@@ -98,7 +105,15 @@ export const status = query({
     }
     let invoices = 0;
     if (clinic) invoices += (await ctx.db.query("invoices").withIndex("by_clinic_id", (q) => q.eq("clinicId", clinic._id)).take(1000)).length;
+    const signups = [];
+    for (const id of state.signupUserIds ?? []) {
+      const u = await ctx.db.get(id);
+      if (u) signups.push({ name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "New account", email: u.email ?? "", role: u.role ?? "not chosen yet" });
+    }
+    const liveCode = (state.signupCodes ?? []).filter((c) => c.expiresAt > Date.now()).sort((a, b) => b.expiresAt - a.expiresAt)[0];
     return {
+      signups,
+      signupLink: liveCode ? { url: `${publicAppUrl()}/demo/signup#c=${liveCode.code}`, expiresAt: liveCode.expiresAt } : null,
       ready: Boolean(clinic) && ACCOUNTS.every((a) => state.clerkIds[a.key]),
       lastResetAt: state.lastResetAt ?? null,
       resetting: state.resetting === true,
@@ -154,6 +169,8 @@ const practiceStepRef = makeFunctionReference<"mutation", { physioId: Id<"users"
 const extrasStepRef = makeFunctionReference<"mutation", { userId: Id<"users"> }, { done: boolean }>("demo:wipeExtrasStep");
 const personStepRef = makeFunctionReference<"mutation", { userId: Id<"users"> }, { deleted: number; done: boolean }>("adminClinicWipe:wipePersonStep");
 const clinicStepRef = makeFunctionReference<"mutation", { clinicId: Id<"clinics"> }, { deleted: number; done: boolean }>("adminClinicWipe:wipeClinicStep");
+const signupTargetsRef = makeFunctionReference<"query", Record<string, never>, { clerkIds: string[]; clinicIds: Id<"clinics">[] }>("demo:signupTargets");
+const deleteLoginRef = makeFunctionReference<"action", { clerkId: string }, unknown>("users:deleteClerkLogin");
 const seedRef = makeFunctionReference<
   "mutation",
   { clerkIds: Record<string, string> },
@@ -184,11 +201,13 @@ async function clerkUserFor(email: string, first: string, last: string): Promise
 }
 
 /** Wipes the last demo world and builds it again. */
-async function runReset(ctx: { runQuery: any; runMutation: any }) {
+async function runReset(ctx: { runQuery: any; runMutation: any; runAction: any }) {
   const state: DemoState = await ctx.runQuery(readStateRef, {});
   if (!ACCOUNTS.every((a) => state.clerkIds[a.key])) throw new ConvexError("Set up the demo first.");
   await ctx.runMutation(writeStateRef, { patch: { resetting: true } });
   try {
+    // Read before the wipe: the sign-up accounts' Clerk logins and any clinic they made
+    const signups = await ctx.runQuery(signupTargetsRef, {});
     const targets = await ctx.runQuery(targetsRef, {});
     for (const physioId of targets.physioIds) {
       for (let i = 0; i < 50 && !(await ctx.runMutation(practiceStepRef, { physioId })).done; i++);
@@ -197,8 +216,11 @@ async function runReset(ctx: { runQuery: any; runMutation: any }) {
       for (let i = 0; i < 20 && !(await ctx.runMutation(extrasStepRef, { userId })).done; i++);
       for (let i = 0; i < 50 && !(await ctx.runMutation(personStepRef, { userId })).done; i++);
     }
-    if (targets.clinicId) {
-      for (let i = 0; i < 50 && !(await ctx.runMutation(clinicStepRef, { clinicId: targets.clinicId })).done; i++);
+    for (const clinicId of [...(targets.clinicId ? [targets.clinicId] : []), ...signups.clinicIds]) {
+      for (let i = 0; i < 50 && !(await ctx.runMutation(clinicStepRef, { clinicId })).done; i++);
+    }
+    for (const clerkId of signups.clerkIds) {
+      await ctx.runAction(deleteLoginRef, { clerkId }).catch(() => undefined);
     }
     const seeded = await ctx.runMutation(seedRef, { clerkIds: state.clerkIds as Record<string, string> });
     await ctx.runMutation(writeStateRef, {
@@ -209,6 +231,7 @@ async function runReset(ctx: { runQuery: any; runMutation: any }) {
         accountUserIds: seeded.accountUserIds,
         lastResetAt: Date.now(),
         resetting: false,
+        signupUserIds: [],
       },
     });
   } catch (err) {
@@ -294,6 +317,71 @@ export const loginLink = action({
   },
 });
 
+/** A link for showing sign-up and onboarding: accounts made through it are demo accounts. */
+export const makeSignupLink = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const admin = await requireFullAdmin(ctx);
+    const state = await readState(ctx);
+    const now = Date.now();
+    const code = randomString(16, "ABCDEFGHJKMNPQRSTUVWXYZ23456789");
+    const expiresAt = now + SIGNUP_LINK_HOURS * HOUR;
+    const signupCodes = [...(state.signupCodes ?? []).filter((c) => c.expiresAt > now), { code, expiresAt }];
+    await setOpsSetting(ctx, OPS_KEYS.demoState, { ...state, signupCodes });
+    await ctx.db.insert("systemLogs", {
+      type: "admin_action",
+      userId: admin._id,
+      actorUserId: admin._id,
+      action: "demo_signup_link",
+      targetEntityType: "demo",
+      targetEntityId: "signup",
+      timestamp: now,
+    });
+    return { url: `${publicAppUrl()}/demo/signup#c=${code}`, expiresAt };
+  },
+});
+
+/**
+ * Called by the browser right after an account is made through a sign-up link
+ * (components/demo/DemoSignupClaim.tsx): marks it a demo account. Only a brand-new account, never
+ * a team member's or an older one, so a stray code can't flag a real person.
+ */
+export const claimSignup = mutation({
+  args: { code: v.string() },
+  handler: async (ctx, args) => {
+    const user = await currentUser(ctx);
+    if (!user) return { claimed: false, reason: "not_signed_in" };
+    if (user.isDemo) return { claimed: true };
+    const state = await readState(ctx);
+    const now = Date.now();
+    const valid = (state.signupCodes ?? []).some((c) => c.code === args.code.trim() && c.expiresAt > now);
+    if (!valid) return { claimed: false, reason: "expired" };
+    const team = new Set(["admin", "blog_editor", "learn_instructor"]);
+    if (team.has(user.role ?? "") || now - user._creationTime > SIGNUP_LINK_HOURS * HOUR || String(user.clerkId).startsWith("user_") === false) {
+      return { claimed: false, reason: "not_new" };
+    }
+    await ctx.db.patch(user._id, { isDemo: true });
+    await setOpsSetting(ctx, OPS_KEYS.demoState, { ...state, signupUserIds: [...(state.signupUserIds ?? []), user._id] });
+    return { claimed: true };
+  },
+});
+
+export const signupTargets = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const state = await readState(ctx);
+    const clerkIds: string[] = [];
+    const clinicIds: Id<"clinics">[] = [];
+    for (const id of state.signupUserIds ?? []) {
+      const u = await ctx.db.get(id);
+      if (!u || !u.isDemo || u.role === "admin") continue;
+      if (String(u.clerkId).startsWith("user_")) clerkIds.push(u.clerkId);
+      for (const c of await ctx.db.query("clinics").withIndex("by_owner_id", (q) => q.eq("ownerId", u._id)).take(5)) clinicIds.push(c._id);
+    }
+    return { clerkIds, clinicIds };
+  },
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Wiping the last demo world
 // ─────────────────────────────────────────────────────────────────────────────
@@ -312,14 +400,14 @@ export const wipeTargets = internalQuery({
     const state = await readState(ctx);
     const clinic = state.clinicId ? await ctx.db.get(state.clinicId) : null;
     const clinicId = clinic && clinic.isDemo ? clinic._id : null;
-    const physioIds = new Set<Id<"users">>(state.physioIds ?? []);
+    const physioIds = new Set<Id<"users">>([...(state.physioIds ?? []), ...(state.signupUserIds ?? [])]);
     const ids = new Set<Id<"users">>();
     const consider = async (id: Id<"users">) => {
       if (ids.has(id)) return;
       const user = await ctx.db.get(id);
       if (user && user.role !== "admin" && (await safeToWipe(ctx, user, physioIds as Set<string>, clinicId))) ids.add(id);
     };
-    for (const id of state.userIds ?? []) await consider(id);
+    for (const id of [...(state.userIds ?? []), ...(state.signupUserIds ?? [])]) await consider(id);
     // People added during a demo: the clinic's members and patients, and the demo physios' patients
     if (clinicId) {
       for (const u of await ctx.db.query("users").withIndex("by_clinic_id", (q) => q.eq("clinicId", clinicId)).take(500)) await consider(u._id);

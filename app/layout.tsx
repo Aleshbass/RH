@@ -146,6 +146,7 @@ import { clinicThemeNoFlashScript } from "@/lib/clinic-theme";
 import { domTranslationGuardScript } from "@/lib/domTranslationGuard";
 import { ViewAsBanner } from "@/components/auth/ViewAsBanner";
 import { DemoRibbon } from "@/components/demo/DemoRibbon";
+import { DemoSignupClaim } from "@/components/demo/DemoSignupClaim";
 
 export default async function RootLayout({
   children,
@@ -202,6 +203,7 @@ export default async function RootLayout({
               <ViewAsBanner />
               {/* "Demo account" while a sales-demo account is signed in (convex/demo.ts) */}
               <DemoRibbon />
+              <DemoSignupClaim />
 
               {/* Cookie banner and settings; also loads analytics (Umami) only once allowed */}
               <ConsentProvider>

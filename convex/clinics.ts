@@ -98,6 +98,8 @@ export const createClinic = mutation({
       ...details,
       name,
       ownerId: user._id,
+      // Made during a demo sign-up (convex/demo.ts): a demo clinic, kept apart like the others
+      ...(user.isDemo ? { isDemo: true, joyAutoInvite: false } : {}),
       contactEmail: args.contactEmail || user.email,
       contactPhone: args.contactPhone || user.phoneNumber,
       workingHours: args.workingHours ?? {}, // Default empty working hours

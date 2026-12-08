@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useAction, useQuery } from 'convex/react'
+import { useAction, useMutation, useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
 import { format, formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
@@ -18,6 +18,8 @@ type DemoStatus = {
   clinicName: string | null
   accounts: DemoAccount[]
   counts: { patients: number; visits: number; notes: number; invoices: number }
+  signups: { name: string; email: string; role: string }[]
+  signupLink: { url: string; expiresAt: number } | null
 }
 
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
@@ -25,6 +27,7 @@ const statusRef = makeFunctionReference<'query', Record<string, never>, DemoStat
 const setUpRef = makeFunctionReference<'action', Record<string, never>, { accounts: number }>('demo:setUp')
 const resetRef = makeFunctionReference<'action', Record<string, never>, { started: boolean }>('demo:reset')
 const linkRef = makeFunctionReference<'action', { account: string }, { url: string; name: string; minutes: number }>('demo:loginLink')
+const signupLinkRef = makeFunctionReference<'mutation', Record<string, never>, { url: string; expiresAt: number }>('demo:makeSignupLink')
 
 /**
  * Admin › Demo: the sales-demo world (convex/demo.ts). A demo clinic, an independent physio and a
@@ -36,6 +39,7 @@ export default function AdminDemoPage() {
   const setUp = useAction(setUpRef)
   const reset = useAction(resetRef)
   const makeLink = useAction(linkRef)
+  const makeSignupLink = useMutation(signupLinkRef)
   const [busy, setBusy] = useState<string | null>(null)
   const [links, setLinks] = useState<Record<string, string>>({})
 
@@ -121,6 +125,48 @@ export default function AdminDemoPage() {
                 </li>
               ))}
             </ul>
+          </Panel>
+
+          <Panel
+            title="Show sign-up and onboarding"
+            description="A link to the normal sign-up. The account made through it is a demo account (no phone pushes, never found by patients) and is deleted, sign-in and all, at the next reset. Sign up with your own email, e.g. you+demo1@…, because the code really is sent."
+            actions={
+              <Button size="sm" variant="outline" className="gap-1.5" disabled={busy === 'signup'} onClick={() => void run('signup', () => makeSignupLink({}), 'Sign-up link ready: valid for 3 hours')}>
+                {busy === 'signup' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {status.signupLink ? 'New link' : 'Make a sign-up link'}
+              </Button>
+            }
+          >
+            <div className="space-y-3 px-5 pb-5 text-sm sm:px-6">
+              {status.signupLink ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2 dark:bg-white/[0.04]">
+                  <code className="min-w-0 flex-1 truncate text-xs">{status.signupLink.url}</code>
+                  <span className="text-xs text-neutral-500">until {format(status.signupLink.expiresAt, 'HH:mm')}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1.5"
+                    onClick={() => void navigator.clipboard.writeText(status.signupLink!.url).then(() => toast.success('Link copied: open it in a private window'))}
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-neutral-500">No link yet.</p>
+              )}
+              {status.signups.length > 0 && (
+                <div>
+                  <p className="text-xs font-medium text-neutral-500">Made through sign-up links (deleted at the next reset)</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {status.signups.map((s, i) => (
+                      <li key={i}>
+                        {s.name} <span className="text-xs text-neutral-500">· {s.email} · {s.role.replace('_', ' ')}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </Panel>
 
           <Panel
