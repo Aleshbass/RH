@@ -21,7 +21,13 @@ import {
   moodOf,
   scoreNote,
   scoreProgramme,
+  scoreOutcomes,
   stageAfterExplain,
+  stageAfterProgramme,
+  followStart,
+  followCurrent,
+  applyFollowChoice,
+  followScore,
   startState,
   validateCase,
   WALKOUT_RAPPORT,
@@ -121,7 +127,7 @@ test('the conversation has a turn limit', () => {
 })
 
 /** A strong learner: every history fact with good communication, the expert's examination and plan. */
-function strongRun({ note = 'full', extra = [], programme = 'model' } = {}) {
+function strongRun({ note = 'full', extra = [], programme = 'model', outcomes = 'model' } = {}) {
   let { state, consult } = begin()
   const history = [...ankle.expertPath.filter((id) => ankle.nodes.history.choices.some((c) => c.id === id) && id !== 'to-exam'), ...extra]
   ;({ state, consult } = applyConsultTurn(ankle, state, consult, turn([], { open: true, empathy: true }), 0))
@@ -146,6 +152,8 @@ function strongRun({ note = 'full', extra = [], programme = 'model' } = {}) {
     noteResult,
     programme: { items: programmeItems, skipped: programmeItems.length === 0 },
     programmeResult: scoreProgramme(ankle, programmeItems),
+    outcomes: { picks: outcomes === 'model' ? ankle.consult.outcomes.model.map((m) => m.id) : [], notNow: false },
+    outcomesResult: scoreOutcomes(ankle, outcomes === 'model' ? ankle.consult.outcomes.model.map((m) => m.id) : [], false),
   }
   return { state, consult }
 }
@@ -280,4 +288,67 @@ test('hints name the topic, never the answer; three at most, and each costs 2 po
   const strong = strongRun()
   const full = consultScores(ankle, strong.state, strong.consult).overall
   assert.equal(consultScores(ankle, strong.state, { ...strong.consult, hintsUsed: 2 }).overall, full - 4)
+})
+
+// ── Outcome measures and the follow-up week (Dec 2026) ───────────────────────
+
+test('outcome measures: the model scores full marks, wrong-region measures cost, too many costs', () => {
+  assert.equal(stageAfterProgramme(ankle), 'outcomes')
+  assert.equal(scoreOutcomes(ankle, ['psfs', 'faam'], false).pct, 100)
+  assert.equal(scoreOutcomes(ankle, ['nprs'], false).pct, 25)
+  const wrong = scoreOutcomes(ankle, ['psfs', 'faam', 'odi'], false)
+  assert.equal(wrong.pct, 50, 'a back measure costs half the marks')
+  assert.deepEqual(wrong.poor.map((p) => p.id), ['odi'])
+  assert.equal(scoreOutcomes(ankle, ['psfs', 'faam', 'lefs', 'nprs'], false).tooMany, true)
+  assert.equal(scoreOutcomes(ankle, [], true).pct, 0, '"not now" is wrong when he is in your care')
+})
+
+test('outcome measures: in an emergency, "not now" is the right answer', () => {
+  const ces = JSON.parse(readFileSync(join(import.meta.dirname, '../../content/sim-cases/back-pain-saddle-numbness.json'), 'utf8'))
+  assert.equal(scoreOutcomes(ces, [], true).pct, 100)
+  assert.equal(scoreOutcomes(ces, ['odi'], false).pct, 0)
+})
+
+test('a consult without outcome measures loses a tenth', () => {
+  const full = consultScores(ankle, ...Object.values(strongRun()))
+  const none = consultScores(ankle, ...Object.values(strongRun({ outcomes: 'none' })))
+  assert.equal(full.outcomes, 100)
+  assert.equal(none.outcomes, 0)
+  assert.ok(full.overall - none.overall >= 9 && full.overall - none.overall <= 11)
+})
+
+test('follow-up week: a good plan starts well; the best answers keep him well and pass', () => {
+  const { state, consult } = strongRun()
+  let f = followStart(ankle, state, consult)
+  assert.equal(f.track, 'good')
+  let done = false
+  while (!done) {
+    const now = followCurrent(ankle, f)
+    assert.ok(now && now.message, 'every check-in has a message for the track')
+    const checkin = ankle.consult.followUp.checkins[f.step]
+    const best = [...checkin.choices].sort((a, b) => b.outcome[f.track].points - a.outcome[f.track].points)[0]
+    const r = applyFollowChoice(ankle, f, best.id)
+    assert.ok(r.best)
+    f = r.state
+    done = r.done
+  }
+  const score = followScore(ankle, f)
+  assert.equal(score.pct, 100)
+  assert.equal(score.passed, true)
+  assert.equal(score.ending.title, ankle.consult.followUp.endings[f.track].title)
+  assert.equal(followCurrent(ankle, f), null)
+})
+
+test('follow-up week: a weak plan starts badly, and poor decisions end in a setback', () => {
+  const { state, consult } = strongRun({ programme: 'none', outcomes: 'none' })
+  let f = followStart(ankle, state, consult)
+  assert.notEqual(f.track, 'good')
+  for (const checkin of ankle.consult.followUp.checkins) {
+    const worst = [...checkin.choices].sort((a, b) => a.outcome[f.track].points - b.outcome[f.track].points)[0]
+    f = applyFollowChoice(ankle, f, worst.id).state
+  }
+  const score = followScore(ankle, f)
+  assert.equal(f.track, 'poor')
+  assert.equal(score.passed, false)
+  assert.throws(() => applyFollowChoice(ankle, f, 'rest'))
 })

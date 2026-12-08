@@ -932,6 +932,16 @@
       ]
     },
     "maxTurns": 20,
-    "explainTurns": 8
+    "explainTurns": 8,
+    "outcomes": {
+      "good": [],
+      "poor": [],
+      "target": 0,
+      "maxPicks": 3,
+      "notNow": {
+        "why": "Left arm pain with chest tightness and breathlessness on effort may be her heart. This is an emergency: measuring shoulder function would only delay her care."
+      },
+      "model": []
+    }
   }
 }

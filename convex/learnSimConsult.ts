@@ -47,8 +47,10 @@ import {
   moodOf,
   NOTE_SECTIONS,
   scoreNote,
+  scoreOutcomes,
   scoreProgramme,
   stageAfterExplain,
+  stageAfterProgramme,
   SimError,
   SIGNAL_KEYS as SIGNAL_NAMES,
   startState,
@@ -59,6 +61,7 @@ import {
   type SimCase,
   type SimState,
 } from "../lib/learn/simulation/engine";
+import { OUTCOME_BY_ID } from "../lib/learn/simulation/outcomeMeasures";
 
 /** A turn that started longer ago than this is treated as lost (the action died) and unlocked. */
 const PENDING_STALE_MS = 60_000;
@@ -482,8 +485,23 @@ export const submitProgramme = mutation({
     });
     const skipped = Boolean(args.skip) || items.length === 0;
     const programmeResult = scoreProgramme(def, items);
-    await ctx.db.patch(attempt._id, { consult: { ...consult, programme: { items, skipped }, programmeResult, stage: "note" } });
+    await ctx.db.patch(attempt._id, { consult: { ...consult, programme: { items, skipped }, programmeResult, stage: stageAfterProgramme(def) } });
     return { pct: programmeResult.pct };
+  },
+});
+
+// ── Outcome measures (Dec 2026): picked from the list, or "not now"; marked by the case (no AI) ──
+
+export const submitOutcomes = mutation({
+  args: { attemptId: v.id("learnSimAttempts"), picks: v.array(v.string()), notNow: v.boolean() },
+  handler: async (ctx, args) => {
+    const { attempt, def, consult } = await openConsult(ctx, args.attemptId);
+    if (consult.stage !== "outcomes" || !def.consult?.outcomes) throw new ConvexError("It isn’t time for outcome measures.");
+    const picks = args.notNow ? [] : [...new Set(args.picks.filter((id) => OUTCOME_BY_ID.has(id)))].slice(0, 10);
+    if (!args.notNow && picks.length === 0) throw new ConvexError("Pick at least one measure, or choose “Not now”.");
+    const outcomesResult = scoreOutcomes(def, picks, args.notNow);
+    await ctx.db.patch(attempt._id, { consult: { ...consult, outcomes: { picks, notNow: args.notNow }, outcomesResult, stage: "note" } });
+    return null;
   },
 });
 

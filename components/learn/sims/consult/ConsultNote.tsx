@@ -91,7 +91,7 @@ export function ConsultNote({ attempt }: { attempt: SimAttempt }) {
           <ClipboardList className="h-3.5 w-3.5" /> Your findings
         </button>
       </div>
-      <VisitStepBar stage="note" hasProgramme={Boolean(attempt.consult?.programme)} />
+      <VisitStepBar stage="note" hasProgramme={Boolean(attempt.consult?.programme)} hasOutcomes={Boolean(attempt.consult?.outcomes)} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="rounded-2xl bg-rh-ink/[0.05] px-4 py-3 text-[13px] leading-5 text-rh-ink/70">

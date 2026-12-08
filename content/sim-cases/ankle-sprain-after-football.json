@@ -957,6 +957,522 @@
           "note": "Gentle stretch, never sharp pain."
         }
       ]
+    },
+    "outcomes": {
+      "good": [
+        {
+          "id": "psfs",
+          "points": 2,
+          "why": "Built on his own goals (running, kicking, stairs), so it shows change week by week and speaks his language."
+        },
+        {
+          "id": "faam",
+          "points": 2,
+          "why": "Ankle-specific, with a sports subscale that fits a footballer returning to play."
+        },
+        {
+          "id": "lefs",
+          "points": 1,
+          "why": "Covers the whole leg. Fine, but less specific to the ankle and to sport than the FAAM."
+        },
+        {
+          "id": "nprs",
+          "points": 1,
+          "why": "Tracks pain, but pain alone won’t tell you when he’s ready to play."
+        }
+      ],
+      "poor": [
+        {
+          "id": "odi",
+          "penalty": 2,
+          "why": "A low back pain measure: it doesn’t ask about his ankle."
+        },
+        {
+          "id": "ndi",
+          "penalty": 2,
+          "why": "A neck measure."
+        },
+        {
+          "id": "spadi",
+          "penalty": 2,
+          "why": "A shoulder measure."
+        },
+        {
+          "id": "berg",
+          "penalty": 1,
+          "why": "Made for balance problems in older adults and neurology: a fit 22-year-old scores full marks, so it can’t show change."
+        },
+        {
+          "id": "oks",
+          "penalty": 1,
+          "why": "Built for knee replacement."
+        },
+        {
+          "id": "phq9",
+          "penalty": 1,
+          "why": "Nothing in the visit suggests low mood. His worry is the final and his scholarship: talk about it."
+        }
+      ],
+      "target": 4,
+      "maxPicks": 3,
+      "model": [
+        {
+          "id": "psfs",
+          "note": "Running 0, kicking 2, stairs 4 today. Re-score at every review."
+        },
+        {
+          "id": "faam",
+          "note": "Sports subscale as he returns to training, to back up the return-to-play tests."
+        }
+      ]
+    },
+    "followUp": {
+      "intro": "Tunde will message you over the next two weeks as he recovers. Each time, decide what to tell him. How he does depends on your plan and your decisions. The final is in three weeks.",
+      "gapHours": 20,
+      "checkins": [
+        {
+          "id": "day2",
+          "day": 2,
+          "message": {
+            "good": "Morning! Swelling is down a bit. I’m walking round the hostel in the brace, limping small. Doing the exercises three times a day like you said. Stairs are still hard. Can I start jogging small so I’m ready for the final?",
+            "fair": "Good morning. The ankle is still swollen and e dey pain me when I walk far, maybe 5 out of 10. I did the exercises yesterday but forgot this morning because of lectures. Should I just rest it till the pain stops?",
+            "poor": "The ankle is worse. Coach told me to strap it and run on it yesterday to “test it”. Now it’s more swollen and I’m limping badly, pain 7 out of 10. Did I spoil it?"
+          },
+          "choices": [
+            {
+              "id": "keep-walking",
+              "label": "Too early to jog. Keep walking as pain allows, the brace and the exercises. Jogging comes when walking is pain-free.",
+              "outcome": {
+                "good": {
+                  "points": 3,
+                  "move": 0,
+                  "reply": "Okay, I’ll hold off. Walking is easier every day anyway.",
+                  "feedback": "Right. Day 2 is still early healing. Return to running is decided by milestones (pain-free walking, then hopping), not by eagerness."
+                },
+                "fair": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Okay. I’ll set an alarm for the exercises. The brace helps.",
+                  "feedback": "Right. Rest isn’t the answer: regular gentle loading heals ligaments better. Helping him fit the exercises round lectures matters as much as the exercises."
+                },
+                "poor": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay… but it’s really swollen.",
+                  "feedback": "Reasonable advice, but a sharp worsening after running needs a look. Re-check the Ottawa points for a fracture and settle it before he loads again."
+                }
+              }
+            },
+            {
+              "id": "rest",
+              "label": "Rest it completely until the pain is gone.",
+              "outcome": {
+                "good": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, I’ll stay in bed.",
+                  "feedback": "Complete rest slows recovery. Walking as pain allows and early exercise give a better ligament and fewer re-sprains."
+                },
+                "fair": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, I’ll rest it.",
+                  "feedback": "Complete rest slows recovery and he loses fitness before the final. Keep him moving within comfort."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": 0,
+                  "reply": "I’ll stay in bed then.",
+                  "feedback": "A day or two of relative rest after a flare is fine, but he needs a review and a plan, not open-ended rest."
+                }
+              }
+            },
+            {
+              "id": "jog-now",
+              "label": "Start jogging and drills now so you’re ready for the final.",
+              "outcome": {
+                "good": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Nice! I’ll jog with the team this evening.",
+                  "feedback": "Too early. Running at day 2 on a third sprain risks more ligament damage and a longer lay-off."
+                },
+                "fair": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay! I’ll try this evening.",
+                  "feedback": "Too early. He still limps and has pain walking: running now invites a setback."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, I’ll keep training.",
+                  "feedback": "Unsafe. More load on a flaring third sprain, and it backs up the coach’s “test it” approach."
+                }
+              }
+            },
+            {
+              "id": "review",
+              "label": "Come in today so I can check the ankle again.",
+              "outcome": {
+                "good": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay, I’ll come in.",
+                  "feedback": "Not wrong, but nothing he says is worrying. A clear message is enough and saves him the trip."
+                },
+                "fair": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "I’ll come if I can.",
+                  "feedback": "Day-2 pain like this is expected. Fixing the plan by message would do."
+                },
+                "poor": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Okay, I can come this afternoon. Chidi will bring me.",
+                  "feedback": "Right. A clear setback after loading too early needs a re-check (new bony tenderness?), settling, and a word with the coach about the plan."
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "day5",
+          "day": 5,
+          "message": {
+            "good": "Day 5! I can walk normally now, no limp. Calf raises on both legs are fine, on one leg it’s shaky. Balance on the left only 15 seconds. When can I run?",
+            "fair": "Still a small limp after walking to lectures. I can’t stand on the left for 10 seconds. The exercises bore me small. The final is in two weeks.",
+            "poor": "The swelling is better since you checked it, but I still limp and walking far pains me, 5 out of 10. Coach says if I’m not training by next week he’ll start someone else."
+          },
+          "choices": [
+            {
+              "id": "progress",
+              "label": "Progress: single-leg calf raises, balance on a cushion, and straight-line jogging once hopping is pain-free.",
+              "outcome": {
+                "good": {
+                  "points": 3,
+                  "move": 0,
+                  "reply": "Let’s go! I’ll do the cushion balance.",
+                  "feedback": "Right. He meets the milestones (normal walking), so the load goes up: strength and balance now, running when hopping is pain-free."
+                },
+                "fair": {
+                  "points": 2,
+                  "move": 0,
+                  "reply": "I’ll try.",
+                  "feedback": "Harder balance work is right, but he can’t hop pain-free yet, so running is early. He also needs the “why” to stay motivated."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, I’ll jog.",
+                  "feedback": "He still limps. Running now risks another flare."
+                }
+              }
+            },
+            {
+              "id": "same",
+              "label": "Keep everything the same for another week.",
+              "outcome": {
+                "good": {
+                  "points": 1,
+                  "move": -1,
+                  "reply": "Okay, same thing.",
+                  "feedback": "He’s ready for more. Staying the same wastes time he needs before the final."
+                },
+                "fair": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay…",
+                  "feedback": "Steady, but boredom is the risk here: change something and give him a target."
+                },
+                "poor": {
+                  "points": 2,
+                  "move": 0,
+                  "reply": "Okay.",
+                  "feedback": "Keeping the load steady after a flare is reasonable, but the coach’s pressure is the real risk and you haven’t dealt with it."
+                }
+              }
+            },
+            {
+              "id": "massage",
+              "label": "Stop the exercises, they’re not working. Try massage instead.",
+              "outcome": {
+                "good": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Oh. Okay, I’ll find someone.",
+                  "feedback": "The exercises are working. Massage alone won’t restore balance or strength, and stopping now raises the risk of another sprain."
+                },
+                "fair": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, massage is easier.",
+                  "feedback": "Passive treatment instead of exercise leaves him with the poor balance that caused three sprains."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay.",
+                  "feedback": "Passive treatment won’t get him ready, and it drops the plan that’s settling the flare."
+                }
+              }
+            },
+            {
+              "id": "criteria",
+              "label": "Explain the return-to-play tests (hop, balance, agility) and agree a weekly target with him and his coach.",
+              "outcome": {
+                "good": {
+                  "points": 2,
+                  "move": 0,
+                  "reply": "Okay, so it’s the tests that decide.",
+                  "feedback": "Good communication, but he’s ready for harder exercise now. Progress the load too."
+                },
+                "fair": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Okay, so if I pass the tests I can play. That helps. I’ll talk to coach.",
+                  "feedback": "Right. He’s losing motivation and worried. Clear tests give him a target and give the coach a fair basis for team selection."
+                },
+                "poor": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Thanks. I’ll show coach the tests.",
+                  "feedback": "Right. The coach’s pressure is driving the setbacks. Clear criteria protect Tunde and give the coach something concrete."
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "day9",
+          "day": 9,
+          "message": {
+            "good": "Did 20 single-leg hops without pain!! Balance 30 seconds. Jogged 15 minutes, felt good. Can I train with the team tomorrow?",
+            "fair": "Jogging is okay now but side-to-side shuffles feel unstable, like it will roll again. I can hop 10 times, small pain at the end.",
+            "poor": "Walking is fine now. But I’m scared to jog. I keep thinking it will roll again. That’s three times now. I haven’t tried."
+          },
+          "choices": [
+            {
+              "id": "non-contact",
+              "label": "Join training for non-contact drills. Full contact once you pass the hop and agility tests.",
+              "outcome": {
+                "good": {
+                  "points": 3,
+                  "move": 0,
+                  "reply": "Yes! Non-contact tomorrow.",
+                  "feedback": "Right. A graded return: team drills without tackles first, contact after the tests."
+                },
+                "fair": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Okay, drills without contact first.",
+                  "feedback": "Right. His hop isn’t pain-free yet, so non-contact drills in the brace plus side-to-side and balance work, and contact once he passes the tests."
+                },
+                "poor": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "I’m not ready for drills.",
+                  "feedback": "Team drills before he can jog is too big a jump. Start with graded jogging."
+                }
+              }
+            },
+            {
+              "id": "strap-play",
+              "label": "Play the final. Strap it and you’ll be fine.",
+              "outcome": {
+                "good": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Oya, I’ll just play.",
+                  "feedback": "Skipping the tests is how a fourth sprain happens. Strapping helps, but it doesn’t replace being ready."
+                },
+                "fair": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, strap it.",
+                  "feedback": "He feels unstable. Playing a final now risks a fourth sprain."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "But I’m scared…",
+                  "feedback": "Dismissing his fear and skipping the steps sets him up to fail."
+                }
+              }
+            },
+            {
+              "id": "fear",
+              "label": "Talk about the fear: it’s normal after three sprains. Start graded jogging on flat ground and wear the brace for sport.",
+              "outcome": {
+                "good": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "I’m not scared, I’m ready!",
+                  "feedback": "A kind thought, but he isn’t fearful: he’s ready to progress."
+                },
+                "fair": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay…",
+                  "feedback": "Fear isn’t the main problem here. He needs specific agility and balance work."
+                },
+                "poor": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Okay. Small small. I’ll jog on the field with Chidi.",
+                  "feedback": "Right. Fear of re-injury after repeated sprains is common and slows the return. Naming it, explaining it and grading the exposure works."
+                }
+              }
+            },
+            {
+              "id": "mri",
+              "label": "Refer him to an orthopaedic surgeon for an MRI.",
+              "outcome": {
+                "good": {
+                  "points": 0,
+                  "move": 0,
+                  "reply": "MRI? Is something wrong?",
+                  "feedback": "Not needed: he’s improving as expected. Imaging wouldn’t change the plan."
+                },
+                "fair": {
+                  "points": 0,
+                  "move": 0,
+                  "reply": "Is it serious?",
+                  "feedback": "Feeling unstable after a sprain is expected and usually trains out. An MRI wouldn’t change the plan now."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": 0,
+                  "reply": "MRI? Now I’m more worried.",
+                  "feedback": "Imaging adds worry and doesn’t change the plan. Reassurance and graded exposure work better."
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "day14",
+          "day": 14,
+          "message": {
+            "good": "Passed all your tests on Monday: hop, balance, figure-of-eight. Trained fully two days, no pain. The final is Saturday! Anything else?",
+            "fair": "Training non-contact now. My hop on the left is about 80% of the right. The final is Saturday and coach wants me to start. What do I tell him?",
+            "poor": "I’m jogging now, no pain, but I haven’t done any drills yet. The final is Saturday and I really want to play. The scholarship people will be there."
+          },
+          "choices": [
+            {
+              "id": "play-prevent",
+              "label": "Play. Keep the brace or tape for matches, warm up properly, and keep the balance work going for three months.",
+              "outcome": {
+                "good": {
+                  "points": 3,
+                  "move": 0,
+                  "reply": "Thank you so much! I’ll keep the balance work.",
+                  "feedback": "Right. He’s met the criteria. A brace or tape and continued balance training roughly halve the chance of another sprain."
+                },
+                "fair": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay!",
+                  "feedback": "He hasn’t passed the hop test yet (80% against about 90%). A full match is a risk."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay, I’ll play!",
+                  "feedback": "He hasn’t done any drills. A cup final with no agility work invites a fourth sprain."
+                }
+              }
+            },
+            {
+              "id": "bench-cameo",
+              "label": "Tell the coach the honest picture: start on the bench and come on for the last 20–30 minutes if you pass the tests on Thursday.",
+              "outcome": {
+                "good": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "But I passed everything…",
+                  "feedback": "He’s met the criteria. Holding him back isn’t needed."
+                },
+                "fair": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "That’s fair. I’ll show coach my test results.",
+                  "feedback": "Right. An honest, criteria-based compromise: he plays some of the final and stays safe."
+                },
+                "poor": {
+                  "points": 3,
+                  "move": 1,
+                  "reply": "Okay. If I pass on Thursday I can come on. Let me work hard.",
+                  "feedback": "Right. He hasn’t done drills. The honest answer gives him a target and keeps him safe."
+                }
+              }
+            },
+            {
+              "id": "skip-final",
+              "label": "Don’t play this final. Aim for next season.",
+              "outcome": {
+                "good": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Ah, but I passed!",
+                  "feedback": "Too cautious. He’s ready, and holding him back costs trust and maybe his scholarship."
+                },
+                "fair": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay…",
+                  "feedback": "Over-cautious. A short appearance on criteria is reasonable."
+                },
+                "poor": {
+                  "points": 2,
+                  "move": 0,
+                  "reply": "I’ll be sad, but okay.",
+                  "feedback": "Safe, but if he passes the tests by Thursday a short appearance is possible. Keep the door open."
+                }
+              }
+            },
+            {
+              "id": "play-full",
+              "label": "Play the whole match. You’ll be fine.",
+              "outcome": {
+                "good": {
+                  "points": 1,
+                  "move": 0,
+                  "reply": "Okay!",
+                  "feedback": "He can play, but you missed the chance to prevent a fourth sprain: a brace or tape, and keeping up the balance work."
+                },
+                "fair": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Okay!",
+                  "feedback": "He hasn’t passed the hop test. A full final now is a gamble with his ankle."
+                },
+                "poor": {
+                  "points": 0,
+                  "move": -1,
+                  "reply": "Yes!",
+                  "feedback": "No drills, no tests, a full final: this is how a fourth sprain happens."
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "endings": {
+        "good": {
+          "title": "Back on the pitch",
+          "summary": "Tunde played the final in a brace and kept up his balance work. Three months on, no new sprain, and his scholarship was renewed. You progressed him on milestones and protected him from a fourth sprain."
+        },
+        "fair": {
+          "title": "Back, carefully",
+          "summary": "Tunde came on for the last 25 minutes of the final and finished the season. He still feels the ankle on uneven ground: he needs to keep up the balance work to avoid a fourth sprain."
+        },
+        "poor": {
+          "title": "A setback",
+          "summary": "Tunde rolled the ankle again in training before the final and missed it. A fourth sprain raises the chance of long-term instability. Look back at where the plan slipped: loading too early, the coach’s pressure, or his fear."
+        }
+      }
     }
   }
 }

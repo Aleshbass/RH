@@ -7,27 +7,38 @@
  */
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, ClipboardList, Dumbbell, FileText, Frown, Meh, MessageCircle, Smile, Stethoscope } from '@/components/icons'
+import { ArrowRight, ClipboardList, Dumbbell, FileText, Frown, Gauge, Meh, MessageCircle, Smile, Stethoscope } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { displayFont } from '../../shared'
 
-export type VisitStage = 'history' | 'case' | 'explain' | 'programme' | 'note'
+export type VisitStage = 'history' | 'case' | 'explain' | 'programme' | 'outcomes' | 'note'
 
 type StepMeta = { stage: VisitStage; label: string; icon: typeof MessageCircle }
 
-export function visitSteps(hasProgramme: boolean): StepMeta[] {
+export function visitSteps(hasProgramme: boolean, hasOutcomes = false): StepMeta[] {
   return [
     { stage: 'history', label: 'Talk', icon: MessageCircle },
     { stage: 'case', label: 'Examine', icon: Stethoscope },
     { stage: 'explain', label: 'Explain', icon: ClipboardList },
     ...(hasProgramme ? [{ stage: 'programme' as const, label: 'Exercises', icon: Dumbbell }] : []),
+    ...(hasOutcomes ? [{ stage: 'outcomes' as const, label: 'Measure', icon: Gauge }] : []),
     { stage: 'note', label: 'Note', icon: FileText },
   ]
 }
 
 /** Where you are in the visit: done steps ticked, the current one highlighted. */
-export function VisitStepBar({ stage, hasProgramme, className }: { stage: VisitStage; hasProgramme: boolean; className?: string }) {
-  const steps = visitSteps(hasProgramme)
+export function VisitStepBar({
+  stage,
+  hasProgramme,
+  hasOutcomes = false,
+  className,
+}: {
+  stage: VisitStage
+  hasProgramme: boolean
+  hasOutcomes?: boolean
+  className?: string
+}) {
+  const steps = visitSteps(hasProgramme, hasOutcomes)
   const at = steps.findIndex((s) => s.stage === stage)
   return (
     <ol className={cn('learn-fixed-dark flex shrink-0 items-center gap-1 bg-[rgb(8_16_15)] px-3 pb-2.5 text-white', className)} aria-label="Steps of the visit">
@@ -75,6 +86,11 @@ const INTRO: Record<VisitStage, (who: { first: string; him: string; his: string;
     title: `Build ${first}'s exercises`,
     body: 'Pick from the Rehabify exercise library and set the dose, as you would for a real patient.',
     tips: ['Think about the stage of healing', 'A few exercises they will actually do', 'Set sets, reps and how often'],
+  }),
+  outcomes: ({ first }) => ({
+    title: 'Choose your outcome measures',
+    body: `Pick the measures you'd use to track ${first}'s progress, or decide today isn't the day for them.`,
+    tips: ['Fits the body part and the goal', 'One that will show change', 'Only what you will really use'],
   }),
   note: () => ({
     title: 'Write your note',

@@ -11,7 +11,7 @@ import { useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { entryPoster } from '@/components/exercise-programs/LibraryPicker'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import {
@@ -37,6 +37,8 @@ import { OUTCOME_TONE, PlayerFrame } from '../v2/parts'
 import { ShareReplayCard } from '../replay/ShareReplay'
 import { InterestCard } from '../InterestCard'
 import { doseText, simExercise } from './simLibrary'
+import { FollowUpCard, FollowUpWeek } from './FollowUpWeek'
+import { OUTCOME_BY_ID } from '@/lib/learn/simulation/outcomeMeasures'
 
 const SIGNAL_CHIPS: Record<string, { label: string; good: boolean }> = {
   open: { label: 'Open question', good: true },
@@ -180,6 +182,9 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
   const router = useRouter()
   const start = useMutation(simApi.start)
   const [busy, setBusy] = useState<null | 'consult' | 'classic'>(null)
+  // A follow-up notification opens the chat straight away (?followup=1)
+  const params = useSearchParams()
+  const [followOpen, setFollowOpen] = useState(() => params.get('followup') === '1')
   const d = data.consult!
   const c = data.case
   const first = d.patientFirstName
@@ -246,12 +251,14 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
         <JumpBar
           items={[
             d.coach ? { id: 'coach', label: 'Coach' } : null,
+            d.followUp ? { id: 'followup', label: 'Follow-up' } : null,
             { id: 'score', label: 'Score' },
             { id: 'skills', label: 'Skills' },
             missed.length ? { id: 'history', label: 'History' } : null,
             decisions.length ? { id: 'decisions', label: 'Decisions' } : null,
             { id: 'explain', label: 'Explaining' },
             d.programme ? { id: 'programme', label: 'Exercises' } : null,
+            d.outcomes ? { id: 'outcomes', label: 'Measures' } : null,
             d.note ? { id: 'note', label: 'Note' } : null,
             d.expert ? { id: 'expert', label: 'Expert' } : null,
             { id: 'conversation', label: 'Your words' },
@@ -272,6 +279,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
               </ol>
             </section>
           )}
+          {d.followUp && <FollowUpCard attemptId={data.attemptId} onOpen={() => setFollowOpen(true)} />}
           {/* Coaching first */}
           {d.coach && (d.coach.moments.length > 0 || d.coach.practise) && (
             <Section id="coach" kicker="Your coach" title="What to keep, what to change">
@@ -343,6 +351,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
                 </p>
               )}
               {scores.programme !== null && <Bar label="Programme" value={scores.programme} hint="Your home exercises: what they cover, and whether they suit this stage." />}
+              {typeof scores.outcomes === 'number' && <Bar label="Outcome measures" value={scores.outcomes} hint="Whether your measures fit the patient, or that today wasn’t the day for them." />}
             </div>
           </Section>
 
@@ -471,6 +480,67 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
                   ))}
                 </ul>
               </details>
+            </Section>
+          )}
+
+          {d.outcomes && (
+            <Section id="outcomes" kicker="Outcome measures" title={d.outcomes.notNow ? 'You chose not to measure today' : 'Your measures'}>
+              {d.outcomes.notNowWhy ? (
+                <p className={cn('rounded-2xl p-3 text-[13px] leading-5', d.outcomes.result?.notNowRight ? 'bg-rh-lime/25 text-rh-ink' : 'bg-amber-50 text-amber-950')}>
+                  <span className="font-semibold">{d.outcomes.result?.notNowRight ? 'Right. ' : 'Not today. '}</span>
+                  {d.outcomes.notNowWhy}
+                </p>
+              ) : (
+                <>
+                  {!d.outcomes.notNow && (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {d.outcomes.picks.map((id) => {
+                        const good = d.outcomes!.good.some((g) => g.id === id)
+                        const poor = d.outcomes!.result?.poor.some((p) => p.id === id)
+                        return (
+                          <li key={id} className={cn('rounded-full px-3 py-1 text-xs font-semibold', good ? 'bg-rh-lime/30 text-rh-ink' : poor ? 'bg-rose-100 text-rose-800' : 'bg-rh-ink/[0.06] text-rh-ink/70')}>
+                            {OUTCOME_BY_ID.get(id)?.short ?? id}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  {d.outcomes.notNow && <p className="text-[13px] leading-5 text-rh-ink/70">{first} is in your care now, so this was the time to set a baseline you can track.</p>}
+                  <ul className="mt-3 space-y-2">
+                    {d.outcomes.good.map((g) => (
+                      <li key={g.id} className="flex gap-2 text-[13px] leading-5">
+                        <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', g.picked ? 'bg-rh-lime text-rh-ink' : 'bg-rh-ink/10 text-rh-ink/40')}>
+                          {g.picked ? <Check className="h-3 w-3" /> : null}
+                        </span>
+                        <span className="text-rh-ink/80">
+                          <span className="font-semibold text-rh-ink">{OUTCOME_BY_ID.get(g.id)?.name ?? g.id}</span>: {g.why}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {d.outcomes.result && d.outcomes.result.poor.length > 0 && (
+                    <div className="mt-3 space-y-1 rounded-2xl bg-rose-50 p-3 text-[13px] leading-5 text-rose-900">
+                      {d.outcomes.result.poor.map((p) => (
+                        <p key={p.id}>
+                          <span className="font-semibold">{OUTCOME_BY_ID.get(p.id)?.short ?? p.id}:</span> {p.why}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  {d.outcomes.model.length > 0 && (
+                    <details className="mt-3 text-[13px] leading-5">
+                      <summary className="cursor-pointer font-semibold text-rh-ink/60">What an expert would record</summary>
+                      <ul className="mt-2 space-y-1.5">
+                        {d.outcomes.model.map((m) => (
+                          <li key={m.id} className="text-rh-ink/80">
+                            <span className="font-semibold text-rh-ink">{OUTCOME_BY_ID.get(m.id)?.short ?? m.id}</span>: {m.note}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </>
+              )}
             </Section>
           )}
 
@@ -623,6 +693,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           <p className="px-1 pb-6 pt-2 text-[11px] leading-4 text-rh-ink/45">{DISCLAIMER} The patient is played by AI and can make mistakes.</p>
         </div>
       </div>
+      {followOpen && d.followUp && <FollowUpWeek attemptId={data.attemptId} onClose={() => setFollowOpen(false)} />}
     </PlayerFrame>
   )
 }

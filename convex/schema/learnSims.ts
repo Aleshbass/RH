@@ -120,6 +120,40 @@ export const learnSimTables = {
     .index("by_attempt", ["attemptId"]),
 
   // "Sim Pass: get notified" (the Stage 1 demand test)
+  // The follow-up week after a talking case (Dec 2026, convex/learnSimFollowup.ts): the patient's
+  // check-ins over the following days and the learner's decisions. `state` is the engine's
+  // FollowState; `thread` keeps each answered check-in as it was shown.
+  learnSimFollowups: defineTable({
+    attemptId: v.id("learnSimAttempts"),
+    userId: v.id("users"),
+    caseSlug: v.string(),
+    version: v.number(),
+    preview: v.boolean(),
+    state: v.any(),
+    thread: v.array(
+      v.object({
+        checkinId: v.string(),
+        day: v.number(),
+        message: v.string(),
+        choiceId: v.string(),
+        choiceLabel: v.string(),
+        reply: v.string(),
+        feedback: v.string(),
+        best: v.boolean(),
+        at: v.number(),
+      })
+    ),
+    status: v.union(v.literal("active"), v.literal("done")),
+    // When the next check-in arrives (learners may skip ahead)
+    nextAt: v.number(),
+    scorePct: v.optional(v.number()),
+    passed: v.optional(v.boolean()),
+    startedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+  })
+    .index("by_attempt", ["attemptId"])
+    .index("by_user", ["userId", "startedAt"]),
+
   learnSimInterest: defineTable({
     userId: v.id("users"),
     caseSlug: v.optional(v.string()),

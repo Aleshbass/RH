@@ -14,6 +14,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getViewer } from "./helpers/partnerAccess";
 import { learnMemberInfo, type LearnMemberInfo } from "./learn";
+import { recordSimSkills } from "./learnExams";
 import { SIM_CASES } from "../content/sim-cases";
 import {
   applyChoice,
@@ -25,6 +26,7 @@ import {
   choiceIndex,
   consultEnding,
   consultScores,
+  consultSkills,
   consultStart,
   endingOf,
   expire,
@@ -117,6 +119,8 @@ function caseMeta(def: SimCase) {
     consult: consultAvailable(def),
     // Talking cases with a home-programme step (shown in the intro's steps)
     programme: Boolean(def.consult?.programme),
+    outcomes: Boolean(def.consult?.outcomes),
+    followUp: Boolean(def.consult?.followUp),
   };
 }
 
@@ -204,6 +208,11 @@ function attemptView(def: SimCase, attempt: Doc<"learnSimAttempts">) {
             programme: Boolean(def.consult.programme),
             hintsLeft: Math.max(0, 3 - (consult.hintsUsed ?? 0)),
             programmeMax: def.consult.programme?.maxItems ?? null,
+            // Choosing outcome measures comes next (never whether "not now" is right)
+            outcomes: Boolean(def.consult.outcomes),
+            outcomesMax: def.consult.outcomes?.maxPicks ?? null,
+            // A follow-up week can start once the visit is done
+            followUp: Boolean(def.consult.followUp),
             // The patient's replies can be spoken live (ElevenLabs, in the case's own voice)
             voice: Boolean(def.speakers.patient?.voice && process.env.ELEVENLABS_API_KEY?.trim()),
           }
@@ -333,6 +342,8 @@ export async function finalizeConsult(ctx: MutationCtx, attempt: Doc<"learnSimAt
     pendingAt: undefined,
   });
   await recordFinish(ctx, attempt, def, scores.overall, scores.passed);
+  // The same skills chart as exams (learnExams.ts) on /progress
+  if (!attempt.preview) await recordSimSkills(ctx, attempt.userId, consultSkills(def, state, done));
 }
 
 // ── Learners ──────────────────────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import { makeFunctionReference, type RegisteredMutation, type RegisteredQuery } 
 import type { Id } from '@/convex/_generated/dataModel'
 import type * as sims from '@/convex/learnSims'
 import type * as consult from '@/convex/learnSimConsult'
+import type * as followup from '@/convex/learnSimFollowup'
 import type { SimCase } from '@/lib/learn/simulation/engine'
 import { track } from '@/lib/analytics/posthog'
 import { learnPath } from '../platform/learnApi'
@@ -31,6 +32,7 @@ export type ConsultTurn = NonNullable<Returns<typeof consult.conversation>>[numb
 export type ConsultInfo = NonNullable<SimAttempt['consult']>
 export type ConsultDebriefView = NonNullable<SimDebriefView['consult']>
 export type NoteSections = { S: string; O: string; A: string; P: string }
+export type FollowUpView = NonNullable<Returns<typeof followup.followUp>>
 export type ConsultConversations = NonNullable<Returns<typeof consult.adminConversations>>
 export type ConsultConversation = NonNullable<Returns<typeof consult.adminConversation>>
 
@@ -82,8 +84,19 @@ export const consultApi = {
     },
     { pct: number }
   >('learnSimConsult:submitProgramme'),
+  submitOutcomes: makeFunctionReference<'mutation', { attemptId: AttemptId; picks: string[]; notNow: boolean }, null>('learnSimConsult:submitOutcomes'),
   transcribe: makeFunctionReference<'action', { attemptId: AttemptId; audio: ArrayBuffer }, { text: string }>('learnSimConsult:transcribe'),
   speak: makeFunctionReference<'action', { attemptId: AttemptId; index: number }, ArrayBuffer>('learnSimConsult:speak'),
+}
+
+/** The follow-up week after a talking case (convex/learnSimFollowup.ts). */
+export const followApi = {
+  view: makeFunctionReference<'query', { attemptId: string }, FollowUpView | null>('learnSimFollowup:followUp'),
+  start: makeFunctionReference<'mutation', { attemptId: string }, string>('learnSimFollowup:startFollowUp'),
+  answer: makeFunctionReference<'mutation', { followupId: string; choiceId: string }, { done: boolean; reply: string; feedback: string; best: boolean }>(
+    'learnSimFollowup:answerCheckin'
+  ),
+  skipWait: makeFunctionReference<'mutation', { followupId: string }, null>('learnSimFollowup:skipWait'),
 }
 
 /** A shared run's replay page (anyone with the link can watch it). */

@@ -117,7 +117,7 @@ export function ConsultProgramme({ attempt }: { attempt: SimAttempt }) {
           </p>
         </div>
       </div>
-      <VisitStepBar stage="programme" hasProgramme />
+      <VisitStepBar stage="programme" hasProgramme hasOutcomes={Boolean(info?.outcomes)} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="rounded-2xl bg-rh-ink/[0.05] px-4 py-3 text-[13px] leading-5 text-rh-ink/70">

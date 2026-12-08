@@ -843,6 +843,16 @@
       ]
     },
     "maxTurns": 24,
-    "explainTurns": 8
+    "explainTurns": 8,
+    "outcomes": {
+      "good": [],
+      "poor": [],
+      "target": 0,
+      "maxPicks": 3,
+      "notNow": {
+        "why": "Back pain with saddle numbness and bladder changes is suspected cauda equina syndrome. Today the only job is an emergency referral. Outcome measures come later, once she’s back in your care after surgery."
+      },
+      "model": []
+    }
   }
 }

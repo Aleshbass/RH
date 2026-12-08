@@ -12,6 +12,7 @@ import { ScoredPlayer } from '../v2/ScoredPlayer'
 import { ConsultChat } from './ConsultChat'
 import { ConsultNote } from './ConsultNote'
 import { ConsultProgramme } from './ConsultProgramme'
+import { ConsultOutcomes } from './ConsultOutcomes'
 import { StageIntro, VisitStepBar, visitSteps, type VisitStage } from './ConsultUi'
 
 const noop = () => undefined
@@ -50,7 +51,7 @@ export function ConsultPlayer({ attempt, onDone }: { attempt: SimAttempt; onDone
 
   if (!info) return null
   if (finished) return walkedOut ? <ConsultChat attempt={attempt} info={info} onDone={onDone} /> : null
-  const steps = visitSteps(info.programme)
+  const steps = visitSteps(info.programme, info.outcomes)
   const intro =
     stage && seen && !seen.includes(stage) ? (
       <StageIntro
@@ -64,8 +65,9 @@ export function ConsultPlayer({ attempt, onDone }: { attempt: SimAttempt; onDone
       />
     ) : null
   let screen
-  if (info.stage === 'case') screen = <ScoredPlayer attempt={attempt} onDone={noop} steps={<VisitStepBar stage="case" hasProgramme={info.programme} />} />
+  if (info.stage === 'case') screen = <ScoredPlayer attempt={attempt} onDone={noop} steps={<VisitStepBar stage="case" hasProgramme={info.programme} hasOutcomes={info.outcomes} />} />
   else if (info.stage === 'programme') screen = <ConsultProgramme attempt={attempt} />
+  else if (info.stage === 'outcomes') screen = <ConsultOutcomes attempt={attempt} />
   else if (info.stage === 'note') screen = <ConsultNote attempt={attempt} />
   else screen = <ConsultChat key={info.stage} attempt={attempt} info={info} onDone={onDone} />
   return (

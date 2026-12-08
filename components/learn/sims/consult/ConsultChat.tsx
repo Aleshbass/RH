@@ -312,7 +312,7 @@ export function ConsultChat({ attempt, info, onDone }: { attempt: SimAttempt; in
         findings={attempt.findings.length}
         onFindings={() => setFindingsOpen(true)}
       />
-      {!over && <VisitStepBar stage={stage} hasProgramme={info.programme} />}
+      {!over && <VisitStepBar stage={stage} hasProgramme={info.programme} hasOutcomes={info.outcomes} />}
       <SplitPanes
         left={
           <>

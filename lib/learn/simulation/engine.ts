@@ -650,6 +650,61 @@ export type ConsultSpec = {
    * than this and patients don't do them.
    */
   programme?: ProgrammeSpec
+  /** Choosing outcome measures (Dec 2026, owner brief: "choose an outcome measure") */
+  outcomes?: OutcomeSpec
+  /** The follow-up week (Dec 2026): the patient's check-ins over the days after the visit */
+  followUp?: FollowUpSpec
+}
+
+/**
+ * The outcome-measure step. Ids are from lib/learn/simulation/outcomeMeasures.ts. `good`: measures
+ * that fit this patient (points each, up to `target` for full marks); `poor`: wrong for this
+ * patient; `notNow`: set when measuring isn't the job today (an emergency referral), so "Not now"
+ * is the right answer.
+ */
+export type OutcomeSpec = {
+  good: { id: string; points: number; why: string }[]
+  poor: { id: string; penalty: number; why: string }[]
+  target: number
+  maxPicks: number
+  notNow?: { why: string }
+  /** What an expert picks, and the baseline they'd record */
+  model: { id: string; note: string }[]
+}
+
+export type OutcomesResult = { good: string[]; poor: { id: string; why: string }[]; notNowRight: boolean | null; tooMany: boolean; pct: number }
+
+/** How the patient is doing during the follow-up week. */
+export type FollowTrack = 'good' | 'fair' | 'poor'
+export const FOLLOW_TRACKS: FollowTrack[] = ['poor', 'fair', 'good']
+
+/**
+ * The follow-up week: check-ins the patient sends on set days. Which message arrives depends on how
+ * they're doing (the track, set by the visit and moved by each decision). Every choice has a result
+ * per track, because the right call depends on how they are.
+ */
+export type FollowUpSpec = {
+  intro: string
+  /** Real hours between check-ins (learners may skip ahead) */
+  gapHours: number
+  checkins: {
+    id: string
+    day: number
+    message: Record<FollowTrack, string>
+    choices: {
+      id: string
+      label: string
+      outcome: Record<FollowTrack, { points: number; move: -1 | 0 | 1; reply: string; feedback: string }>
+    }[]
+  }[]
+  endings: Record<FollowTrack, { title: string; summary: string }>
+}
+
+export type FollowState = {
+  track: FollowTrack
+  startTrack: FollowTrack
+  step: number
+  answers: { checkinId: string; choiceId: string; track: FollowTrack; points: number; max: number }[]
 }
 
 export type ProgrammeSpec = {
@@ -677,7 +732,7 @@ export type ProgrammeResult = {
 /** Points off when a programme has more exercises than the case allows. */
 export const TOO_MANY_PENALTY = 3
 
-export type ConsultStage = 'history' | 'case' | 'explain' | 'programme' | 'note' | 'done'
+export type ConsultStage = 'history' | 'case' | 'explain' | 'programme' | 'outcomes' | 'note' | 'done'
 
 export type NoteResult = {
   met: string[]
@@ -716,6 +771,9 @@ export type ConsultState = {
   programmeResult?: null | ProgrammeResult
   /** Hints taken during the history (each costs HINT_PENALTY off the total) */
   hintsUsed?: number
+  /** Outcome measures picked (cases with an outcomes step) */
+  outcomes?: null | { picks: string[]; notNow: boolean }
+  outcomesResult?: null | OutcomesResult
 }
 
 export const MAX_HINTS = 3
@@ -779,8 +837,84 @@ export function consultStart(def: SimCase): ConsultState {
   }
 }
 
-/** After explaining the plan: the programme if the case has one, else the note. */
-export const stageAfterExplain = (def: SimCase): ConsultStage => (def.consult?.programme ? 'programme' : 'note')
+/** After explaining the plan: the programme if the case has one, then outcome measures, then the note. */
+export const stageAfterExplain = (def: SimCase): ConsultStage => (def.consult?.programme ? 'programme' : stageAfterProgramme(def))
+export const stageAfterProgramme = (def: SimCase): ConsultStage => (def.consult?.outcomes ? 'outcomes' : 'note')
+
+/** Marks the outcome measures picked (or "not now") against the case. */
+export function scoreOutcomes(def: SimCase, picks: string[], notNow: boolean): OutcomesResult {
+  const spec = def.consult?.outcomes
+  if (!spec) return { good: [], poor: [], notNowRight: null, tooMany: false, pct: 0 }
+  if (spec.notNow) {
+    // Measuring isn't the job today: "not now" is right; any measure picked misses the point
+    return { good: [], poor: [], notNowRight: notNow, tooMany: false, pct: notNow ? 100 : 0 }
+  }
+  if (notNow) return { good: [], poor: [], notNowRight: false, tooMany: false, pct: 0 }
+  const chosen = [...new Set(picks)]
+  const good = spec.good.filter((g) => chosen.includes(g.id))
+  const poor = spec.poor.filter((p) => chosen.includes(p.id))
+  const tooMany = chosen.length > spec.maxPicks
+  const earned = Math.min(spec.target, good.reduce((s, g) => s + g.points, 0))
+  const penalty = poor.reduce((s, p) => s + p.penalty, 0) + (tooMany ? 1 : 0)
+  const pct = spec.target > 0 ? clamp(Math.round(((earned - penalty) / spec.target) * 100), 0, 100) : 0
+  return { good: good.map((g) => g.id), poor: poor.map((p) => ({ id: p.id, why: p.why })), notNowRight: null, tooMany, pct }
+}
+
+// ── The follow-up week (Dec 2026) ────────────────────────────────────────────
+
+const TRACK_ORDER: FollowTrack[] = ['poor', 'fair', 'good']
+
+/** Where the patient starts the week: how good the plan was (programme, explanation, safety). */
+export function followStartTrack(def: SimCase, state: SimState, consult: ConsultState): FollowTrack {
+  if (consult.walkedOut) return 'poor'
+  const scores = consultScores(def, state, consult)
+  const plan = scores.programme ?? scores.note
+  const quality = 0.5 * plan + 0.3 * scores.explain + 0.2 * scores.case
+  if (!scoreState(def, state).passed) return 'poor'
+  return quality >= 75 ? 'good' : quality >= 45 ? 'fair' : 'poor'
+}
+
+export function followStart(def: SimCase, state: SimState, consult: ConsultState): FollowState {
+  if (!def.consult?.followUp) throw new SimError('invalid', 'This case has no follow-up week.')
+  const track = followStartTrack(def, state, consult)
+  return { track, startTrack: track, step: 0, answers: [] }
+}
+
+/** The check-in waiting for an answer, with the message for the patient's current track. */
+export function followCurrent(def: SimCase, f: FollowState) {
+  const spec = def.consult?.followUp
+  const checkin = spec?.checkins[f.step]
+  if (!checkin) return null
+  return { id: checkin.id, day: checkin.day, message: checkin.message[f.track], choices: checkin.choices.map((c) => ({ id: c.id, label: c.label })) }
+}
+
+export function applyFollowChoice(def: SimCase, f: FollowState, choiceId: string) {
+  const spec = def.consult?.followUp
+  const checkin = spec?.checkins[f.step]
+  if (!spec || !checkin) throw new SimError('finished', 'The follow-up week is over.')
+  const choice = checkin.choices.find((c) => c.id === choiceId)
+  if (!choice) throw new SimError('invalid', 'That isn’t one of the options.')
+  const result = choice.outcome[f.track]
+  const max = Math.max(...checkin.choices.map((c) => c.outcome[f.track].points))
+  const at = TRACK_ORDER.indexOf(f.track)
+  const track = TRACK_ORDER[clamp(at + result.move, 0, TRACK_ORDER.length - 1)]
+  const next: FollowState = {
+    ...f,
+    track,
+    step: f.step + 1,
+    answers: [...f.answers, { checkinId: checkin.id, choiceId, track: f.track, points: Math.max(0, result.points), max: Math.max(0, max) }],
+  }
+  return { state: next, reply: result.reply, feedback: result.feedback, best: result.points >= max, done: next.step >= spec.checkins.length }
+}
+
+export function followScore(def: SimCase, f: FollowState) {
+  const spec = def.consult?.followUp
+  const got = f.answers.reduce((s, a) => s + a.points, 0)
+  const max = f.answers.reduce((s, a) => s + a.max, 0)
+  const pct = max > 0 ? clamp(Math.round((got / max) * 100), 0, 100) : 0
+  const done = Boolean(spec && f.step >= spec.checkins.length)
+  return { pct, done, passed: done && pct >= 60 && f.track !== 'poor', ending: done && spec ? spec.endings[f.track] : null, track: f.track }
+}
 
 /** Marks a home programme against the case: what it covers, what's unsafe now, and its length. */
 export function scoreProgramme(def: SimCase, items: ProgrammeItem[]): ProgrammeResult {
@@ -985,8 +1119,17 @@ export function scoreNote(
   return { met, quotes, fabricated, feedback, points, max, pct: max > 0 ? clamp(Math.round((points / max) * 100), 0, 100) : 0 }
 }
 
-/** `programme` is null for cases without a programme step. */
-export type ConsultScores = { case: number; communication: number; explain: number; note: number; programme: number | null; overall: number; passed: boolean }
+/** `programme` and `outcomes` are null for cases without those steps. */
+export type ConsultScores = {
+  case: number
+  communication: number
+  explain: number
+  note: number
+  programme: number | null
+  outcomes?: number | null
+  overall: number
+  passed: boolean
+}
 
 /** History time doesn't count against a consult: talking well takes longer than tapping. */
 const consultScore = (def: SimCase, state: SimState) => scoreState(def, state, { skipBudget: [def.nodes[def.consult?.node ?? '']?.phase ?? 'subjective'] })
@@ -1001,10 +1144,13 @@ export function consultScores(def: SimCase, state: SimState, consult: ConsultSta
   const note = consult.noteResult?.pct ?? 0
   const programme = spec?.programme ? (consult.programmeResult?.pct ?? 0) : null
   const hintPenalty = HINT_PENALTY * Math.min(MAX_HINTS, consult.hintsUsed ?? 0)
-  const weighted =
+  const base =
     programme === null
       ? 0.5 * score.pct + 0.2 * communication + 0.3 * note
       : 0.45 * score.pct + 0.2 * communication + 0.2 * note + 0.15 * programme
+  // Cases with an outcome-measure step: it's a tenth of the total
+  const outcomes = spec?.outcomes ? (consult.outcomesResult?.pct ?? 0) : null
+  const weighted = outcomes === null ? base : 0.9 * base + 0.1 * outcomes
   const overall = Math.max(0, Math.round(weighted) - hintPenalty)
   // A safe case alone isn't a pass: the patient must have understood you, and the note (and the
   // programme, when there is one) must stand up
@@ -1015,11 +1161,19 @@ export function consultScores(def: SimCase, state: SimState, consult: ConsultSta
     communication >= PASS_PART &&
     note >= PASS_PART &&
     (programme === null || programme >= PASS_PART)
-  return { case: score.pct, communication, explain, note, programme, overall, passed }
+  return { case: score.pct, communication, explain, note, programme, outcomes, overall, passed }
 }
 
-/** `exercise`: the programme, for cases that have one. */
-export type ConsultSkills = { history: number; safety: number; reasoning: number; communication: number; documentation: number; exercise?: number }
+/** `exercise`: the programme, `outcomes`: the outcome measures, for cases that have them. */
+export type ConsultSkills = {
+  history: number
+  safety: number
+  reasoning: number
+  communication: number
+  documentation: number
+  exercise?: number
+  outcomes?: number
+}
 
 /** The skills radar for one consult (0–100 each). */
 export function consultSkills(def: SimCase, state: SimState, consult: ConsultState): ConsultSkills {
@@ -1055,6 +1209,7 @@ export function consultSkills(def: SimCase, state: SimState, consult: ConsultSta
     communication: scores.communication,
     documentation: scores.note,
     ...(scores.programme === null ? {} : { exercise: scores.programme }),
+    ...(scores.outcomes === null || scores.outcomes === undefined ? {} : { outcomes: scores.outcomes }),
   }
 }
 
@@ -1096,6 +1251,17 @@ export type ConsultDebrief = {
     maxItems: number
     model: ProgrammeSpec['model']
   }
+  /** The outcome-measure step, for cases that have one */
+  outcomes?: null | {
+    picks: string[]
+    notNow: boolean
+    result: OutcomesResult | null
+    good: { id: string; why: string; picked: boolean }[]
+    notNowWhy: string | null
+    model: OutcomeSpec['model']
+  }
+  /** Whether the case has a follow-up week to start */
+  followUp?: boolean
 }
 
 export function buildConsultDebrief(def: SimCase, state: SimState, consult: ConsultState): ConsultDebrief {
@@ -1162,6 +1328,18 @@ export function buildConsultDebrief(def: SimCase, state: SimState, consult: Cons
             model: spec.programme.model,
           }
         : null,
+    outcomes:
+      spec.outcomes && consult.outcomes
+        ? {
+            picks: consult.outcomes.picks,
+            notNow: consult.outcomes.notNow,
+            result: consult.outcomesResult ?? null,
+            good: spec.outcomes.good.map((g) => ({ id: g.id, why: g.why, picked: consult.outcomes!.picks.includes(g.id) })),
+            notNowWhy: spec.outcomes.notNow?.why ?? null,
+            model: spec.outcomes.model,
+          }
+        : null,
+    followUp: Boolean(spec.followUp),
   }
 }
 
@@ -1222,6 +1400,55 @@ function validateConsult(def: SimCase): string[] {
     // The model programme must itself score full marks and avoid everything on the avoid list
     const result = scoreProgramme(def, p.model.map((m) => ({ exerciseId: m.exerciseId })))
     if (result.pct !== 100) say('the model programme must meet every include rule (and nothing on the avoid list)')
+  }
+  if (spec.outcomes) {
+    const o = spec.outcomes
+    if (!(o.maxPicks > 0)) say('outcomes needs maxPicks')
+    if (o.notNow) {
+      if (!o.notNow.why) say('outcomes.notNow needs a why')
+    } else {
+      if (!o.good.length) say('outcomes needs good measures (or notNow)')
+      if (!(o.target > 0)) say('outcomes needs a target')
+      const ids = new Set<string>()
+      for (const r of [...o.good, ...o.poor]) {
+        if (ids.has(r.id)) say(`outcome measure "${r.id}" is listed twice`)
+        ids.add(r.id)
+        if (!r.why) say(`outcome measure "${r.id}" needs a why`)
+      }
+      for (const g of o.good) if (!(g.points > 0)) say(`outcome measure "${g.id}" needs points`)
+      for (const p of o.poor) if (!(p.penalty > 0)) say(`outcome measure "${p.id}" needs a penalty`)
+      const model = scoreOutcomes(def, o.model.map((m) => m.id), false)
+      if (model.pct !== 100) say('the model outcome measures must score full marks')
+    }
+  }
+  if (spec.followUp) {
+    const f = spec.followUp
+    if (!f.intro) say('followUp needs an intro')
+    if (!(f.gapHours >= 0)) say('followUp needs gapHours')
+    if (!f.checkins.length) say('followUp needs check-ins')
+    const seen = new Set<string>()
+    let lastDay = 0
+    for (const c of f.checkins) {
+      if (seen.has(c.id)) say(`check-in "${c.id}" is used twice`)
+      seen.add(c.id)
+      if (!(c.day > lastDay)) say(`check-in "${c.id}" must come on a later day`)
+      lastDay = c.day
+      for (const t of FOLLOW_TRACKS) if (!c.message?.[t]) say(`check-in "${c.id}" needs a ${t} message`)
+      if (c.choices.length < 2) say(`check-in "${c.id}" needs at least 2 choices`)
+      for (const t of FOLLOW_TRACKS) {
+        const best = Math.max(...c.choices.map((ch) => ch.outcome?.[t]?.points ?? -1))
+        if (!(best > 0)) say(`check-in "${c.id}" needs a scoring choice for the ${t} track`)
+      }
+      for (const ch of c.choices) {
+        for (const t of FOLLOW_TRACKS) {
+          const r = ch.outcome?.[t]
+          if (!r) say(`check-in "${c.id}" choice "${ch.id}" needs a ${t} outcome`)
+          else if (!r.feedback || !r.reply) say(`check-in "${c.id}" choice "${ch.id}" (${t}) needs a reply and feedback`)
+          else if (![-1, 0, 1].includes(r.move)) say(`check-in "${c.id}" choice "${ch.id}" (${t}) move must be -1, 0 or 1`)
+        }
+      }
+    }
+    for (const t of FOLLOW_TRACKS) if (!f.endings?.[t]?.title) say(`followUp needs a ${t} ending`)
   }
   return problems
 }
