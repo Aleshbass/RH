@@ -72,6 +72,8 @@ type NavItem = {
   area?: ClinicArea
   /** Another permission that also opens this page */
   orArea?: ClinicArea
+  /** Pages grouped under this entry, which highlight it too */
+  also?: string[]
 }
 
 const NAV = {
@@ -91,14 +93,24 @@ const NAV = {
   settings: { title: 'Clinic settings', href: `${CLINIC_HOME}/settings`, icon: Building2, hint: 'Profile, hours and payouts', area: 'settings' },
   agreement: { title: 'Agreement', href: `${CLINIC_HOME}/agreement`, icon: FileSignature, hint: 'Your agreement with Rehabify', area: 'settings' },
   activity: { title: 'Activity', href: `${CLINIC_HOME}/activity`, icon: History, hint: 'Who changed or opened what', area: 'settings' },
+  // Mary, 8 Dec 2026: forms and letters, recall and reviews, reports and activity under one entry, like the physio's About me
+  about: {
+    title: 'About my clinic',
+    href: `${CLINIC_HOME}/about`,
+    icon: ClipboardList,
+    hint: 'Forms & letters, recall & reviews, reports, activity',
+    area: 'patients',
+    orArea: 'reports',
+    also: [`${CLINIC_HOME}/forms`, `${CLINIC_HOME}/recall`, `${CLINIC_HOME}/analytics`, `${CLINIC_HOME}/activity`],
+  },
   incidents: { title: 'Report an incident', href: `${CLINIC_HOME}/incidents`, icon: TriangleAlert, hint: 'A fall, a bad reaction or a near miss' },
 } satisfies Record<string, NavItem>
 
 const GROUPS: { label?: string; items: NavItem[] }[] = [
   { items: [NAV.home] },
-  { label: 'Care', items: [NAV.appointments, NAV.patients, NAV.messages, NAV.forms, NAV.recall] },
-  { label: 'Business', items: [NAV.billing, NAV.plan, NAV.reports, NAV.inventory] },
-  { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement, NAV.activity, NAV.incidents] },
+  { label: 'Care', items: [NAV.appointments, NAV.patients, NAV.messages] },
+  { label: 'Business', items: [NAV.billing, NAV.plan, NAV.about, NAV.inventory] },
+  { label: 'Clinic', items: [NAV.team, NAV.clock, NAV.settings, NAV.agreement, NAV.incidents] },
 ]
 
 /** The phone tab bar: the places owners go most (when their role includes them), then "More". */
@@ -106,6 +118,11 @@ const TAB_ORDER: NavItem[] = [NAV.home, NAV.appointments, NAV.patients, NAV.mess
 
 const ALL_HREFS = GROUPS.flatMap((group) => group.items.map((item) => item.href))
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
+
+/** An entry is active on its own page and on the pages grouped under it (About my clinic). */
+function isItemActive(pathname: string, item: NavItem) {
+  return isActivePath(pathname, item.href) || (item.also ?? []).some((href) => under(pathname, href))
+}
 
 function isActivePath(pathname: string, href: string) {
   if (href === CLINIC_HOME) return pathname === href
@@ -256,7 +273,7 @@ export default function ClinicSidebar({ className }: { className?: string }) {
           <div key={group.label ?? i} className="space-y-0.5">
             {group.label && <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-pt-faint">{group.label}</p>}
             {group.items.map((item) => (
-              <NavLink key={item.href} item={item} active={isActivePath(pathname, item.href)} badge={item.badge ? badges[item.badge] : undefined} />
+              <NavLink key={item.href} item={item} active={isItemActive(pathname, item)} badge={item.badge ? badges[item.badge] : undefined} />
             ))}
           </div>
         ))}
@@ -364,7 +381,7 @@ export function ClinicMobileNav() {
                 <ul className="overflow-hidden rounded-2xl border border-pt-line">
                   {items.map((item) => {
                     const Icon = item.icon
-                    const active = isActivePath(pathname, item.href)
+                    const active = isItemActive(pathname, item)
                     return (
                       <li key={item.href} className="border-b border-pt-line last:border-b-0">
                         <Link
