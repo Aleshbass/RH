@@ -162,6 +162,7 @@ import type * as emailQuota from "../emailQuota.js";
 import type * as emailSuppressions from "../emailSuppressions.js";
 import type * as employerContacts from "../employerContacts.js";
 import type * as employerOutreach from "../employerOutreach.js";
+import type * as employers from "../employers.js";
 import type * as exchangeRates from "../exchangeRates.js";
 import type * as exerciseCompletions from "../exerciseCompletions.js";
 import type * as exerciseLibrary from "../exerciseLibrary.js";
@@ -217,6 +218,7 @@ import type * as helpers_doctorReferralUpdates from "../helpers/doctorReferralUp
 import type * as helpers_doctorReferrals from "../helpers/doctorReferrals.js";
 import type * as helpers_doctorStages from "../helpers/doctorStages.js";
 import type * as helpers_emailLinks from "../helpers/emailLinks.js";
+import type * as helpers_employerLedger from "../helpers/employerLedger.js";
 import type * as helpers_escapeHtml from "../helpers/escapeHtml.js";
 import type * as helpers_exerciseAccess from "../helpers/exerciseAccess.js";
 import type * as helpers_exerciseCrypto from "../helpers/exerciseCrypto.js";
@@ -615,6 +617,7 @@ declare const fullApi: ApiFromModules<{
   emailSuppressions: typeof emailSuppressions;
   employerContacts: typeof employerContacts;
   employerOutreach: typeof employerOutreach;
+  employers: typeof employers;
   exchangeRates: typeof exchangeRates;
   exerciseCompletions: typeof exerciseCompletions;
   exerciseLibrary: typeof exerciseLibrary;
@@ -670,6 +673,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/doctorReferrals": typeof helpers_doctorReferrals;
   "helpers/doctorStages": typeof helpers_doctorStages;
   "helpers/emailLinks": typeof helpers_emailLinks;
+  "helpers/employerLedger": typeof helpers_employerLedger;
   "helpers/escapeHtml": typeof helpers_escapeHtml;
   "helpers/exerciseAccess": typeof helpers_exerciseAccess;
   "helpers/exerciseCrypto": typeof helpers_exerciseCrypto;

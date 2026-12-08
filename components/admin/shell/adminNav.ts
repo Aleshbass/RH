@@ -215,6 +215,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     items: [
       { title: 'Partners & applications', href: a('/partnerships'), icon: Handshake, badgeKey: 'partnerApplications', keywords: ['go-live', 'inquiries', 'api'] },
       { title: 'Demo requests & inquiries', href: a('/partnerships?tab=inquiries'), icon: Inbox, badgeKey: 'inquiries', keywords: ['demo', 'book a demo', 'clinic demo', 'contact', 'leads'] },
+      { title: 'Employer billing', href: a('/employer-billing'), icon: Briefcase, keywords: ['company code', 'employer pays', 'corporate', 'balance', 'top up', 'statement', 'rehabify for work'] },
       { title: 'Employer outreach', href: a('/employer-outreach'), icon: Factory, keywords: ['rehabify for work', 'employers', 'companies', 'hr', 'hse', 'leads', 'pipeline', 'corporate', 'sales'] },
       { title: 'Contracts', href: a('/partner-contracts'), icon: FileSignature, keywords: ['commercial terms', 'pricing'] },
       { title: 'Partner payouts', href: a('/partnerships?tab=bulk_payouts'), icon: Banknote, keywords: ['settlements', 'monthly'] },

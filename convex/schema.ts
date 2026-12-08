@@ -4169,6 +4169,8 @@ export default defineSchema({
     paystackFeeEstimateKobo: v.optional(v.number()), // absorbed by Rehabify
     paystackFeeActualKobo: v.optional(v.number()), // from the Paystack webhook
     accessAwardId: v.optional(v.id("accessAwards")), // booked at a Rehabify Access rate
+    // Paid by the patient's employer from its balance (convex/employers.ts)
+    employerId: v.optional(v.id("employerAccounts")),
     invoiceId: v.optional(v.id("invoices")), // created once paid (helpers/marketplaceInvoices.ts)
     checkoutReferences: v.optional(v.array(v.string())), // MKT_ references started, for payment reconciliation
     refundedAmountKobo: v.optional(v.number()), // refunded through Paystack (partial or full)

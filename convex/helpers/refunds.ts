@@ -8,6 +8,7 @@ import { ConvexError } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { issueReceipt } from "./receipts";
+import { moveEmployerMoney } from "./employerLedger";
 
 export type RefundRequestInput = {
   /** What it's for, e.g. "marketplace_booking", "flex", "clinic_subscription" */
@@ -33,6 +34,31 @@ export async function createRefundRequest(ctx: MutationCtx, input: RefundRequest
     .collect();
   const open = existing.find((row) => row.reason === input.reason && row.status !== "declined" && row.status !== "failed");
   if (open) return open._id;
+
+  // A visit the patient's employer paid for (convex/employers.ts): the money goes straight back
+  // to the employer's balance, with nothing to send through Paystack
+  if (input.relatedType === "marketplace_booking") {
+    const bookingId = ctx.db.normalizeId("marketplaceBookings", input.relatedId);
+    const booking = bookingId ? await ctx.db.get(bookingId) : null;
+    const employer = booking?.employerId ? await ctx.db.get(booking.employerId) : null;
+    if (booking && employer) {
+      await moveEmployerMoney(ctx, employer, {
+        kind: "refund",
+        amountKobo: input.amountKobo,
+        bookingId: booking._id,
+        patientId: booking.patientId,
+        note: input.reasonText.slice(0, 300),
+      });
+      const now = Date.now();
+      return ctx.db.insert("refundRequests", {
+        ...input,
+        status: "refunded",
+        decisionNote: `Credited back to ${employer.name}'s balance (company-paid visit).`,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
 
   // Never more back than was paid for this payment
   const alreadyOwed = existing

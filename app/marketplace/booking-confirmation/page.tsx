@@ -10,6 +10,8 @@ export default async function BookingConfirmationPage({
 }) {
   const params = await searchParams;
   const bookingId = typeof params?.bookingId === 'string' ? params.bookingId : Array.isArray(params?.bookingId) ? params.bookingId[0] : undefined;
+  // Paid by the patient's employer (convex/employers.ts) rather than by card
+  const byEmployer = params?.paidBy === 'employer';
 
   return (
     <div className="min-h-dvh w-full bg-rh-canvas px-4 py-8 text-rh-night sm:px-6 lg:px-8">
@@ -27,7 +29,7 @@ export default async function BookingConfirmationPage({
             </p>
           )}
           <p className="max-w-prose text-rh-night/70">
-            Thank you for your payment. Your session has been scheduled.
+            {byEmployer ? 'Your employer is paying for this visit. Your session has been scheduled.' : 'Thank you for your payment. Your session has been scheduled.'}
           </p>
         </div>
 

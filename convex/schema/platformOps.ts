@@ -202,4 +202,43 @@ export const platformOpsTables = {
   })
     .index("by_user", ["userId"])
     .index("by_status", ["status"]),
+
+  // Company-paid care (convex/employers.ts, owner 8 Dec 2026): an employer pays for its staff's
+  // Rehabify Care visits from a balance. Staff enter the company code at checkout.
+  employerAccounts: defineTable({
+    name: v.string(),
+    /** What staff type at checkout, upper case */
+    code: v.string(),
+    active: v.boolean(),
+    /** Staff must book with an email on one of these domains (empty: anyone with the code) */
+    emailDomains: v.optional(v.array(v.string())),
+    /** Most the employer pays for one employee in a year, in naira (unset: no limit) */
+    perEmployeeYearlyNaira: v.optional(v.number()),
+    /** Invoiced monthly: the balance may go below zero down to this, in naira (unset: prepaid only) */
+    creditLimitNaira: v.optional(v.number()),
+    /** Money left, in kobo; below zero when invoiced monthly */
+    balanceKobo: v.number(),
+    contactName: v.optional(v.string()),
+    contactEmail: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    createdBy: v.id("users"),
+  })
+    .index("by_code", ["code"]),
+
+  // Every change to an employer's balance: top-ups (+), visits (-), refunds (+), adjustments
+  employerLedger: defineTable({
+    employerId: v.id("employerAccounts"),
+    kind: v.union(v.literal("top_up"), v.literal("visit"), v.literal("refund"), v.literal("adjustment")),
+    /** Signed, in kobo: + adds to the balance, - takes from it */
+    amountKobo: v.number(),
+    bookingId: v.optional(v.id("marketplaceBookings")),
+    patientId: v.optional(v.id("users")),
+    note: v.optional(v.string()),
+    at: v.number(),
+    by: v.optional(v.id("users")),
+  })
+    .index("by_employer", ["employerId", "at"])
+    .index("by_booking", ["bookingId"])
+    .index("by_patient_and_employer", ["patientId", "employerId"]),
 };

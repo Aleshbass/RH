@@ -557,9 +557,12 @@ export const getMarketplacePaymentQuote = query({
     },
 });
 
+const isBankLike = (method: CompletionOptions["paymentMethod"]) => method === "bank_transfer" || method === "employer";
+
 type CompletionOptions = {
     paymentReference: string;
-    paymentMethod: "paystack" | "bank_transfer" | "free";
+    /** employer: paid from the employer's balance (convex/employers.ts), recorded like a bank transfer */
+    paymentMethod: "paystack" | "bank_transfer" | "free" | "employer";
     paidAmountKobo: number;
     /** Paystack's actual fee from the webhook, when known (Rehabify absorbs it). */
     paystackFeeKobo?: number;
@@ -636,7 +639,7 @@ export async function completeMarketplaceBookingCore(ctx: any, bookingId: any, o
             if (clash) {
                 await ctx.db.patch(args.bookingId, {
                     paymentStatus: "completed",
-                    paymentMethod: options.paymentMethod === "bank_transfer" ? "bank_transfer" : "paystack",
+                    paymentMethod: isBankLike(options.paymentMethod) ? "bank_transfer" : "paystack",
                     bookingStatus: "awaiting_admin_schedule",
                     adminAttentionReason: "Paid after the hold lapsed; the slot was taken. Agree a new time with the patient.",
                     paymentReference: args.paymentReference,
@@ -658,7 +661,7 @@ export async function completeMarketplaceBookingCore(ctx: any, bookingId: any, o
         const responseDueAt = needsAccept ? providerResponseDueAt(paidAt, booking.sessionDate) : undefined;
         await ctx.db.patch(args.bookingId, {
             paymentStatus: "completed",
-            paymentMethod: options.paymentMethod === "bank_transfer" ? "bank_transfer" : "paystack",
+            paymentMethod: isBankLike(options.paymentMethod) ? "bank_transfer" : "paystack",
             bookingStatus: needsAccept ? "awaiting_physio" : "confirmed",
             paymentReference: args.paymentReference,
             paidAmountKobo: options.paidAmountKobo,
@@ -708,7 +711,8 @@ function receiptLines(paid: number, travel: number, discount: number, serviceNam
 
 /** The receipt for what the patient paid (service, travel). Idempotent per payment reference. */
 async function issueBookingReceipt(ctx: any, booking: Doc<"marketplaceBookings">, options: CompletionOptions, paidAt: number) {
-    if (options.paymentMethod === "free" || !booking.paymentReference) return;
+    // Employer-paid visits: the employer gets a statement, not the patient a receipt
+    if (options.paymentMethod === "free" || options.paymentMethod === "employer" || !booking.paymentReference) return;
     const patient = (await ctx.db.get(booking.patientId)) as Doc<"users"> | null;
     const physio = booking.physiotherapistId ? ((await ctx.db.get(booking.physiotherapistId)) as Doc<"users"> | null) : null;
     const service = booking.serviceId ? getService(booking.serviceId) : undefined;
@@ -977,9 +981,9 @@ export async function activatePaidBooking(
                 idempotencyKey: `payment:${args.paymentReference}`,
                 grossKobo: options.paymentMethod === "free" ? 0 : commissionGross,
                 physiotherapistKobo: commissionPhysio,
-                paymentMethod: options.paymentMethod === "bank_transfer" ? "bank_transfer" : "paystack",
+                paymentMethod: isBankLike(options.paymentMethod) ? "bank_transfer" : "paystack",
                 paymentReference: args.paymentReference,
-                source: options.paymentMethod === "bank_transfer" ? "bank_transfer" : "marketplace",
+                source: isBankLike(options.paymentMethod) ? "bank_transfer" : "marketplace",
                 referralId: referral?._id,
                 bookingId: booking._id,
                 linkId: booking.referralLinkId ?? patientUserRecord?.referralLinkId,

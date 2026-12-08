@@ -37,7 +37,7 @@ export async function ensureMarketplaceInvoice(
   ctx: MutationCtx,
   booking: Doc<"marketplaceBookings">,
   appointmentId: Id<"appointments">,
-  payment: { reference: string; method: "paystack" | "bank_transfer" | "free"; paidKobo: number }
+  payment: { reference: string; method: "paystack" | "bank_transfer" | "free" | "employer"; paidKobo: number }
 ): Promise<Id<"invoices"> | null> {
   if (!booking.physiotherapistId) return null;
   if (booking.invoiceId) {

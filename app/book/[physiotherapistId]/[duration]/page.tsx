@@ -66,6 +66,12 @@ const applyPromoRef = makeFunctionReference<
     { label: string; discountNaira: number; payNaira: number }
 >("promoCodes:applyCode");
 const removePromoRef = makeFunctionReference<"mutation", { bookingId: Id<"marketplaceBookings"> }, { payNaira: number }>("promoCodes:removeCode");
+// The patient's employer pays (convex/employers.ts): the visit is confirmed with no card payment
+const payWithEmployerRef = makeFunctionReference<
+    "mutation",
+    { bookingId: Id<"marketplaceBookings">; code: string },
+    { ok: boolean; bookingId: Id<"marketplaceBookings">; employerName: string }
+>("employers:payWithEmployer");
 
 type BookingStep = "service" | "area" | "time" | "details";
 
@@ -201,6 +207,9 @@ function BookingFlow() {
     const [notes, setNotes] = useState("");
     // A promo or invite code, taken off before checkout (convex/promoCodes.ts; signed-in patients)
     const [promoCode, setPromoCode] = useState("");
+    // A company code: the employer pays instead of the patient (signed-in patients)
+    const [employerCode, setEmployerCode] = useState("");
+    const [showEmployer, setShowEmployer] = useState(false);
     const [treatmentPrefs, setTreatmentPrefs] = useState<TreatmentPrefs | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     // "I agree" to the Booking and Payment policies, recorded with the booking (lib/policies.ts)
@@ -259,6 +268,7 @@ function BookingFlow() {
     const cancelUnpaid = useMutation(api.marketplace.booking.cancelUnpaidMarketplaceBooking);
     const applyPromo = useMutation(applyPromoRef);
     const removePromo = useMutation(removePromoRef);
+    const payWithEmployer = useMutation(payWithEmployerRef);
     const saveTreatmentPrefs = useMutation(api.marketplace.matching.savePatientTreatmentPrefs);
 
     // ── Treatment prefs from /start-treatment ──
@@ -505,6 +515,22 @@ function BookingFlow() {
                 };
                 bookingId = result.bookingId as string;
                 rememberAttempt({ bookingId, key });
+            }
+
+            // Paid by the patient's employer: confirmed now, with no card payment
+            if (isSignedIn && employerCode.trim()) {
+                try {
+                    const paid = await payWithEmployer({ bookingId: bookingId as Id<"marketplaceBookings">, code: employerCode });
+                    forgetAttempt();
+                    toast.success(`Paid by ${paid.employerName}`);
+                    window.location.href = `/marketplace/booking-confirmation?bookingId=${paid.bookingId}&paidBy=employer`;
+                    return;
+                } catch (err) {
+                    playSound("error");
+                    toast.error(convexErrorMessage(err, "That company code couldn't be used."));
+                    setIsProcessing(false);
+                    return;
+                }
             }
 
             // The code (or none): the booking's price is set before Paystack is asked to charge it
@@ -1018,6 +1044,30 @@ function BookingFlow() {
                             <p className="mt-1 text-xs text-rh-night/50">Taken off before you pay.</p>
                         </div>
                     )}
+
+                    {isSignedIn &&
+                        (showEmployer ? (
+                            <div>
+                                <label htmlFor="employer-code" className="mb-1.5 block text-sm font-semibold">
+                                    Company code <span className="font-normal text-rh-night/50">(your employer pays)</span>
+                                </label>
+                                <input
+                                    id="employer-code"
+                                    value={employerCode}
+                                    onChange={(e) => setEmployerCode(e.target.value.toUpperCase())}
+                                    placeholder="From your HR team"
+                                    autoComplete="off"
+                                    className={fieldClass}
+                                />
+                                <p className="mt-1 text-xs text-rh-night/50">
+                                    Your employer pays the standard price and sees that you had a physiotherapy visit and its cost, never your health details.
+                                </p>
+                            </div>
+                        ) : (
+                            <button type="button" onClick={() => setShowEmployer(true)} className="text-left text-sm font-semibold text-rh-night underline underline-offset-4">
+                                Is your employer paying? Use a company code
+                            </button>
+                        ))}
 
                     {/* Price */}
                     <div className="rounded-2xl border border-rh-night/10 p-4">
