@@ -63,7 +63,9 @@ export const directory = query({
       .query("users")
       .withIndex("by_role", (q) => q.eq("role", "patient"))
       .order("desc")
-      .take(DIRECTORY_CAP + 1);
+      .take(DIRECTORY_CAP + 1)
+      // Demo patients (convex/demo.ts) are on Admin › Demo
+      .then((found) => found.filter((u) => !u.isDemo));
     const open = await ctx.db
       .query("careSignals")
       .withIndex("by_status", (q) => q.eq("status", "open"))

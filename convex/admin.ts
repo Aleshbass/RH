@@ -1,4 +1,5 @@
 import { isTestMoney } from "./helpers/paystackMode";
+import { demoPhysioIds } from "./helpers/demoScope";
 import { insertNotification } from "./helpers/pushNotify";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
@@ -80,7 +81,9 @@ export const getUserRoleCounts = query({
         const rows = await ctx.db
           .query("users")
           .withIndex("by_role", (q) => q.eq("role", role))
-          .take(ROLE_COUNT_CAP + 1);
+          .take(ROLE_COUNT_CAP + 1)
+          // Demo accounts (convex/demo.ts) aren't real people
+          .then((found) => found.filter((u) => !u.isDemo));
         return [role ?? "unassigned", counted(rows, ROLE_COUNT_CAP)] as const;
       })
     );
@@ -148,6 +151,11 @@ export const getAdminDashboardStats = query({
           .take(WINDOW_SCAN_CAP + 1),
       ]);
 
+    // Demo accounts and their visits (convex/demo.ts) aren't counted
+    const demoPhysios = await demoPhysioIds(ctx);
+    const realClinics = clinics.filter((c) => !c.isDemo);
+    const realUsers = recentUsers.filter((u) => !u.isDemo);
+
     function split<T>(rows: T[], at: (row: T) => number, capped: boolean) {
       let today = 0;
       let yesterday = 0;
@@ -162,7 +170,7 @@ export const getAdminDashboardStats = query({
     const sessionsCapped = sessions.length > WINDOW_SCAN_CAP;
     const realSessions = sessions
       .slice(0, WINDOW_SCAN_CAP)
-      .filter((a) => !a.isRecordOnly && a.status !== "cancelled_by_patient" && a.status !== "cancelled_by_therapist");
+      .filter((a) => !a.isRecordOnly && a.status !== "cancelled_by_patient" && a.status !== "cancelled_by_therapist" && !demoPhysios.has(a.physiotherapistId));
 
     const unassigned = [...receivedReferrals.slice(0, QUEUE_CAP), ...legacyReferrals.slice(0, QUEUE_CAP)].filter(
       (r) => !r.assignedClinicId && !r.assignedPhysiotherapistId && r.environment !== "sandbox"
@@ -170,7 +178,7 @@ export const getAdminDashboardStats = query({
 
     return {
       dayStart: todayStart,
-      clinics: counted(clinics, TABLE_COUNT_CAP),
+      clinics: counted(realClinics, TABLE_COUNT_CAP),
       registryListed: {
         count: registry.reduce((sum, rows) => sum + Math.min(rows.length, REGISTRY_COUNT_CAP), 0),
         capped: registry.some((rows) => rows.length > REGISTRY_COUNT_CAP),
@@ -186,7 +194,7 @@ export const getAdminDashboardStats = query({
           (a) => a.startTime,
           sessionsCapped
         ),
-        signups: split(recentUsers.slice(0, WINDOW_SCAN_CAP), (u) => u._creationTime, recentUsers.length > WINDOW_SCAN_CAP),
+        signups: split(realUsers.slice(0, WINDOW_SCAN_CAP), (u) => u._creationTime, recentUsers.length > WINDOW_SCAN_CAP),
         bookings: split(
           recentBookings.slice(0, WINDOW_SCAN_CAP),
           (b) => b._creationTime,
@@ -1513,7 +1521,7 @@ export const adminPhysioDirectory = query({
       .take(DIRECTORY_PHYSIO_CAP + 1);
     const capped = fetched.length > DIRECTORY_PHYSIO_CAP;
     // Deleted accounts have had their personal data erased
-    const physios = fetched.slice(0, DIRECTORY_PHYSIO_CAP).filter((user) => !user.deletedAt);
+    const physios = fetched.slice(0, DIRECTORY_PHYSIO_CAP).filter((user) => !user.deletedAt && !user.isDemo);
 
     // Review decisions, read by status instead of once per physio
     const approvalRanges = await Promise.all(

@@ -4,6 +4,7 @@
  * Everything is computed from capped reads (Convex's read limit), so very large numbers show as
  * "at least". Patients only; test accounts are not separated here.
  */
+import { demoPhysioIds } from "./helpers/demoScope";
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -29,13 +30,15 @@ export const getGrowthMetrics = query({
 
     // Patients (newest first, capped)
     const patients = await ctx.db.query("users").withIndex("by_role", (q) => q.eq("role", "patient")).order("desc").take(8000);
-    const live = patients.filter((p) => !p.deletedAt);
+    // Demo accounts and their visits (convex/demo.ts) aren't counted
+    const live = patients.filter((p) => !p.deletedAt && !p.isDemo);
+    const demoPhysios = await demoPhysioIds(ctx);
     const joined = new Map<string, number>(live.map((p) => [p._id as string, p.joinedAt ?? p._creationTime]));
     const newInWindow = new Set(live.filter((p) => (p.joinedAt ?? p._creationTime) >= since).map((p) => p._id as string));
 
     // Visits in the last year (enough for cohorts and repeat visits)
     const visits = (await ctx.db.query("appointments").withIndex("by_start_time", (q) => q.gte("startTime", now - 365 * DAY)).take(12000)).filter(
-      (a) => !a.isRecordOnly
+      (a) => !a.isRecordOnly && !demoPhysios.has(a.physiotherapistId)
     );
     const byPatient = new Map<string, Doc<"appointments">[]>();
     for (const a of visits) {

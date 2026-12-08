@@ -69,7 +69,8 @@ export const listClinics = query({
   handler: async (ctx, args) => {
     await ensureUserRole(ctx, ["admin"], "adminClinics:listClinics");
 
-    const clinics = await ctx.db.query("clinics").order("desc").take(CLINIC_SCAN_CAP);
+    // The demo clinic (convex/demo.ts) is on Admin › Demo
+    const clinics = (await ctx.db.query("clinics").order("desc").take(CLINIC_SCAN_CAP)).filter((c) => !c.isDemo);
     const base = await Promise.all(
       clinics.map(async (clinic) => {
         const [owner, approval] = await Promise.all([ctx.db.get(clinic.ownerId), approvalFor(ctx, clinic.ownerId)]);
