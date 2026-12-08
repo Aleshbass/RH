@@ -45,6 +45,7 @@ const STATIC_ROUTES: StaticRoute[] = [
   { path: '/rehabify-access', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/about', changeFrequency: 'monthly', priority: 0.7 },
   { path: '/contact', changeFrequency: 'yearly', priority: 0.5 },
+  { path: '/help', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/meet-joy', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/pay-later', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/careers', changeFrequency: 'weekly', priority: 0.5 },

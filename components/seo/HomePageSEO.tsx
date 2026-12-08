@@ -7,40 +7,11 @@
  */
 
 import { SITE_CONFIG } from '@/lib/seo/config';
+import { HOME_FAQS } from '@/lib/seo/homeFaqs';
 import { JsonLd, faqPageNode, organizationNode, websiteNode } from './StructuredData';
 
-/**
- * The questions and answers shown in the homepage FAQ section (components/landing/FAQ.tsx).
- * Keep word-for-word in sync with `faqData` there — structured data must match the page.
- */
-const HOMEPAGE_FAQS = [
-  {
-    question: 'How quickly can I get an appointment?',
-    answer: 'Most patients get matched and booked within 24 hours. Urgent cases often same-day.',
-  },
-  {
-    question: 'Do you work with my doctor?',
-    answer:
-      "Yes! If you're referred by a doctor, we send them progress updates with your permission. You can also share your session notes and recovery data.",
-  },
-  {
-    question: 'What if I need to cancel?',
-    answer:
-      'Cancel or reschedule up to 6 hours before your session with no penalty. Less than 6 hours = one-time warning, repeat cancellations may forfeit package discounts.',
-  },
-  {
-    question: 'How do packages work?',
-    answer: 'Book 4, 6, or 8 sessions together and save. Pay upfront, and lock in your schedule.',
-  },
-  {
-    question: 'Can I switch physiotherapists?',
-    answer: "Absolutely. If it's not the right fit after your first session, we'll rematch you at no extra cost.",
-  },
-  {
-    question: 'Do you accept HMO coverage?',
-    answer: 'Currently, we do not accept HMO coverage. We are actively working on bringing this to you soon.',
-  },
-] as const;
+// The homepage FAQ, word for word (lib/seo/homeFaqs.ts, shared with components/landing/FAQ.tsx)
+const HOMEPAGE_FAQS = HOME_FAQS;
 
 export function HomePageSEO() {
   return (

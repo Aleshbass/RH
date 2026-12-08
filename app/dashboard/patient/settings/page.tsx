@@ -591,7 +591,7 @@ export default function PatientSettingsPage() {
           <SettingRow
             icon={Download}
             title="Download your data"
-            info="A file with a copy of your profile, visits, bookings, check-ins, exercise programmes and logs, invoices, payments, loans and list of documents."
+            info="A file with a copy of your profile, visits, visit notes, treatment plans, bookings, check-ins, exercise programmes and logs, invoices, payments, loans and list of documents."
             description="Get a copy of everything we hold about you."
             control={
               <Button onClick={handleExport} disabled={exporting} className={cn(secondaryButtonClass, 'h-9 px-3')}>

@@ -104,6 +104,7 @@ const Footer = () => {
               <li><Link href="/rehabify-access" className="text-gray-300 hover:text-white transition-colors">Rehabify Access</Link></li>
               <li><Link href="/pay-later" className="text-gray-300 hover:text-white transition-colors">Pay Later</Link></li>
               <li><a href="/learn" className="text-gray-300 hover:text-white transition-colors">Rehabify Learn</a></li>
+              <li><Link href="/help" className="text-gray-300 hover:text-white transition-colors">Help centre</Link></li>
               <li><Link href="/contact" className="text-gray-300 hover:text-white transition-colors">Contact</Link></li>
             </ul>
           </div>
