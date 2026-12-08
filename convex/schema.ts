@@ -4080,6 +4080,8 @@ export default defineSchema({
       confirmedBy: v.optional(v.string()),
       confirmedAt: v.optional(v.number()),
       receiptUrl: v.optional(v.string()),
+      // What actually arrived, as the admin saw it (monthlySettlements.confirmBankTransferBooking)
+      amountReceivedKobo: v.optional(v.number()),
     })),
 
     // Booking status

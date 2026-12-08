@@ -106,6 +106,8 @@ export default function AdminBankTransfersPage() {
   const [senderName, setSenderName] = useState('')
   const [bankName, setBankName] = useState('')
   const [referenceNote, setReferenceNote] = useState('')
+  // What arrived in the bank, in naira; checked against the booking before confirming
+  const [received, setReceived] = useState('')
   const [checked, setChecked] = useState(false)
 
   const awaiting = useQueryUntyped(transfersApi.listAwaitingPayment, { limit: 100 }) as
@@ -141,6 +143,7 @@ export default function AdminBankTransfersPage() {
     setSenderName(row.patient.isGuest || row.patient.name === 'Patient' ? '' : row.patient.name)
     setBankName('')
     setReferenceNote('')
+    setReceived('')
     setChecked(false)
     setTarget(row)
   }
@@ -153,6 +156,17 @@ export default function AdminBankTransfersPage() {
       toast.error('Add the sender’s name and their bank')
       throw new Error('validation')
     }
+    const receivedNaira = Number(received.replace(/[^\d.]/g, ''))
+    if (!received.trim() || !Number.isFinite(receivedNaira) || receivedNaira <= 0) {
+      toast.error('Enter the amount that arrived')
+      throw new Error('validation')
+    }
+    if (receivedNaira * 100 < target.serviceAmountKobo) {
+      toast.error('Less than the booking price arrived', {
+        description: `${formatKobo(Math.round(receivedNaira * 100))} arrived for ${formatKobo(target.serviceAmountKobo)}. Ask the patient to send the rest first.`,
+      })
+      throw new Error('validation')
+    }
     if (!checked) {
       toast.error('Tick the box once you’ve seen the money in Rehabify’s account')
       throw new Error('validation')
@@ -163,6 +177,7 @@ export default function AdminBankTransfersPage() {
         senderName: sender,
         bankName: bank,
         referenceNote: referenceNote.trim() || undefined,
+        amountReceivedNaira: receivedNaira,
       })) as { success: boolean; transferRef?: string; reason?: string }
       if (!result.success) {
         playSound('error')
@@ -463,6 +478,26 @@ export default function AdminBankTransfersPage() {
                   ))}
                 </datalist>
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bt-amount">Amount that arrived (₦)</Label>
+              <Input
+                id="bt-amount"
+                inputMode="decimal"
+                value={received}
+                onChange={(e) => setReceived(e.target.value)}
+                placeholder={String(target.serviceAmountKobo / 100)}
+                className={inputClass}
+                maxLength={14}
+              />
+              {(() => {
+                const n = Number(received.replace(/[^\d.]/g, ''))
+                if (!received.trim() || !Number.isFinite(n) || n <= 0) return null
+                const diff = Math.round(n * 100) - target.serviceAmountKobo
+                if (diff < 0) return <p className="text-xs font-medium text-[#be123c]">{formatKobo(-diff)} short: ask the patient to send the rest first.</p>
+                if (diff > 0) return <p className="text-xs font-medium text-amber-700">{formatKobo(diff)} extra: admins will be asked to send it back.</p>
+                return <p className="text-xs text-neutral-500">Matches the booking.</p>
+              })()}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="bt-ref">Transfer reference or narration (optional)</Label>

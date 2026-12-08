@@ -20,6 +20,7 @@ import { publicCommissionStatus } from "./helpers/partnerLedger";
 import { verifyPaystackSignature } from "./helpers/paystackSignature";
 import { currentPaystackMode } from "./helpers/paystackMode";
 import { completeMarketplaceBookingCore } from "./marketplace/booking";
+import { notifyAllAdmins } from "./helpers/adminAlerts";
 import {
   DEFAULT_REVENUE_SETTINGS,
   calculatePaystackOutboundFee,
@@ -321,7 +322,14 @@ export const generatePartnerInvoice = query({
 
 /** Admin confirms a marketplace booking was paid by direct bank transfer. */
 export const confirmBankTransferBooking = mutation({
-  args: { bookingId: v.id("marketplaceBookings"), senderName: v.string(), bankName: v.string(), referenceNote: v.optional(v.string()) },
+  args: {
+    bookingId: v.id("marketplaceBookings"),
+    senderName: v.string(),
+    bankName: v.string(),
+    referenceNote: v.optional(v.string()),
+    /** What arrived in the bank, checked against the booking (owner, 8 Dec 2026) */
+    amountReceivedNaira: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx, "monthlySettlements:confirmBankTransferBooking");
     const booking = await ctx.db.get(args.bookingId);
@@ -330,6 +338,19 @@ export const confirmBankTransferBooking = mutation({
     if (!booking.physiotherapistId) throw new ConvexError("Booking has not been assigned to a physiotherapist yet.");
     // Joy bookings wait for the physio to accept after payment; they're confirmed through Joy's flow
     if (booking.sourceSystem === "joy_ai") throw new ConvexError("Confirm Joy payments from the Joy bookings screen.");
+    // The amount that arrived must cover the booking; anything extra is flagged for a refund
+    const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG")}`;
+    const dueKobo = booking.serviceAmount;
+    let receivedKobo: number | undefined;
+    if (args.amountReceivedNaira !== undefined) {
+      receivedKobo = Math.round(args.amountReceivedNaira * 100);
+      if (!Number.isFinite(receivedKobo) || receivedKobo <= 0) throw new ConvexError("Enter the amount that arrived.");
+      if (receivedKobo < dueKobo) {
+        throw new ConvexError(
+          `${naira(receivedKobo)} arrived but ${naira(dueKobo)} is due (${naira(dueKobo - receivedKobo)} short). Ask the patient to send the rest, then confirm once it's all in.`
+        );
+      }
+    }
     const transferRef = `TXFR-${Date.now()}-${randomString(6, "ABCDEFGHJKMNPQRSTUVWXYZ23456789")}`;
     await ctx.db.patch(booking._id, {
       bankTransferDetails: {
@@ -337,8 +358,17 @@ export const confirmBankTransferBooking = mutation({
         bankName: args.bankName,
         confirmedBy: adminDisplayName(admin.user),
         confirmedAt: Date.now(),
+        ...(receivedKobo !== undefined ? { amountReceivedKobo: receivedKobo } : {}),
       },
     });
+    if (receivedKobo !== undefined && receivedKobo > dueKobo) {
+      await notifyAllAdmins(ctx, {
+        title: `Overpaid by ${naira(receivedKobo - dueKobo)}: refund by bank transfer`,
+        body: `Booking ${booking.bookingCode ?? booking._id}: ${naira(receivedKobo)} arrived for ${naira(dueKobo)}. Send the extra back to ${args.senderName} (${args.bankName}).`,
+        link: "/dashboard/admin/bank-transfers",
+        priority: "high",
+      });
+    }
     const result = await completeMarketplaceBookingCore(ctx, booking._id, {
       paymentReference: transferRef,
       paymentMethod: "bank_transfer",
