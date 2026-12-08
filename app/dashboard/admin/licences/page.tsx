@@ -5,7 +5,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import { BadgeCheck, ExternalLink } from '@/components/icons'
+import { BadgeCheck, ExternalLink, Mail } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,6 +27,18 @@ type Data = {
     fileUrl: string | null
     submittedAt: number
   }[]
+  recent: {
+    _id: Id<'licenceRenewals'>
+    name: string
+    licenseNumber: string
+    expiryDate: string
+    status: 'approved' | 'rejected'
+    submittedAt: number
+    decidedAt: number | null
+    decidedBy: string | null
+    note: string | null
+    fileUrl: string | null
+  }[]
   expiring: {
     userId: Id<'users'>
     name: string
@@ -36,6 +48,8 @@ type Data = {
     listed: boolean
     pausedForLicence: boolean
     renewalWaiting: boolean
+    hasEmail: boolean
+    emailedAt: number | null
   }[]
 }
 
@@ -46,6 +60,9 @@ const decideRef = makeFunctionReference<'mutation', { renewalId: Id<'licenceRene
 )
 const pauseRef = makeFunctionReference<'mutation', { userId: Id<'users'>; paused: boolean }, { success: boolean }>('licences:setListingPausedForLicence')
 const autoRef = makeFunctionReference<'mutation', { on: boolean }, { success: boolean }>('licences:setLicenceAutoPause')
+// Owner 8 Dec: email physios about their expired (or expiring) licence
+const emailRef = makeFunctionReference<'mutation', { userIds: Id<'users'>[] }, { sent: number; skipped: number }>('licences:emailLicenceReminder')
+const RECENT_MS = 3 * 24 * 60 * 60 * 1000
 
 const pretty = (date: string) => format(new Date(`${date}T12:00:00Z`), 'd MMM yyyy')
 
@@ -57,6 +74,7 @@ export default function AdminLicencesPage() {
   const data = useQuery(listRef, {})
   const decide = useMutation(decideRef)
   const pause = useMutation(pauseRef)
+  const sendEmails = useMutation(emailRef)
   const setAuto = useMutation(autoRef)
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -147,7 +165,56 @@ export default function AdminLicencesPage() {
 
           <Panel>
             <div className="px-5 pt-5 sm:px-6">
+              <h2 className="text-base font-semibold">Recent renewals</h2>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                Licences physios re-uploaded in the last 90 days (Settings › Documents › Licence), and who checked them.
+              </p>
+            </div>
+            {data.recent.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-neutral-500 sm:px-6">None yet.</p>
+            ) : (
+              <ul className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                {data.recent.map((r) => (
+                  <li key={r._id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm sm:px-6">
+                    <div className="min-w-0">
+                      <span className="font-semibold">{r.name}</span>{' '}
+                      <StatusBadge tone={r.status === 'approved' ? 'green' : 'red'}>{r.status === 'approved' ? 'Approved' : 'Declined'}</StatusBadge>
+                      <p className="text-xs text-neutral-500">
+                        Uploaded {format(r.submittedAt, 'd MMM yyyy, HH:mm')} · No. {r.licenseNumber} · valid to {pretty(r.expiryDate)}
+                        {r.decidedAt ? ` · ${r.status === 'approved' ? 'approved' : 'declined'} ${format(r.decidedAt, 'd MMM, HH:mm')}${r.decidedBy ? ` by ${r.decidedBy}` : ''}` : ''}
+                        {r.note ? ` · "${r.note}"` : ''}
+                      </p>
+                    </div>
+                    {r.fileUrl && (
+                      <a href={r.fileUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-semibold underline underline-offset-4">
+                        <ExternalLink className="h-3.5 w-3.5" /> Licence file
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5 sm:px-6">
               <h2 className="text-base font-semibold">Expired or expiring in 60 days</h2>
+              {(() => {
+                const toEmail = data.expiring.filter((e) => e.daysLeft < 0 && e.hasEmail && !e.renewalWaiting && !(e.emailedAt && Date.now() - e.emailedAt < RECENT_MS))
+                return toEmail.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === 'email-all'}
+                    onClick={() => {
+                      if (!window.confirm(`Email all ${toEmail.length} physios whose licence has expired, asking them to upload the renewed one?`)) return
+                      void run('email-all', () => sendEmails({ userIds: toEmail.map((e) => e.userId) }), `Emails on their way to ${toEmail.length} physios`)
+                    }}
+                  >
+                    <Mail className="mr-1.5 h-3.5 w-3.5" /> Email all expired ({toEmail.length})
+                  </Button>
+                ) : null
+              })()}
             </div>
             {data.expiring.length === 0 ? (
               <EmptyState icon={<BadgeCheck />} title="All licences are current" description="Nobody’s licence runs out in the next 60 days." />
@@ -165,8 +232,14 @@ export default function AdminLicencesPage() {
                         {e.renewalWaiting && <StatusBadge tone="amber">Renewal sent</StatusBadge>}
                         {e.pausedForLicence && <StatusBadge tone="red">Paused</StatusBadge>}
                         {!e.listed && !e.pausedForLicence && <StatusBadge>Not listed</StatusBadge>}
+                        {e.emailedAt && <StatusBadge tone="teal">Emailed {format(e.emailedAt, 'd MMM')}</StatusBadge>}
                       </span>
                     </div>
+                    {e.hasEmail && !e.renewalWaiting && !(e.emailedAt && Date.now() - e.emailedAt < RECENT_MS) && (
+                      <Button size="sm" variant="ghost" disabled={busy === `mail-${e.userId}`} onClick={() => void run(`mail-${e.userId}`, () => sendEmails({ userIds: [e.userId] }), `Email sent to ${e.name}`)}>
+                        <Mail className="mr-1.5 h-3.5 w-3.5" /> Email
+                      </Button>
+                    )}
                     {e.daysLeft < 0 &&
                       (e.pausedForLicence ? (
                         <Button size="sm" variant="outline" disabled={busy === e.userId} onClick={() => void run(e.userId, () => pause({ userId: e.userId, paused: false }), 'Listing restored')}>

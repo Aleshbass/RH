@@ -683,6 +683,17 @@ export const completeUserProfile = mutation({
           else physioData.timeZone = undefined;
         }
         if (physioData.timeZone !== undefined && !isValidTimeZone(physioData.timeZone)) physioData.timeZone = undefined;
+        // Once approved, the licence number and expiry only change through a checked renewal
+        // (Settings › Documents › Licence, licences.submitLicenceRenewal), never by re-sending the application
+        if (user.physiotherapistProfileId && (physioData.licenseNumber !== undefined || physioData.licenseExpiryDate !== undefined)) {
+          const current = await ctx.db.get(user.physiotherapistProfileId);
+          const changed =
+            (physioData.licenseNumber !== undefined && (physioData.licenseNumber ?? "").trim() !== (current?.licenseNumber ?? "").trim()) ||
+            (physioData.licenseExpiryDate !== undefined && (physioData.licenseExpiryDate ?? "").slice(0, 10) !== (current?.licenseExpiryDate ?? "").slice(0, 10));
+          if (changed && current?.licenseNumber && (await isApproved(ctx, user._id))) {
+            throw new ConvexError("Your licence is checked by our team. Upload your renewed licence in Settings › Documents to change it.");
+          }
+        }
         if (physioData.practiceMode) physioData.isAvailableOnMarketplace = physioData.practiceMode !== "independent";
         let physioProfileId: Id<"physiotherapistProfiles">;
         try {

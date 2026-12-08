@@ -16,6 +16,16 @@ import { getOpsSetting, OPS_KEYS, setOpsSetting } from "./helpers/opsSettings";
 import { notifyAllAdmins } from "./helpers/adminAlerts";
 import { insertNotification } from "./helpers/pushNotify";
 import { zonedDateKey } from "./helpers/lagosTime";
+import { makeFunctionReference } from "convex/server";
+import { appLink } from "./helpers/appUrl";
+import { isPlaceholderUser } from "./helpers/whatsappLink";
+
+const sendCareEmailRef = makeFunctionReference<
+  "action",
+  { to: string; subject: string; greetingName?: string; heading: string; paragraphs: string[]; buttonLabel?: string; buttonUrl?: string; footnote?: string }
+>("actions/emails/sendPatientCareEmail:sendPatientCareEmail");
+/** Don't email the same physio about their licence again within this many days */
+const LICENCE_EMAIL_GAP_DAYS = 3;
 
 const DAY = 24 * 60 * 60 * 1000;
 const LICENCE_DOCS = new Set(["mrtbLicense", "practicingLicense", "licenseDocument"]);
@@ -155,6 +165,29 @@ export const listLicences = query({
         submittedAt: r.submittedAt,
       });
     }
+    // Renewals decided in the last 90 days: who uploaded, when, and who checked it
+    const since = Date.now() - 90 * DAY;
+    const decided = [
+      ...(await ctx.db.query("licenceRenewals").withIndex("by_status", (q) => q.eq("status", "approved")).order("desc").take(150)),
+      ...(await ctx.db.query("licenceRenewals").withIndex("by_status", (q) => q.eq("status", "rejected")).order("desc").take(50)),
+    ].filter((r) => (r.decidedAt ?? r.submittedAt) >= since);
+    const recent = [];
+    for (const r of decided) {
+      const [person, doc, checker] = await Promise.all([nameOf(r.userId), r.documentId ? ctx.db.get(r.documentId) : null, r.decidedBy ? ctx.db.get(r.decidedBy) : null]);
+      recent.push({
+        _id: r._id,
+        name: person?.name ?? "Physio",
+        licenseNumber: r.licenseNumber,
+        expiryDate: r.expiryDate,
+        status: r.status,
+        submittedAt: r.submittedAt,
+        decidedAt: r.decidedAt ?? null,
+        decidedBy: checker ? `${checker.firstName ?? ""} ${checker.lastName ?? ""}`.trim() || "An admin" : null,
+        note: r.note ?? null,
+        fileUrl: doc ? await ctx.storage.getUrl(doc.storageId) : null,
+      });
+    }
+    recent.sort((a, b) => (b.decidedAt ?? b.submittedAt) - (a.decidedAt ?? a.submittedAt));
     const pendingUsers = new Set(pendingRows.map((r) => r.userId as string));
     const expiring = [];
     for (const p of profiles) {
@@ -171,11 +204,14 @@ export const listLicences = query({
         listed: p.isAvailableOnMarketplace !== false,
         pausedForLicence: Boolean(p.listingPausedForLicence),
         renewalWaiting: pendingUsers.has(p.userId),
+        hasEmail: Boolean(person.email),
+        emailedAt: p.licenceEmailedAt ?? null,
       });
     }
     return {
       autoPause: await getOpsSetting(ctx, OPS_KEYS.licenceAutoPause, false),
       pending: pending.sort((a, b) => a.submittedAt - b.submittedAt),
+      recent,
       expiring: expiring.sort((a, b) => a.daysLeft - b.daysLeft),
       // Who the daily check would pause now (lapsed, listed, nothing waiting)
       wouldPause: expiring.filter((e) => e.daysLeft < 0 && e.listed && !e.renewalWaiting).length,
@@ -261,6 +297,84 @@ export const setLicenceAutoPause = mutation({
       timestamp: Date.now(),
     });
     return { success: true };
+  },
+});
+
+/**
+ * Admin › Licences (owner, 8 Dec 2026): email physios whose licence has expired or is about to,
+ * asking them to upload the renewed licence. Skips anyone with a renewal waiting, no real email,
+ * a demo account, or an email from us in the last few days. Bell notification too.
+ */
+export const emailLicenceReminder = mutation({
+  args: { userIds: v.array(v.id("users")) },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx, "licences:emailLicenceReminder");
+    if (args.userIds.length > 300) throw new ConvexError("Email up to 300 at a time.");
+    const now = Date.now();
+    let sent = 0;
+    let skipped = 0;
+    for (const userId of args.userIds) {
+      const user = await ctx.db.get(userId);
+      const profile = await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", userId)).first();
+      const left = daysLeft(profile?.licenseExpiryDate);
+      const recent = profile?.licenceEmailedAt !== undefined && now - profile.licenceEmailedAt < LICENCE_EMAIL_GAP_DAYS * DAY;
+      if (
+        !user ||
+        !profile ||
+        left === null ||
+        user.isDemo ||
+        !user.email ||
+        isPlaceholderUser(user) ||
+        recent ||
+        (await pendingRenewal(ctx, userId))
+      ) {
+        skipped++;
+        continue;
+      }
+      const date = profile.licenseExpiryDate!.slice(0, 10);
+      const pretty = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      const expired = left < 0;
+      await ctx.scheduler.runAfter(0, sendCareEmailRef, {
+        to: user.email,
+        subject: expired ? "Your practising licence has expired" : "Your practising licence expires soon",
+        greetingName: user.firstName ?? undefined,
+        heading: expired ? "Please upload your renewed licence" : "Time to renew your licence",
+        paragraphs: [
+          expired
+            ? `Our records show your practising licence expired on ${pretty}. To keep seeing patients through Rehabify, upload your renewed licence and its new expiry date.`
+            : `Your practising licence expires on ${pretty}. Upload your renewed licence and its new expiry date as soon as you have it, so patients can keep booking you.`,
+          "It takes a minute in Settings › Documents. Our team checks it, usually the same day.",
+        ],
+        buttonLabel: "Upload my renewed licence",
+        buttonUrl: appLink("/dashboard/physiotherapist/settings/documents"),
+        footnote: "Already renewed? Upload it anyway so our records match. Questions? Reply to this email.",
+      });
+      await insertNotification(ctx, {
+        userId,
+        type: "licence_expiring",
+        priority: "high",
+        status: "pending",
+        payload: {
+          title: expired ? "Your licence has expired" : "Your licence expires soon",
+          body: "Upload your renewed licence in Settings › Documents.",
+          link: "/dashboard/physiotherapist/settings/documents",
+        },
+        createdAt: now,
+      });
+      await ctx.db.patch(profile._id, { licenceEmailedAt: now });
+      sent++;
+    }
+    await ctx.db.insert("systemLogs", {
+      type: "admin_action",
+      userId: admin._id,
+      actorUserId: admin._id,
+      action: "licence_reminder_emails",
+      targetEntityType: "licences",
+      targetEntityId: "physios",
+      details: { sent, skipped },
+      timestamp: now,
+    });
+    return { sent, skipped };
   },
 });
 

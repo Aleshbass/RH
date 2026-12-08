@@ -834,6 +834,8 @@ export default defineSchema({
     listingPausedForLicence: v.optional(v.boolean()),
     // The expiry date admins were last warned about, 30 days ahead (licences.sweepLapsedLicences)
     licenceSoonAlertedFor: v.optional(v.string()),
+    // When an admin last emailed them about their licence (licences.emailLicenceReminder)
+    licenceEmailedAt: v.optional(v.number()),
     cpdPoints: v.optional(v.float64()),
     yearsOfExperience: v.optional(v.float64()),
     availabilitySchedule: v.optional(v.any()), // More complex availability rules
