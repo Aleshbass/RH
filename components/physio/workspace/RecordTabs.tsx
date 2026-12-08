@@ -20,6 +20,7 @@ import { NoteDrawer, type EditableNote } from './WorkspaceDrawers'
 import { NoteHistoryDrawer } from './NoteHistoryDrawer'
 import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
 import { ShareNoteDialog, type ShareableNote } from './ShareNoteDialog'
+import { RecordPaymentReceived } from '@/components/physio/billing/RecordPaymentReceived'
 import { DocumentManager, type DocumentType, type ManagedDocument } from '@/components/patient-documents/DocumentManager'
 import { MeasureList } from '@/components/physio/notes/MeasureList'
 import { NOTE_TYPE_LABELS, previousBySeries, type ClinicalNote } from '@/components/physio/notes/progress'
@@ -772,10 +773,14 @@ export function PaymentsTab({ workspace, onRequest }: { workspace: Workspace; on
         title="Invoices"
         actions={
           isActive && (
-            <Button size="sm" className={primaryButtonClass} onClick={onRequest}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              Request payment
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {/* A clinic's patients are billed by the clinic */}
+              {!workspace.careTeam && <RecordPaymentReceived patientId={workspace.patient._id} patientName={workspace.patient.firstName ?? undefined} />}
+              <Button size="sm" className={primaryButtonClass} onClick={onRequest}>
+                <Plus className="mr-1.5 h-4 w-4" />
+                Request payment
+              </Button>
+            </div>
           )
         }
       >

@@ -10,7 +10,7 @@ import { recordInvoicePartnerCommission, reverseCommissionsForPayment } from "./
 import { getAuthenticatedUser } from "./auth";
 import { isServerCaller } from "./helpers/serverSecret";
 import { canUseArea, clinicInvoiceMoney, insertClinicInvoice, resolveClinicMember } from "./clinicTools";
-import { requireClinicCareAccess } from "./helpers/careAccess";
+import { findRelationship, requireClinicCareAccess } from "./helpers/careAccess";
 import { isRehabifyCare } from "./rehabifyFollowUps";
 import { isRehabifyCareInvoice, rehabifyCarePayoutKobo } from "./helpers/marketplaceInvoices";
 import { alertAdminsOfPayment } from "./helpers/adminPaymentAlerts";
@@ -1324,6 +1324,58 @@ export const processPatientPayment = mutation({
  * Record a payment from the physiotherapist dashboard (full or partial)
  * Proxies to processPatientPayment to reuse validation and notifications.
  */
+/**
+ * An independent physio records money a patient has already paid them (cash, transfer, POS),
+ * without sending an invoice first (owner, 8 Dec 2026). It's saved as a paid invoice with a
+ * receipt for the patient, so it shows in billing, earnings and the patient's record. Rehabify
+ * patients pay through Rehabify, and a clinic's patients are recorded in the clinic's Billing.
+ */
+export const recordPaymentReceived = mutation({
+  args: {
+    patientId: v.id("users"),
+    amountNaira: v.number(),
+    description: v.optional(v.string()),
+    method: v.union(v.literal("cash"), v.literal("bank_transfer"), v.literal("pos"), v.literal("other")),
+    paidAt: v.optional(v.number()),
+    appointmentId: v.optional(v.id("appointments")),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError("Please sign in again.");
+    const physio = await ctx.db.query("users").withIndex("by_clerk_id", (q: any) => q.eq("clerkId", identity.subject)).unique();
+    if (!physio || physio.role !== "physiotherapist") throw new ConvexError("Only physiotherapists can record payments here.");
+    const relationship = await findRelationship(ctx, physio._id, args.patientId);
+    if (!relationship || relationship.status !== "active") throw new ConvexError("This isn't one of your patients.");
+    if (relationship.clinicId) throw new ConvexError("This is your clinic's patient: record the payment in the clinic's Billing.");
+    if (await isRehabifyCare(ctx, args.patientId, physio._id)) {
+      throw new ConvexError("This is a Rehabify patient, so they pay through Rehabify, not to you directly.");
+    }
+    const amountKobo = Math.round(args.amountNaira * 100);
+    if (!Number.isFinite(amountKobo) || amountKobo <= 0 || amountKobo > 1_000_000_000) throw new ConvexError("Enter the amount you received.");
+    const now = Date.now();
+    const paidAt = args.paidAt ?? now;
+    if (!Number.isFinite(paidAt) || paidAt > now + 60 * 60 * 1000 || paidAt < now - 365 * 24 * 60 * 60 * 1000) {
+      throw new ConvexError("Pick when you were paid: today or in the last year.");
+    }
+    if (args.appointmentId) {
+      const visit = await ctx.db.get(args.appointmentId);
+      if (!visit || visit.patientId !== args.patientId || visit.physiotherapistId !== physio._id) throw new ConvexError("That visit isn't one of this patient's visits with you.");
+    }
+    const description = args.description?.trim().slice(0, 200) || "Physiotherapy session";
+    const { invoiceId, invoiceNumber } = await insertPhysioInvoice(ctx, physio, {
+      patientId: args.patientId,
+      items: [{ description, quantity: 1, unitPrice: amountKobo, totalPrice: amountKobo }],
+      dueDate: paidAt,
+      appointmentIds: args.appointmentId ? [args.appointmentId] : undefined,
+      notify: false,
+    });
+    const invoice = await ctx.db.get(invoiceId);
+    if (!invoice) throw new ConvexError("Couldn't save the payment. Please try again.");
+    await settlePhysioInvoiceOffline(ctx, physio, invoice, args.method, paidAt);
+    return { invoiceId, invoiceNumber };
+  },
+});
+
 export const recordPayment = mutation({
   args: {
     invoiceId: v.id("invoices"),

@@ -25,6 +25,7 @@ import { CreateInvoiceModal } from '@/components/dashboard/physiotherapist/modal
 import { EmptyState, PageContainer, PageHeader, Panel, StatTile, StatusBadge, primaryButtonClass } from '@/components/physio/ui';
 import { PaystackTestModeBanner } from '@/components/billing/PaystackTestModeBanner';
 import { PhysioBillingTabs } from '@/components/clinic/billing/BillingTabs';
+import { RecordPaymentReceived } from '@/components/physio/billing/RecordPaymentReceived';
 import { programError } from '@/components/exercise-programs/errors';
 import { usePracticeMode } from '@/components/physio/practiceMode';
 import { useClinicMode } from '@/components/physio/clinicMode';
@@ -294,10 +295,14 @@ export default function BillingPage() {
             : 'Send an invoice and the patient gets a link to pay by card, transfer or USSD. Paid invoices go to the bank account in Settings → Payouts. Rehabify Care patients pay through Rehabify, so their sessions don’t need an invoice from you.'
         }
         actions={
-          <Button onClick={() => setCreating(true)} className={primaryButtonClass}>
-            <Plus className="mr-2 h-4 w-4" />
-            New invoice
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {/* Money a patient already paid them, with no invoice sent first (their own patients) */}
+            {!isClinicMember && <RecordPaymentReceived />}
+            <Button onClick={() => setCreating(true)} className={primaryButtonClass}>
+              <Plus className="mr-2 h-4 w-4" />
+              New invoice
+            </Button>
+          </div>
         }
       />
 
