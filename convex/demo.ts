@@ -233,6 +233,21 @@ export const setUp = action({
   },
 });
 
+/** The same as Set up, for the command line on a deploy (npx convex run --prod demo:setUpInternal). */
+export const setUpInternal = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ accounts: number }> => {
+    const state = await ctx.runQuery(readStateRef, {});
+    const clerkIds = { ...state.clerkIds };
+    for (const a of ACCOUNTS) {
+      if (!clerkIds[a.key]) clerkIds[a.key] = await clerkUserFor(emailFor(a.first, a.last), a.first, a.last);
+    }
+    await ctx.runMutation(writeStateRef, { patch: { clerkIds } });
+    await runReset(ctx);
+    return { accounts: ACCOUNTS.length };
+  },
+});
+
 export const reset = action({
   args: {},
   handler: async (ctx): Promise<{ started: boolean }> => {
