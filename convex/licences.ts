@@ -19,6 +19,7 @@ import { zonedDateKey } from "./helpers/lagosTime";
 import { makeFunctionReference } from "convex/server";
 import { appLink } from "./helpers/appUrl";
 import { isPlaceholderUser } from "./helpers/whatsappLink";
+import { platformAdminEmails } from "./helpers/adminRecipients";
 
 const sendCareEmailRef = makeFunctionReference<
   "action",
@@ -132,6 +133,20 @@ export const submitLicenceRenewal = mutation({
     });
     const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "A physiotherapist";
     await notifyAllAdmins(ctx, { title: "Licence renewal to check", body: `${name} uploaded a renewed licence (to ${expiryDate}).`, link: "/dashboard/admin/licences" });
+    // The team inboxes too (owner, 8 Dec 2026), so a renewal is checked even when nobody is in the admin console
+    for (const to of platformAdminEmails()) {
+      await ctx.scheduler.runAfter(0, sendCareEmailRef, {
+        to,
+        subject: `Licence renewal to check: ${name}`.slice(0, 150),
+        heading: "A physio uploaded a renewed licence",
+        paragraphs: [
+          `${name} uploaded their renewed practising licence (valid to ${expiryDate}) on ${new Date().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })}.`,
+          "Check the file and approve or decline it. Their licence date changes only once it's approved.",
+        ],
+        buttonLabel: "Check it in Admin › Licences",
+        buttonUrl: appLink("/dashboard/admin/licences"),
+      });
+    }
     return { success: true };
   },
 });
