@@ -20,7 +20,7 @@ import {
   Users,
 } from '@/components/icons'
 import { toast } from 'sonner'
-import { api } from '@/convex/_generated/api'
+import { makeFunctionReference } from 'convex/server'
 import type { Id } from '@/convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -56,6 +56,11 @@ import { cn } from '@/lib/utils'
 
 type Pending = { status: CohortStatus } | { delete: true } | null
 
+// Plain references: the generated 'api' type is at TypeScript's depth limit (TS2589)
+const setCohortStatusRef = makeFunctionReference<'mutation', { cohortId: Id<'learnCohorts'>; status: CohortStatus }, { closedOthers: number }>('learn:adminSetCohortStatus')
+const adminOverviewRef = makeFunctionReference<'query', Record<string, never>, AdminOverview>('learn:adminOverview')
+const deleteCohortRef = makeFunctionReference<'mutation', { cohortId: Id<'learnCohorts'> }, null>('learn:adminDeleteCohort')
+
 function Visibility({ on, label, detail }: { on: boolean; label: string; detail: string }) {
   return (
     <li className="flex items-start gap-2.5">
@@ -75,8 +80,8 @@ function Visibility({ on, label, detail }: { on: boolean; label: string; detail:
 }
 
 function PublishCard({ cohort, onDeleted }: { cohort: AdminCohort; onDeleted: () => void }) {
-  const setStatus = useMutation(api.learn.adminSetCohortStatus)
-  const remove = useMutation(api.learn.adminDeleteCohort)
+  const setStatus = useMutation(setCohortStatusRef)
+  const remove = useMutation(deleteCohortRef)
   const [pending, setPending] = useState<Pending>(null)
 
   const live = cohort.status === 'live'
@@ -279,7 +284,7 @@ function CohortPicker({
 }
 
 export default function AdminLearnPage() {
-  const overview = useQuery(api.learn.adminOverview, {}) as AdminOverview | undefined
+  const overview = useQuery(adminOverviewRef, {})
   const [selectedId, setSelectedId] = useState<Id<'learnCohorts'> | 'new' | null>(null)
   const [tab, setTab] = useState('details')
 
