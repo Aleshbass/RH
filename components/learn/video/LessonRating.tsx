@@ -216,11 +216,15 @@ export function LessonRating({
       <div
         ref={wrapRef}
         className="relative"
-        onMouseEnter={() => {
+        // Hover opens the choices for a real mouse only (a tap's fake mouse events would open and
+        // then the tap itself would close them)
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse') return
           window.clearTimeout(closeTimer.current)
           if (!asking) setOpen(true)
         }}
-        onMouseLeave={() => {
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'mouse') return
           closeTimer.current = window.setTimeout(() => setOpen(false), 250)
         }}
       >

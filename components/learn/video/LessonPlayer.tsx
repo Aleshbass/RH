@@ -52,6 +52,8 @@ type LessonId = Id<'learnVideoLessons'>
 const SAVE_EVERY_MS = 15_000
 const NEXT_COUNTDOWN = 6
 const HIDE_CONTROLS_MS = 2800
+// Phones: longer, so there's time to reach a button after the tap that showed them
+const HIDE_CONTROLS_TOUCH_MS = 4500
 
 export function ProgressBar({ value, className, tone = 'ink' }: { value: number; className?: string; tone?: 'ink' | 'light' }) {
   return (
@@ -459,7 +461,7 @@ function Stage({
   const poke = useCallback(() => {
     setShown(true)
     window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => setShown(false), HIDE_CONTROLS_MS)
+    hideTimer.current = window.setTimeout(() => setShown(false), lastPointer.current === 'touch' ? HIDE_CONTROLS_TOUCH_MS : HIDE_CONTROLS_MS)
   }, [])
   useEffect(() => {
     if (keepShown) {
@@ -742,7 +744,9 @@ function Stage({
   }
 
   // Taps on our own videos: a click plays or pauses (double-click: full screen); on a phone a tap
-  // shows or hides the controls and a double-tap on either side skips 10 seconds
+  // shows or hides the controls and a double-tap on either side skips 10 seconds.
+  // Whether a tap hides or shows is decided by what was on screen when the finger lifted: the
+  // browser's follow-up events for the same tap (a mouse move, focus) mustn't count as "showing".
   const onTap = (e: ReactPointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     const x = r.width ? (e.clientX - r.left) / r.width : 0.5
@@ -756,13 +760,20 @@ function Stage({
       tapRef.current = { at: now, side, chain: true }
       return
     }
-    const timer = window.setTimeout(() => {
-      if (shownRef.current && !engine.paused()) {
+    const wasShown = shownRef.current && !engine.paused()
+    const act = () => {
+      if (wasShown) {
         window.clearTimeout(hideTimer.current)
         setShown(false)
       } else poke()
-    }, 280)
-    tapRef.current = { at: now, side, chain: false, timer }
+    }
+    // The middle has no double-tap, so it answers at once; the sides wait to see if a second tap comes
+    if (side === 'mid') {
+      act()
+      tapRef.current = { at: now, side, chain: false }
+      return
+    }
+    tapRef.current = { at: now, side, chain: false, timer: window.setTimeout(act, 280) }
   }
 
   const hasMedia = isYoutube ? !error : Boolean((source || stream) && !error)
@@ -792,8 +803,25 @@ function Stage({
         tabIndex={-1}
         role="region"
         aria-label={`Lesson video: ${lesson.title}. Press question mark for keyboard shortcuts.`}
-        onMouseMove={variant === 'overlay' ? poke : undefined}
-        onFocusCapture={variant === 'overlay' ? poke : undefined}
+        onPointerDownCapture={(e) => {
+          lastPointer.current = e.pointerType
+        }}
+        // A real mouse moving shows the controls (phones send a fake mouse move after each tap: ignored)
+        onPointerMove={
+          variant === 'overlay'
+            ? (e) => {
+                if (e.pointerType === 'mouse') poke()
+              }
+            : undefined
+        }
+        // Keyboard focus on a control shows them; the frame itself taking focus from a tap doesn't
+        onFocusCapture={
+          variant === 'overlay'
+            ? (e) => {
+                if (e.target !== e.currentTarget) poke()
+              }
+            : undefined
+        }
         className={cn(
           'group/frame relative overflow-hidden bg-rh-ink outline-none',
           full ? 'flex h-full w-full flex-col bg-black' : 'rounded-[1.5rem] shadow-soft sm:rounded-[1.75rem]',
@@ -860,9 +888,6 @@ function Stage({
             <div
               className="absolute inset-0 z-[1]"
               aria-hidden
-              onPointerDown={(e) => {
-                lastPointer.current = e.pointerType
-              }}
               onPointerUp={(e) => {
                 if (e.pointerType === 'touch') onTap(e)
               }}
