@@ -1,32 +1,57 @@
 'use client'
 
 /**
- * The lesson player: a signed, expiring video link (or YouTube's privacy-enhanced player for
- * YouTube lessons), resume where you left off, progress saved as you watch, and the next lesson
- * queued at the end.
+ * The lesson player: a signed, expiring video link or a protected stream (or YouTube's
+ * privacy-enhanced player for YouTube lessons), resume where you left off, progress saved as you
+ * watch, and the next lesson queued at the end.
+ *
+ * Dec 2026: our own controls (PlayerControls.tsx) instead of each browser's: ±10 s (double-tap the
+ * sides on a phone), a timeline with chapters, speed, captions from the transcript, quality with a
+ * data saver, full screen that keeps the learner's name on protected videos (iPhones included),
+ * keyboard shortcuts, a Netflix-style rating, and chapters + transcript under the video.
  */
 
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
-import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Loader2, Maximize, Play, RotateCcw } from '@/components/icons'
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Loader2, Play, RotateCcw, RotateCw } from '@/components/icons'
 import { examApi, examPath } from '../exams/examApi'
 import { TutorPanel } from '../exams/TutorPanel'
 import { errorMessage } from '@/components/partners/portal/shared'
 import type { Id } from '@/convex/_generated/dataModel'
+import { buildCues, cueAt, keyAction, nextRate, type PlayerAction } from '@/lib/learn/player'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { displayFont, pillLime, pillOutline } from '../shared'
-import { ProtectedStream, toggleFrameFullscreen, type HlsStream } from './ProtectedStream'
+import { LessonRating } from './LessonRating'
+import {
+  CaptionLine,
+  ControlBar,
+  ShortcutsPanel,
+  YT_ENDED,
+  YT_PAUSED,
+  YT_PLAYING,
+  createEngine,
+  useCoarsePointer,
+  useMediaState,
+  usePlayerPrefs,
+  type PlayerCtl,
+  type QualityPref,
+  type YouTubePlayer,
+} from './PlayerControls'
+import { playerApi, type LessonExtras } from './playerApi'
+import { ProtectedStream, toggleFrameFullscreen, type HlsQuality, type HlsStream } from './ProtectedStream'
+import { TranscriptPanel } from './TranscriptPanel'
 import { formatClock, formatLength, imagekitLoader, videoApi, type VideoCourse } from './videoApi'
 
 type LessonId = Id<'learnVideoLessons'>
 
 const SAVE_EVERY_MS = 15_000
 const NEXT_COUNTDOWN = 6
+const HIDE_CONTROLS_MS = 2800
 
 export function ProgressBar({ value, className, tone = 'ink' }: { value: number; className?: string; tone?: 'ink' | 'light' }) {
   return (
@@ -119,17 +144,9 @@ export function LessonList({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// YouTube lessons: YouTube's IFrame API, so position, pause and end report like a <video>
+// YouTube lessons: YouTube's IFrame API (its own controls hidden), so position, pause and end
+// report like a <video> and our controls drive it
 // ─────────────────────────────────────────────────────────────────────────────
-
-type YouTubePlayer = {
-  getCurrentTime: () => number
-  getDuration: () => number
-  getPlayerState: () => number
-  seekTo: (seconds: number, allowSeekAhead: boolean) => void
-  playVideo: () => void
-  destroy: () => void
-}
 
 type YouTubeApi = {
   Player: new (
@@ -142,10 +159,6 @@ type YouTubeApi = {
     }
   ) => YouTubePlayer
 }
-
-const YT_PLAYING = 1
-const YT_PAUSED = 2
-const YT_ENDED = 0
 
 let youtubeApi: Promise<YouTubeApi> | null = null
 
@@ -213,7 +226,8 @@ function YoutubeFrame({
         playerRef.current = new YT.Player(target, {
           videoId,
           host: 'https://www.youtube-nocookie.com',
-          playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1 },
+          // Our controls drive the player; YouTube's own bar, keys and full screen are off
+          playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, cc_load_policy: 0 },
           events: {
             onReady: () => handlers.current.onReady(),
             onStateChange: ({ data }) => {
@@ -243,11 +257,13 @@ function YoutubeFrame({
   return <div ref={host} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full" />
 }
 
-/** Lets the page around the player jump the video (tutor links) and read where it is. */
-export type PlayerControls = { seek: (sec: number) => void; time: () => number }
+/** Lets the page around the player jump the video (tutor links, transcript) and read where it is. */
+export type PlayerControls = { seek: (sec: number, opts?: { scroll?: boolean }) => void; time: () => number }
 
 /** This lesson's check (a few questions after the lesson), when it has one. */
 type LessonCheckInfo = { questions: number; passed: boolean; bestPct: number | null }
+
+type TapState = { at: number; side: 'back' | 'mid' | 'forward'; chain: boolean; timer?: number }
 
 /** Everything that belongs to one lesson; keyed by lesson so it starts fresh on every switch. */
 function Stage({
@@ -259,6 +275,7 @@ function Stage({
   controls,
   check,
   onStartCheck,
+  extras,
 }: {
   course: VideoCourse
   lessonId: LessonId
@@ -270,6 +287,8 @@ function Stage({
   controls?: MutableRefObject<PlayerControls | null>
   check?: LessonCheckInfo | null
   onStartCheck?: () => void
+  /** Chapters and transcript (captions) */
+  extras?: LessonExtras | null
 }) {
   const reduce = useReducedMotion()
   const getPlayback = useAction(videoApi.playback)
@@ -314,36 +333,58 @@ function Stage({
     onWatch?.(f)
   }
 
-  // The same questions of either player: where it is, how long the video is, whether it's playing
-  const position = () => ytRef.current?.getCurrentTime() ?? videoRef.current?.currentTime ?? 0
-  const length = () => ytRef.current?.getDuration() ?? videoRef.current?.duration ?? 0
-  const seek = (seconds: number) => {
-    if (ytRef.current) ytRef.current.seekTo(seconds, true)
-    else if (videoRef.current) videoRef.current.currentTime = seconds
-  }
+  // ── The controls' state ──
+  const waitingRef = useRef(false)
+  const engine = useMemo(() => createEngine(ytRef, videoRef, waitingRef), [])
+  const [media, refresh] = useMediaState(engine, lesson?.durationSec ?? 0)
+  const [prefs, setPrefs, prefsLoaded] = usePlayerPrefs()
+  const prefsRef = useRef(prefs)
+  useEffect(() => {
+    prefsRef.current = prefs
+  }, [prefs])
+  const coarse = useCoarsePointer()
+  const [quality, setQuality] = useState<HlsQuality | null>(null)
+  const [nativeFull, setNativeFull] = useState(false)
+  const [pseudoFull, setPseudoFull] = useState(false)
+  const full = nativeFull || pseudoFull
+  const [help, setHelp] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const [ratingOpen, setRatingOpen] = useState(false)
+  const [shown, setShown] = useState(true)
+  const shownRef = useRef(true)
+  const hideTimer = useRef<number | undefined>(undefined)
+  const tapRef = useRef<TapState>({ at: 0, side: 'mid', chain: false })
+  const lastPointer = useRef<string>('mouse')
+  const [ripple, setRipple] = useState<{ side: 'back' | 'forward'; key: number } | null>(null)
+  const isYoutube = Boolean(youtubeId)
+  const variant = isYoutube ? 'below' : 'overlay'
 
-  // The tutor's time links jump the video; the tutor also asks where the learner paused
+  useEffect(() => {
+    shownRef.current = shown
+  }, [shown])
+
+  // The same questions of either player: where it is, how long the video is
+  const position = () => engine.time()
+  const length = () => engine.duration()
+  const seek = (seconds: number) => engine.seek(seconds)
+
+  // The tutor's time links and the transcript jump the video; the tutor also asks where the learner paused
   useEffect(() => {
     if (!controls) return
     controls.current = {
-      seek: (sec: number) => {
-        if (ytRef.current) {
-          ytRef.current.seekTo(sec, true)
-          ytRef.current.playVideo()
-        } else if (videoRef.current) {
-          videoRef.current.currentTime = sec
-          void videoRef.current.play().catch(() => {})
-        }
+      seek: (sec: number, opts?: { scroll?: boolean }) => {
+        engine.seek(sec)
+        engine.play()
         setEnded(false)
         setCountdown(null)
-        frameRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+        if (opts?.scroll !== false) frameRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
       },
-      time: () => ytRef.current?.getCurrentTime() ?? videoRef.current?.currentTime ?? 0,
+      time: () => engine.time(),
     }
     return () => {
       controls.current = null
     }
-  }, [controls, reduce])
+  }, [controls, reduce, engine])
 
   const load = useCallback(async () => {
     setError(null)
@@ -366,7 +407,7 @@ function Stage({
     (completed: boolean) => {
       if (!videoRef.current && !ytRef.current) return
       lastSaved.current = Date.now()
-      const at = ytRef.current?.getCurrentTime() ?? videoRef.current?.currentTime ?? 0
+      const at = engine.time()
       saveProgress({ lessonId, positionSec: at || 0, completed })
         .then((result) => {
           if (result?.completedCourse) {
@@ -378,16 +419,13 @@ function Stage({
           // Progress is best-effort; the next save catches up
         })
     },
-    [lessonId, saveProgress]
+    [lessonId, saveProgress, engine]
   )
 
   // Save when the tab is hidden or the lesson closes, so a resume point is never lost
   useEffect(() => {
     const onHide = () => {
-      const playing = ytRef.current
-        ? ytRef.current.getPlayerState() === YT_PLAYING
-        : Boolean(videoRef.current && !videoRef.current.paused)
-      if (document.visibilityState === 'hidden' && playing) save(false)
+      if (document.visibilityState === 'hidden' && !engine.paused()) save(false)
     }
     document.addEventListener('visibilitychange', onHide)
     return () => {
@@ -397,7 +435,7 @@ function Stage({
         saveProgress({ lessonId, positionSec: restoreAt.current, completed: false }).catch(() => {})
       }
     }
-  }, [save, saveProgress, lessonId])
+  }, [save, saveProgress, lessonId, engine])
 
   // Up-next countdown (skipped for reduced motion: the learner chooses)
   useEffect(() => {
@@ -416,10 +454,231 @@ function Stage({
     return () => clearTimeout(timer)
   }, [resumedChip])
 
+  // ── Controls showing and hiding ──
+  const keepShown = media.paused || pinned || ratingOpen || help || ended || Boolean(error)
+  const poke = useCallback(() => {
+    setShown(true)
+    window.clearTimeout(hideTimer.current)
+    hideTimer.current = window.setTimeout(() => setShown(false), HIDE_CONTROLS_MS)
+  }, [])
+  useEffect(() => {
+    if (keepShown) {
+      window.clearTimeout(hideTimer.current)
+      setShown(true)
+    } else poke()
+  }, [keepShown, poke])
+  useEffect(() => () => window.clearTimeout(hideTimer.current), [])
+  const controlsShown = variant === 'below' || shown || keepShown
+
+  // ── Full screen (the frame, so the watermark and controls stay; iPhones fill the screen instead) ──
+  useEffect(() => {
+    const onChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null }
+      const el = document.fullscreenElement ?? doc.webkitFullscreenElement ?? null
+      setNativeFull(Boolean(el && el === frameRef.current))
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    document.addEventListener('webkitfullscreenchange', onChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      document.removeEventListener('webkitfullscreenchange', onChange)
+    }
+  }, [])
+  useEffect(() => {
+    if (!pseudoFull) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [pseudoFull])
+  // Phones: turn to landscape in full screen where the browser allows it
+  useEffect(() => {
+    if (!nativeFull || !coarse) return
+    const orientation = (typeof screen !== 'undefined' ? screen.orientation : undefined) as unknown as
+      | { lock?: (to: string) => Promise<void>; unlock?: () => void }
+      | undefined
+    orientation?.lock?.('landscape').catch(() => {})
+    return () => {
+      try {
+        orientation?.unlock?.()
+      } catch {
+        // Not supported: nothing to undo
+      }
+    }
+  }, [nativeFull, coarse])
+  const toggleFull = () => toggleFrameFullscreen(frameRef.current, videoRef.current, { active: pseudoFull, set: setPseudoFull })
+
+  // ── Remembered settings: applied when the video is ready, and quality once the stream says its levels ──
+  const applyPrefs = useCallback(() => {
+    const p = prefsRef.current
+    engine.setRate(p.rate)
+    engine.setVolume(p.volume)
+    engine.setMuted(p.muted)
+  }, [engine])
+  useEffect(() => {
+    if (prefsLoaded && engine.ready()) applyPrefs()
+  }, [prefsLoaded, applyPrefs, engine])
+
+  const applyQuality = useCallback(
+    (pref: QualityPref) => {
+      if (!quality) return
+      if (pref === 'auto') {
+        quality.set(-1)
+        return
+      }
+      const levels = quality.levels()
+      if (!levels.length) return
+      // The chosen size, or the nearest smaller one (a data saver never goes up)
+      const fit = [...levels].sort((a, b) => b.height - a.height).find((l) => l.height <= pref) ?? levels.reduce((a, b) => (a.height < b.height ? a : b))
+      quality.set(fit.index)
+    },
+    [quality]
+  )
+  useEffect(() => {
+    if (quality && prefsLoaded && prefsRef.current.quality !== 'auto') applyQuality(prefsRef.current.quality)
+  }, [quality, prefsLoaded, applyQuality])
+
+  // ── Captions from the transcript ──
+  const durationKey = Math.round(media.duration || lesson?.durationSec || 0)
+  const cues = useMemo(
+    () => (extras?.transcript?.timed ? buildCues(extras.transcript.segments, durationKey) : []),
+    [extras?.transcript, durationKey]
+  )
+  const captionsAvailable = cues.length > 0
+  const captionText = prefs.captions && captionsAvailable ? (cueAt(cues, media.time)?.text ?? null) : null
+
+  useEffect(() => {
+    if (!ripple) return
+    const timer = setTimeout(() => setRipple(null), 650)
+    return () => clearTimeout(timer)
+  }, [ripple])
+
+  const replay = () => {
+    setEnded(false)
+    setCountdown(null)
+    seek(0)
+    engine.play()
+    setResumedChip(false)
+  }
+
+  const ctl: PlayerCtl = {
+    toggle: () => {
+      if (ended) replay()
+      else if (engine.paused()) engine.play()
+      else engine.pause()
+      poke()
+      window.setTimeout(refresh, 60)
+    },
+    skip: (by) => {
+      const d = engine.duration()
+      engine.seek(Math.max(0, Math.min(d > 0 ? d - 0.5 : Infinity, engine.time() + by)))
+      setEnded(false)
+      setCountdown(null)
+      poke()
+      refresh()
+    },
+    seekTo: (sec, final) => {
+      engine.seek(sec, final)
+      if (final) {
+        setEnded(false)
+        setCountdown(null)
+      }
+      refresh()
+    },
+    setRate: (rate) => {
+      engine.setRate(rate)
+      setPrefs({ rate })
+      refresh()
+    },
+    setVolume: (volume) => {
+      const to = Math.max(0, Math.min(1, volume))
+      engine.setVolume(to)
+      engine.setMuted(to === 0)
+      setPrefs({ volume: to, muted: to === 0 })
+      refresh()
+    },
+    toggleMute: () => {
+      const muted = !engine.muted()
+      if (!muted && engine.volume() === 0) engine.setVolume(0.5)
+      engine.setMuted(muted)
+      setPrefs({ muted, volume: engine.volume() })
+      refresh()
+    },
+    toggleCaptions: () => setPrefs({ captions: !prefsRef.current.captions }),
+    toggleFull,
+    setQuality: (pref) => {
+      setPrefs({ quality: pref })
+      applyQuality(pref)
+    },
+    next: () => {
+      if (next) onSelectLesson(next.id)
+    },
+    help: () => setHelp((h) => !h),
+  }
+
+  // ── Keyboard shortcuts: when the player has focus, or nothing else on the page does ──
+  const keys = useRef({ ctl, help, pseudoFull, captionsAvailable, poke, isYoutube })
+  useEffect(() => {
+    keys.current = { ctl, help, pseudoFull, captionsAvailable, poke, isYoutube }
+  })
+  useEffect(() => {
+    const run = (action: PlayerAction) => {
+      const { ctl: c, captionsAvailable: canCaption, poke: show, isYoutube: yt } = keys.current
+      show()
+      switch (action.kind) {
+        case 'toggle':
+          return c.toggle()
+        case 'skip':
+          c.skip(action.by)
+          if (!yt) setRipple({ side: action.by < 0 ? 'back' : 'forward', key: Date.now() })
+          return
+        case 'seekPct':
+          return c.seekTo((engine.duration() * action.pct) / 100 - (action.pct === 100 ? 1 : 0), true)
+        case 'volume':
+          return c.setVolume((engine.muted() ? 0 : engine.volume()) + action.by)
+        case 'mute':
+          return c.toggleMute()
+        case 'fullscreen':
+          return c.toggleFull()
+        case 'captions':
+          if (canCaption) c.toggleCaptions()
+          return
+        case 'rate':
+          return c.setRate(nextRate(engine.rate(), action.dir))
+        case 'help':
+          return c.help()
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const frame = frameRef.current
+      if (!frame || e.defaultPrevented) return
+      const target = e.target as HTMLElement | null
+      const active = document.activeElement
+      const inFrame = Boolean(active && frame.contains(active))
+      if (!inFrame && active && active !== document.body) return
+      if (e.key === 'Escape') {
+        if (keys.current.help) setHelp(false)
+        else if (keys.current.pseudoFull) setPseudoFull(false)
+        return
+      }
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (target?.closest('[role="slider"]') && /^(Arrow|Page|Home|End)/.test(e.key)) return
+      if (target?.closest('button, a, [role="menuitem"], [role="menuitemradio"]') && (e.key === ' ' || e.key === 'Enter')) return
+      const action = keyAction(e)
+      if (!action) return
+      e.preventDefault()
+      run(action)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [engine])
+
   if (!lesson) return null
 
-  // Ready to play: pick up where the learner left off
+  // Ready to play: pick up where the learner left off, with the learner's speed and volume
   const restore = () => {
+    applyPrefs()
     const duration = length()
     const at = restoreAt.current
     if (at > 5 && (!duration || at < duration - 10)) {
@@ -427,6 +686,7 @@ function Stage({
       if (at === resumeAt && !retried.current) setResumedChip(true)
       if (duration) report(at / duration)
     }
+    refresh()
   }
 
   const tick = () => {
@@ -471,8 +731,7 @@ function Stage({
 
   const startOver = () => {
     seek(0)
-    if (ytRef.current) ytRef.current.playVideo()
-    else void videoRef.current?.play().catch(() => {})
+    engine.play()
     setResumedChip(false)
   }
 
@@ -482,182 +741,290 @@ function Stage({
     setCountdown(null)
   }
 
-  const replay = () => {
-    setEnded(false)
-    setCountdown(null)
-    startOver()
+  // Taps on our own videos: a click plays or pauses (double-click: full screen); on a phone a tap
+  // shows or hides the controls and a double-tap on either side skips 10 seconds
+  const onTap = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = r.width ? (e.clientX - r.left) / r.width : 0.5
+    const side: TapState['side'] = x < 0.35 ? 'back' : x > 0.65 ? 'forward' : 'mid'
+    const now = Date.now()
+    const t = tapRef.current
+    window.clearTimeout(t.timer)
+    if (side !== 'mid' && side === t.side && now - t.at < (t.chain ? 650 : 300)) {
+      ctl.skip(side === 'back' ? -10 : 10)
+      setRipple({ side, key: now })
+      tapRef.current = { at: now, side, chain: true }
+      return
+    }
+    const timer = window.setTimeout(() => {
+      if (shownRef.current && !engine.paused()) {
+        window.clearTimeout(hideTimer.current)
+        setShown(false)
+      } else poke()
+    }, 280)
+    tapRef.current = { at: now, side, chain: false, timer }
   }
+
+  const hasMedia = isYoutube ? !error : Boolean((source || stream) && !error)
+  const showBar = hasMedia && !(variant === 'overlay' && ended)
+  const bar = showBar ? (
+    <ControlBar
+      media={media}
+      ctl={ctl}
+      variant={variant}
+      shown={controlsShown}
+      chapters={extras?.chapters ?? []}
+      captions={{ available: captionsAvailable, on: prefs.captions }}
+      quality={quality}
+      qualityPref={prefs.quality}
+      full={full}
+      next={next ? { title: next.title } : null}
+      rating={variant === 'overlay' ? <LessonRating lessonId={lessonId} variant="bar" onOpenChange={setRatingOpen} /> : undefined}
+      coarse={coarse}
+      onPinned={setPinned}
+    />
+  ) : null
 
   return (
     <div className="min-w-0">
       <div
         ref={frameRef}
-        className="group/frame relative aspect-video overflow-hidden rounded-[1.5rem] bg-rh-ink shadow-soft sm:rounded-[1.75rem] [&:fullscreen]:rounded-none [&:fullscreen_video]:h-full"
-        onDoubleClick={stream ? () => toggleFrameFullscreen(frameRef.current, videoRef.current) : undefined}
+        tabIndex={-1}
+        role="region"
+        aria-label={`Lesson video: ${lesson.title}. Press question mark for keyboard shortcuts.`}
+        onMouseMove={variant === 'overlay' ? poke : undefined}
+        onFocusCapture={variant === 'overlay' ? poke : undefined}
+        className={cn(
+          'group/frame relative overflow-hidden bg-rh-ink outline-none',
+          full ? 'flex h-full w-full flex-col bg-black' : 'rounded-[1.5rem] shadow-soft sm:rounded-[1.75rem]',
+          pseudoFull && 'fixed inset-0 z-[100] h-[100dvh] w-screen rounded-none',
+          full && variant === 'overlay' && !controlsShown && 'cursor-none'
+        )}
       >
-        {youtubeId && !error ? (
-          <YoutubeFrame
-            key={ytAttempt}
-            videoId={youtubeId}
-            playerRef={ytRef}
-            onReady={restore}
-            onTick={tick}
-            onPlay={onPlay}
-            onPause={() => !markedDone.current && save(false)}
-            onEnded={onEnded}
-            onError={setError}
-          />
-        ) : (source || stream) && !error ? (
-          <video
-            ref={videoRef}
-            src={source ?? undefined}
-            disablePictureInPicture
-            poster={lesson.posterUrl ?? undefined}
-            controls
-            autoPlay
-            playsInline
-            preload="metadata"
-            // Protected lessons: our Expand (below) puts the frame with the watermark in fullscreen
-            controlsList={stream ? 'nodownload nofullscreen' : 'nodownload'}
-            onContextMenu={(e) => e.preventDefault()}
-            onLoadedMetadata={restore}
-            onTimeUpdate={tick}
-            onPause={() => !markedDone.current && save(false)}
-            onPlay={onPlay}
-            onEnded={onEnded}
-            onError={onVideoError}
-            className="h-full w-full bg-rh-ink object-contain"
-          />
-        ) : (
-          <>
-            {lesson.posterUrl && (
-              <Image
-                src={lesson.posterUrl}
-                loader={imagekitLoader}
-                alt=""
-                fill
-                sizes="(min-width: 1024px) 66vw, 100vw"
-                className="object-cover opacity-50"
-              />
-            )}
-            {!error && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-white" />
-              </div>
-            )}
-          </>
-        )}
+        <div className={cn('relative', full ? 'min-h-0 flex-1' : 'aspect-video')}>
+          {youtubeId && !error ? (
+            <YoutubeFrame
+              key={ytAttempt}
+              videoId={youtubeId}
+              playerRef={ytRef}
+              onReady={restore}
+              onTick={tick}
+              onPlay={onPlay}
+              onPause={() => !markedDone.current && save(false)}
+              onEnded={onEnded}
+              onError={setError}
+            />
+          ) : (source || stream) && !error ? (
+            <video
+              ref={videoRef}
+              src={source ?? undefined}
+              disablePictureInPicture
+              poster={lesson.posterUrl ?? undefined}
+              autoPlay
+              playsInline
+              preload="metadata"
+              onContextMenu={(e) => e.preventDefault()}
+              onLoadedMetadata={restore}
+              onTimeUpdate={tick}
+              onPause={() => !markedDone.current && save(false)}
+              onPlay={onPlay}
+              onEnded={onEnded}
+              onError={onVideoError}
+              onWaiting={() => (waitingRef.current = true)}
+              onPlaying={() => (waitingRef.current = false)}
+              onCanPlay={() => (waitingRef.current = false)}
+              className="h-full w-full bg-rh-ink object-contain"
+            />
+          ) : (
+            <>
+              {lesson.posterUrl && (
+                <Image
+                  src={lesson.posterUrl}
+                  loader={imagekitLoader}
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 66vw, 100vw"
+                  className="object-cover opacity-50"
+                />
+              )}
+              {!error && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Loader2 className="h-8 w-8 animate-spin text-white" />
+                </div>
+              )}
+            </>
+          )}
 
-        {stream && !error && (
-          <button
-            type="button"
-            onClick={() => toggleFrameFullscreen(frameRef.current, videoRef.current)}
-            aria-label="Expand to full screen"
-            title="Expand (or double-click the video)"
-            className="absolute right-3 top-3 z-10 flex h-9 items-center gap-1.5 rounded-full bg-black/55 px-3 text-xs font-semibold text-white opacity-90 backdrop-blur transition hover:bg-black/75 sm:opacity-0 sm:group-hover/frame:opacity-100 sm:focus-visible:opacity-100"
-          >
-            <Maximize className="h-3.5 w-3.5" />
-            Expand
-          </button>
-        )}
+          {/* Our own videos: taps and clicks on the picture */}
+          {variant === 'overlay' && hasMedia && (
+            <div
+              className="absolute inset-0 z-[1]"
+              aria-hidden
+              onPointerDown={(e) => {
+                lastPointer.current = e.pointerType
+              }}
+              onPointerUp={(e) => {
+                if (e.pointerType === 'touch') onTap(e)
+              }}
+              onClick={() => {
+                if (lastPointer.current === 'touch') return
+                frameRef.current?.focus({ preventScroll: true })
+                ctl.toggle()
+              }}
+              onDoubleClick={() => {
+                if (lastPointer.current !== 'touch') toggleFull()
+              }}
+            />
+          )}
 
-        {stream && !error && (
-          <ProtectedStream
-            stream={stream}
-            videoRef={videoRef}
-            frameRef={frameRef}
-            refresh={refreshStream}
-            onFatal={setError}
-            onTamper={() => setError('Playback paused: the name on the video was hidden. Reload the lesson to keep watching.')}
-          />
-        )}
+          {variant === 'overlay' && <CaptionLine variant="overlay" text={captionText} raised={controlsShown && showBar} full={full} />}
 
-        {resumedChip && (
-          <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-rh-ink/85 py-1.5 pl-3.5 pr-1.5 text-xs font-medium text-white backdrop-blur">
-            Picked up at {formatClock(resumeAt)}
-            <button type="button" onClick={startOver} className="rounded-full bg-white/15 px-2.5 py-1 font-semibold hover:bg-white/25">
-              Start over
-            </button>
-          </div>
-        )}
-
-        {error && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-rh-ink/90 p-6 text-center">
-            <p className="max-w-sm text-sm text-white/80">{error}</p>
+          {variant === 'overlay' && hasMedia && media.paused && !ended && !media.waiting && media.duration > 0 && (
             <button
               type="button"
               onClick={() => {
-                retried.current = false
-                setSource(null)
-                if (youtubeId) {
-                  setError(null)
-                  setYtAttempt((n) => n + 1)
-                } else void load()
+                frameRef.current?.focus({ preventScroll: true })
+                ctl.toggle()
               }}
-              className={cn(pillLime, 'h-11')}
+              aria-label="Play"
+              className={cn(
+                'absolute left-1/2 top-1/2 z-[2] flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-rh-lime text-rh-ink transition hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/60',
+                full && 'sm:h-20 sm:w-20'
+              )}
             >
-              <RotateCcw className="h-4 w-4" /> Try again
+              <Play className="ml-1 h-6 w-6" />
             </button>
-          </div>
-        )}
+          )}
 
-        {ended && check && check.questions > 0 && !check.passed && onStartCheck && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-rh-ink/95 p-6 text-center text-white">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-rh-lime text-rh-ink">
-              <ClipboardCheck className="h-5 w-5" />
-            </span>
-            <p className={cn('mt-4 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>Check what you learnt</p>
-            <p className="mt-1 text-sm text-white/60">
-              {check.questions} quick {check.questions === 1 ? 'question' : 'questions'} · about a minute
-            </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" onClick={onStartCheck} className={cn(pillLime, 'h-11')}>
-                Start the check
+          {variant === 'overlay' && hasMedia && media.waiting && !media.paused && (
+            <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center">
+              <Loader2 className="h-10 w-10 animate-spin text-white/90" />
+            </div>
+          )}
+
+          {ripple && (
+            <div
+              key={ripple.key}
+              className={cn('pointer-events-none absolute inset-y-0 z-[3] flex w-1/3 items-center justify-center', ripple.side === 'back' ? 'left-0' : 'right-0')}
+            >
+              <span className="flex flex-col items-center gap-1 rounded-full bg-black/50 px-4 py-3 text-xs font-semibold text-white">
+                {ripple.side === 'back' ? <RotateCcw className="h-5 w-5" /> : <RotateCw className="h-5 w-5" />}
+                10 seconds
+              </span>
+            </div>
+          )}
+
+          {stream && !error && (
+            <ProtectedStream
+              stream={stream}
+              videoRef={videoRef}
+              frameRef={frameRef}
+              refresh={refreshStream}
+              onFatal={setError}
+              onTamper={() => setError('Playback paused: the name on the video was hidden. Reload the lesson to keep watching.')}
+              onQuality={setQuality}
+            />
+          )}
+
+          {resumedChip && (
+            <div className="absolute left-3 top-3 z-[4] flex items-center gap-2 rounded-full bg-rh-ink/85 py-1.5 pl-3.5 pr-1.5 text-xs font-medium text-white backdrop-blur">
+              Picked up at {formatClock(resumeAt)}
+              <button type="button" onClick={startOver} className="rounded-full bg-white/15 px-2.5 py-1 font-semibold hover:bg-white/25">
+                Start over
               </button>
-              {next && (
-                <button type="button" onClick={() => onSelectLesson(next.id)} className="h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white">
-                  Skip to the next lesson
+            </div>
+          )}
+
+          {error && (
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-rh-ink/90 p-6 text-center">
+              <p className="max-w-sm text-sm text-white/80">{error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  retried.current = false
+                  setSource(null)
+                  if (youtubeId) {
+                    setError(null)
+                    setYtAttempt((n) => n + 1)
+                  } else void load()
+                }}
+                className={cn(pillLime, 'h-11')}
+              >
+                <RotateCcw className="h-4 w-4" /> Try again
+              </button>
+            </div>
+          )}
+
+          {ended && check && check.questions > 0 && !check.passed && onStartCheck && (
+            <div className="absolute inset-0 z-[31] flex flex-col items-center justify-center overflow-y-auto bg-rh-ink/95 p-6 text-center text-white">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-rh-lime text-rh-ink">
+                <ClipboardCheck className="h-5 w-5" />
+              </span>
+              <p className={cn('mt-4 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>Check what you learnt</p>
+              <p className="mt-1 text-sm text-white/60">
+                {check.questions} quick {check.questions === 1 ? 'question' : 'questions'} · about a minute
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <button type="button" onClick={onStartCheck} className={cn(pillLime, 'h-11')}>
+                  Start the check
                 </button>
+                {next && (
+                  <button type="button" onClick={() => onSelectLesson(next.id)} className="h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white">
+                    Skip to the next lesson
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {ended && (
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center overflow-y-auto bg-rh-ink/90 p-6 text-center text-white">
+              <div className="mb-5 hidden sm:block">
+                <LessonRating lessonId={lessonId} variant="end" onInteract={() => setCountdown(null)} />
+              </div>
+              {next ? (
+                <>
+                  <p className="text-sm text-white/60">Up next</p>
+                  <p className={cn('mt-1 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>{next.title}</p>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                    <button type="button" onClick={() => onSelectLesson(next.id)} className={cn(pillLime, 'h-11')}>
+                      <Play className="h-3.5 w-3.5" />
+                      {countdown !== null ? `Playing in ${countdown}` : 'Play next lesson'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={countdown !== null ? () => setCountdown(null) : replay}
+                      className="h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white"
+                    >
+                      {countdown !== null ? 'Stay here' : 'Watch again'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-rh-lime text-rh-ink">
+                    <Check className="h-5 w-5" />
+                  </span>
+                  <p className={cn('mt-4 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>
+                    {finishedCourse || course.progress.isComplete ? `You’ve finished ${course.title}` : 'That’s the last lesson'}
+                  </p>
+                  <button type="button" onClick={replay} className="mt-5 h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white">
+                    Watch again
+                  </button>
+                </>
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {ended && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-rh-ink/90 p-6 text-center text-white">
-            {next ? (
-              <>
-                <p className="text-sm text-white/60">Up next</p>
-                <p className={cn('mt-1 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>{next.title}</p>
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                  <button type="button" onClick={() => onSelectLesson(next.id)} className={cn(pillLime, 'h-11')}>
-                    <Play className="h-3.5 w-3.5" />
-                    {countdown !== null ? `Playing in ${countdown}` : 'Play next lesson'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={countdown !== null ? () => setCountdown(null) : replay}
-                    className="h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white"
-                  >
-                    {countdown !== null ? 'Stay here' : 'Watch again'}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-rh-lime text-rh-ink">
-                  <Check className="h-5 w-5" />
-                </span>
-                <p className={cn('mt-4 max-w-md text-xl leading-snug sm:text-2xl', displayFont)}>
-                  {finishedCourse || course.progress.isComplete ? `You’ve finished ${course.title}` : 'That’s the last lesson'}
-                </p>
-                <button type="button" onClick={replay} className="mt-5 h-11 rounded-full px-5 text-sm font-semibold text-white/75 hover:text-white">
-                  Watch again
-                </button>
-              </>
-            )}
-          </div>
-        )}
+          {help && variant === 'overlay' && <ShortcutsPanel onClose={() => setHelp(false)} />}
+
+          {variant === 'overlay' && bar}
+        </div>
+
+        {/* YouTube lessons: captions, controls and shortcuts sit under the video, never over it */}
+        {variant === 'below' && prefs.captions && captionsAvailable && <CaptionLine variant="below" text={captionText} raised={false} full={full} />}
+        {variant === 'below' && bar}
+        {variant === 'below' && help && <ShortcutsPanel inline onClose={() => setHelp(false)} />}
       </div>
 
       <div className="mt-6">
@@ -666,6 +1033,10 @@ function Stage({
         </p>
         <h1 className={cn('mt-1 text-[26px] leading-tight tracking-tight text-rh-ink sm:text-[32px]', displayFont)}>{lesson.title}</h1>
         {lesson.description && <p className="mt-3 max-w-2xl whitespace-pre-line text-[15px] leading-7 text-rh-ink/70">{lesson.description}</p>}
+
+        <div className="mt-4">
+          <LessonRating lessonId={lessonId} variant="inline" />
+        </div>
 
         {check && check.questions > 0 && onStartCheck && (
           <button
@@ -721,6 +1092,7 @@ export function LessonPlayer({
 }) {
   const router = useRouter()
   const exams = useQuery(examApi.courseState, { courseId: course.id })
+  const extras = useQuery(playerApi.extras, { lessonId })
   const startCheck = useMutation(examApi.startLessonCheck)
   const controls = useRef<PlayerControls | null>(null)
   const checkRow = exams?.lessonChecks.find((c) => c.lessonId === lessonId) ?? null
@@ -733,6 +1105,7 @@ export function LessonPlayer({
       toast.error(errorMessage(err, 'Couldn’t start the check. Try again.'))
     }
   }
+  const getTime = useCallback(() => controls.current?.time() ?? 0, [])
   // The current lesson's watched part, while it plays (dropped once the lesson counts as done)
   const [watch, setWatch] = useState<{ id: LessonId; fraction: number } | null>(null)
   const current = course.lessons.find((l) => l.id === lessonId)
@@ -761,13 +1134,10 @@ export function LessonPlayer({
             controls={controls}
             check={check}
             onStartCheck={() => void onStartCheck()}
+            extras={extras}
           />
-          <TutorPanel
-            key={`tutor-${lessonId}`}
-            lessonId={lessonId}
-            onSeek={(sec) => controls.current?.seek(sec)}
-            getTime={() => controls.current?.time() ?? 0}
-          />
+          <TranscriptPanel key={`text-${lessonId}`} extras={extras} getTime={getTime} onSeek={(sec) => controls.current?.seek(sec, { scroll: false })} />
+          <TutorPanel key={`tutor-${lessonId}`} lessonId={lessonId} onSeek={(sec) => controls.current?.seek(sec)} getTime={getTime} />
         </div>
 
         <aside className="min-w-0 rounded-[1.75rem] bg-white p-4 shadow-soft lg:sticky lg:top-28">

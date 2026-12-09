@@ -18,6 +18,7 @@
     "test:video": "node --test tests/learn-video/",
     "test:sim": "node --test \"tests/learn-simulation/*.test.mjs\"",
     "test:exams": "node --test \"tests/learn-exams/*.test.mjs\"",
+    "test:player": "node --test \"tests/learn-player/*.test.mjs\"",
     "test:api": "node --test \"tests/partner-api/*.test.mjs\"",
     "test:money": "tsx scripts/money.test.ts && tsx scripts/rehabify-pricing.test.ts",
     "test:unit": "tsx scripts/search-filters.test.ts && tsx scripts/self-guided.test.ts",

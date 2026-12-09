@@ -13,6 +13,7 @@ import { learnSimTables } from "./schema/learnSims";
 import { learnPointsTables } from "./schema/learnPoints";
 import { learnExamTables } from "./schema/learnExams";
 import { learnSchoolTables } from "./schema/learnSchools";
+import { learnPlayerTables } from "./schema/learnPlayer";
 import { visitSafetyTables } from "./schema/visitSafety";
 import { presenceTables } from "./schema/presence";
 import { joySyncTables } from "./schema/joySync";
@@ -4907,6 +4908,7 @@ export default defineSchema({
   // Learn exams, AI help, revision, schools, cities and the case of the week (Dec 2026)
   ...learnExamTables,
   ...learnSchoolTables,
+  ...learnPlayerTables,
   ...visitSafetyTables,
   // Who is on the platform right now (schema/presence.ts)
   ...presenceTables,
@@ -6835,6 +6837,8 @@ export default defineSchema({
         failed: v.optional(v.boolean()),
       })
     ),
+    // Chapters on the player's timeline (Dec 2026, convex/learnPlayer.ts): start second + name
+    chapters: v.optional(v.array(v.object({ at: v.number(), title: v.string() }))),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_course_order", ["courseId", "order"]),

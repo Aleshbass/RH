@@ -59,6 +59,7 @@ import {
 import { Callout, errorMessage, LoadingBlock, textareaClass } from '@/components/admin/partners/shared'
 import { AdminDrawer, Field } from '@/components/admin/learn/drawer'
 import { ExamBuilder } from '@/components/admin/learn/ExamBuilder'
+import { LessonChaptersField, LessonRatingsDialog, RatingChip, useCourseRatings } from '@/components/admin/learn/LessonPlayerAdmin'
 import {
   formatBytes,
   formatLength,
@@ -964,6 +965,11 @@ function LessonDrawer({
         <Field label="Notes (optional)" htmlFor="vl-notes" hint="Shown under the video: key points, timestamps or reading.">
           <textarea id="vl-notes" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1500} rows={4} className={textareaClass} />
         </Field>
+        {lesson ? (
+          <LessonChaptersField key={lesson.id} lessonId={lesson.id} />
+        ) : (
+          <p className="text-xs text-neutral-500">Add chapters after the lesson is saved.</p>
+        )}
       </div>
     </AdminDrawer>
   )
@@ -1056,6 +1062,8 @@ function CourseManager({ course, onBack }: { course: AdminVideoCourse; onBack: (
   const isAdmin = hasLearnAdmin(useConsoleRole())
   const [drawer, setDrawer] = useState<{ lesson: AdminVideoLesson | null } | null>(null)
   const [preview, setPreview] = useState<AdminVideoLesson | null>(null)
+  const ratings = useCourseRatings(course.id)
+  const [ratingsFor, setRatingsFor] = useState<AdminVideoLesson | null>(null)
   const [confirm, setConfirm] = useState<'publish' | 'unpublish' | 'delete' | { lesson: AdminVideoLesson } | null>(null)
   const [changesOpen, setChangesOpen] = useState(false)
   const [changesNote, setChangesNote] = useState('')
@@ -1194,8 +1202,9 @@ function CourseManager({ course, onBack }: { course: AdminVideoCourse; onBack: (
                         ? [lesson.durationSec ? formatLength(lesson.durationSec) : null, 'Protected'].filter(Boolean).join(' · ')
                         : `${formatLength(lesson.durationSec)} · ${formatBytes(lesson.sizeBytes)}`}
                   </p>
-                  <div className="mt-1">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <LessonVideoChip hosting={lesson.hosting} processing={lesson.processing} failed={lesson.failed} />
+                    {ratings && <RatingChip stats={ratings.get(lesson.id)} onOpen={() => setRatingsFor(lesson)} />}
                   </div>
                 </div>
                 <div className={cn('flex shrink-0 items-center gap-0.5', !editable && '[&>button:not([aria-label=Preview])]:hidden')}>
@@ -1236,6 +1245,11 @@ function CourseManager({ course, onBack }: { course: AdminVideoCourse; onBack: (
         lesson={drawer?.lesson ?? null}
       />
       <PreviewDialog lesson={preview} onClose={() => setPreview(null)} />
+      <LessonRatingsDialog
+        title={ratingsFor ? ratingsFor.title : null}
+        stats={ratingsFor ? ratings?.get(ratingsFor.id) : undefined}
+        onClose={() => setRatingsFor(null)}
+      />
 
       <Dialog open={changesOpen} onOpenChange={(o) => !busy && setChangesOpen(o)}>
         <DialogContent className="rounded-2xl sm:max-w-lg dark:border-white/10 dark:bg-rh-ink-2">

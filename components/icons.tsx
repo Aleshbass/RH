@@ -26,25 +26,25 @@ import {
   faCheckDouble, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faCircle,
   faCircleCheck, faCircleExclamation, faCircleInfo, faCircleNotch, faCirclePlay,
   faCircleQuestion, faCircleXmark, faClipboardCheck, faClipboardList, faClock,
-  faClockRotateLeft, faCloudArrowUp, faCode, faComment, faCompress, faCopy, faCreditCard,
+  faClockRotateLeft, faClosedCaptioning, faCloudArrowUp, faCode, faComment, faCompress, faCopy, faCreditCard,
   faCrown, faCube, faDatabase, faDesktop, faDisplay, faDoorOpen, faDownload, faDumbbell,
   faEllipsis, faEllipsisVertical, faEnvelope, faExpand, faEye, faEyeSlash, faFaceFrown,
   faFaceMeh, faFaceSmile, faFile, faFileCircleCheck, faFileLines, faFileMedical,
-  faFileSignature, faFilter, faFire, faFlag, faFlask, faFloppyDisk, faFolderOpen, faGaugeSimple,
+  faFileSignature, faFilter, faFire, faFlag, faFlask, faFloppyDisk, faFolderOpen, faForwardStep, faGaugeSimple,
   faGear, faGift, faGlobe, faGraduationCap, faHand, faHandHoldingHeart, faHandshake, faHashtag, faHeadphones,
   faHeart, faHeartPulse, faHourglassHalf, faHouse, faImage, faInbox, faIndustry, faKey, faLandmark,
-  faLanguage, faLaptop, faLayerGroup, faLightbulb, faLink, faLinkSlash, faList, faListCheck,
+  faKeyboard, faLanguage, faLaptop, faLayerGroup, faLightbulb, faLink, faLinkSlash, faList, faListCheck,
   faLocationCrosshairs, faLocationDot, faLock, faMagnifyingGlass, faMap, faMapLocationDot,
   faMessage, faMicrophone, faMicrophoneSlash, faMinus, faMobileScreen, faMoneyBill,
   faMoneyBillWave, faMoon, faNewspaper, faNotesMedical, faPaperPlane, faPaperclip, faPause,
   faPen, faPenToSquare, faPercent, faPhone, faPhoneSlash, faPhoneVolume, faPills, faPlay,
   faPlug, faPlugCircleXmark, faPlus, faPrint, faQrcode, faQuoteLeft, faReceipt,
   faRectangleXmark, faRepeat, faReply, faRightFromBracket, faRightToBracket, faRocket,
-  faRotateLeft, faRulerCombined, faScaleBalanced, faSchool, faShare, faShareNodes, faShield, faShieldHalved, faShoePrints,
+  faRotateLeft, faRotateRight, faRulerCombined, faScaleBalanced, faSchool, faShare, faShareNodes, faShield, faShieldHalved, faShoePrints,
   faSliders, faSquare, faSquarePlus, faStar, faStethoscope, faStopwatch, faStore, faSun, faTableCellsLarge,
-  faTableColumns, faTag, faTags, faTemperatureHalf, faTerminal, faThumbsUp, faTrash, faTrashCan,
+  faTableColumns, faTag, faTags, faTemperatureHalf, faTerminal, faThumbsDown, faThumbsUp, faTrash, faTrashCan,
   faTowerBroadcast, faTriangleExclamation, faTrophy, faTruck, faTv, faUpload, faUser, faUserCheck, faUserGear, faUserGroup,
-  faUserPlus, faUserXmark, faUsers, faVideo, faVideoSlash, faVolumeHigh, faVolumeXmark,
+  faUserPlus, faUserXmark, faUsers, faVideo, faVideoSlash, faVolumeHigh, faVolumeLow, faVolumeXmark,
   faWallet, faWeightScale, faWifi, faWrench, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import { cn } from '@/lib/utils'
@@ -161,6 +161,7 @@ export const CalendarPlus = /*#__PURE__*/ createIcon('CalendarPlus', faCalendarP
 export const CalendarRange = /*#__PURE__*/ createIcon('CalendarRange', faCalendarWeek)
 export const CalendarX = /*#__PURE__*/ createIcon('CalendarX', faCalendarXmark)
 export const Camera = /*#__PURE__*/ createIcon('Camera', faCamera)
+export const Captions = /*#__PURE__*/ createIcon('Captions', faClosedCaptioning)
 export const Car = /*#__PURE__*/ createIcon('Car', faCar)
 export const Check = /*#__PURE__*/ createIcon('Check', faCheck)
 export const CheckCheck = /*#__PURE__*/ createIcon('CheckCheck', faCheckDouble)
@@ -234,6 +235,7 @@ export const Info = /*#__PURE__*/ createIcon('Info', faCircleInfo)
 export const Instagram = /*#__PURE__*/ createIcon('Instagram', faInstagram)
 export const Key = /*#__PURE__*/ createIcon('Key', faKey)
 export const KeyRound = /*#__PURE__*/ createIcon('KeyRound', faKey)
+export const Keyboard = /*#__PURE__*/ createIcon('Keyboard', faKeyboard)
 export const Landmark = /*#__PURE__*/ createIcon('Landmark', faLandmark)
 export const Languages = /*#__PURE__*/ createIcon('Languages', faLanguage)
 export const Laptop = /*#__PURE__*/ createIcon('Laptop', faLaptop)
@@ -307,6 +309,7 @@ export const Reply = /*#__PURE__*/ createIcon('Reply', faReply)
 export const Rocket = /*#__PURE__*/ createIcon('Rocket', faRocket)
 export const Rotate3d = /*#__PURE__*/ createIcon('Rotate3d', faCube)
 export const RotateCcw = /*#__PURE__*/ createIcon('RotateCcw', faRotateLeft)
+export const RotateCw = /*#__PURE__*/ createIcon('RotateCw', faRotateRight)
 export const Ruler = /*#__PURE__*/ createIcon('Ruler', faRulerCombined)
 export const Save = /*#__PURE__*/ createIcon('Save', faFloppyDisk)
 export const Scale = /*#__PURE__*/ createIcon('Scale', faScaleBalanced)
@@ -324,6 +327,7 @@ export const Shield = /*#__PURE__*/ createIcon('Shield', faShield)
 export const ShieldAlert = /*#__PURE__*/ createIcon('ShieldAlert', faTriangleExclamation)
 export const ShieldCheck = /*#__PURE__*/ createIcon('ShieldCheck', faShieldHalved)
 export const ShieldOff = /*#__PURE__*/ createIcon('ShieldOff', faBan)
+export const SkipForward = /*#__PURE__*/ createIcon('SkipForward', faForwardStep)
 export const SlidersHorizontal = /*#__PURE__*/ createIcon('SlidersHorizontal', faSliders)
 export const Smartphone = /*#__PURE__*/ createIcon('Smartphone', faMobileScreen)
 export const Smile = /*#__PURE__*/ createIcon('Smile', faFaceSmile)
@@ -340,6 +344,7 @@ export const Tags = /*#__PURE__*/ createIcon('Tags', faTags)
 export const Target = /*#__PURE__*/ createIcon('Target', faBullseye)
 export const Terminal = /*#__PURE__*/ createIcon('Terminal', faTerminal)
 export const Thermometer = /*#__PURE__*/ createIcon('Thermometer', faTemperatureHalf)
+export const ThumbsDown = /*#__PURE__*/ createIcon('ThumbsDown', faThumbsDown)
 export const ThumbsUp = /*#__PURE__*/ createIcon('ThumbsUp', faThumbsUp)
 export const Timer = /*#__PURE__*/ createIcon('Timer', faStopwatch)
 export const Trash = /*#__PURE__*/ createIcon('Trash', faTrash)
@@ -365,6 +370,7 @@ export const UserSearch = /*#__PURE__*/ createIcon('UserSearch', faMagnifyingGla
 export const UserX = /*#__PURE__*/ createIcon('UserX', faUserXmark)
 export const Video = /*#__PURE__*/ createIcon('Video', faVideo)
 export const VideoOff = /*#__PURE__*/ createIcon('VideoOff', faVideoSlash)
+export const Volume1 = /*#__PURE__*/ createIcon('Volume1', faVolumeLow)
 export const Volume2 = /*#__PURE__*/ createIcon('Volume2', faVolumeHigh)
 export const VolumeX = /*#__PURE__*/ createIcon('VolumeX', faVolumeXmark)
 export const Wallet = /*#__PURE__*/ createIcon('Wallet', faWallet)

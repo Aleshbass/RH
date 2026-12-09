@@ -6,8 +6,10 @@
  * fresh token before it expires. A small, faint watermark with the learner's name and email sits in a
  * corner of the picture and moves to another corner now and then (owner 19 Nov 2026: it mustn't
  * get in the way; it's there so a leaked recording can be traced). It comes back if it's removed or
- * hidden, and stays visible in fullscreen: the lesson's Expand button puts the frame, not the bare
- * <video>, in fullscreen (LessonPlayer). Safari without Media Source plays the stream natively.
+ * hidden, and stays visible in fullscreen: the player's full-screen button puts the frame, not the
+ * bare <video>, in fullscreen (LessonPlayer); iPhones, which can't, get the frame filling the screen.
+ * Safari without Media Source plays the stream natively. The player's quality menu uses the stream's
+ * levels (480p and 720p) through `onQuality`.
  *
  * Known limit: this stops casual copying and makes leaks traceable; it can't stop screen recording.
  */
@@ -16,6 +18,16 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { LessonPlayback } from './videoApi'
 
 export type HlsStream = NonNullable<LessonPlayback['hls']>
+
+/** The stream's picture sizes, for the player's quality menu (hls.js only; Safari's own player has none). */
+export type HlsQuality = {
+  levels: () => { index: number; height: number }[]
+  isAuto: () => boolean
+  /** The level playing now */
+  current: () => number
+  /** -1 for automatic */
+  set: (index: number) => void
+}
 
 const REFRESH_BEFORE_MS = 2 * 60 * 1000
 const MOVE_EVERY_MS = 40_000
@@ -54,8 +66,8 @@ const STYLE: Record<string, string> = {
 const CORNERS = [
   { top: '12px', left: '14px' },
   { top: '12px', right: '14px' },
-  { bottom: '64px', right: '14px' },
-  { bottom: '64px', left: '14px' },
+  { bottom: '88px', right: '14px' },
+  { bottom: '88px', left: '14px' },
 ] as const
 
 function applyStyle(el: HTMLElement, corner: number) {
@@ -114,7 +126,14 @@ function useWatermark(frame: RefObject<HTMLDivElement | null>, video: RefObject<
       if (mark.textContent !== text || looksHidden(mark, host)) restore()
     }
 
-    const observer = new MutationObserver(() => check())
+    // Only changes that could touch the mark (the player's controls update the frame all the time;
+    // anything else is caught by the regular check below)
+    const observer = new MutationObserver((records) => {
+      const touched = records.some(
+        (r) => r.target === mark || r.target === host || (r.type === 'childList' && Array.from(r.removedNodes).includes(mark))
+      )
+      if (touched) check()
+    })
     observer.observe(host, { childList: true, subtree: true, attributes: true, characterData: true })
     const checker = window.setInterval(check, CHECK_EVERY_MS)
     const mover = window.setInterval(() => {
@@ -137,10 +156,20 @@ function useWatermark(frame: RefObject<HTMLDivElement | null>, video: RefObject<
  * Puts the lesson frame (video + watermark) in fullscreen, or takes it out. Call it straight from
  * a click: browsers only allow fullscreen from the person's own tap. (Moving fullscreen from the
  * video to the frame afterwards was refused for that reason, so Expand did nothing.) iPhones
- * can't put an element in fullscreen, only the video itself.
+ * can't put an element in fullscreen, only the video itself: with `pseudo`, the frame fills the
+ * screen instead (keeping the watermark and the player's controls); without it, the video goes
+ * fullscreen on its own (the admin preview).
  */
-export function toggleFrameFullscreen(frame: HTMLElement | null, video: HTMLVideoElement | null) {
+export function toggleFrameFullscreen(
+  frame: HTMLElement | null,
+  video: HTMLVideoElement | null,
+  pseudo?: { active: boolean; set: (on: boolean) => void }
+) {
   const doc = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
+  if (pseudo?.active) {
+    pseudo.set(false)
+    return
+  }
   if (document.fullscreenElement || doc.webkitFullscreenElement) {
     if (document.exitFullscreen) void document.exitFullscreen().catch(() => {})
     else doc.webkitExitFullscreen?.()
@@ -153,6 +182,10 @@ export function toggleFrameFullscreen(frame: HTMLElement | null, video: HTMLVide
   }
   if (el?.webkitRequestFullscreen) {
     el.webkitRequestFullscreen()
+    return
+  }
+  if (pseudo) {
+    pseudo.set(true)
     return
   }
   ;(video as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)?.webkitEnterFullscreen?.()
@@ -171,6 +204,7 @@ export function ProtectedStream({
   refresh,
   onFatal,
   onTamper,
+  onQuality,
 }: {
   stream: HlsStream
   videoRef: RefObject<HTMLVideoElement | null>
@@ -178,11 +212,13 @@ export function ProtectedStream({
   refresh: () => Promise<HlsStream | null>
   onFatal: (message: string) => void
   onTamper: () => void
+  /** The stream's quality levels once known (null when the player goes) */
+  onQuality?: (quality: HlsQuality | null) => void
 }) {
   const token = useRef(stream.token)
-  const handlers = useRef({ refresh, onFatal })
+  const handlers = useRef({ refresh, onFatal, onQuality })
   useEffect(() => {
-    handlers.current = { refresh, onFatal }
+    handlers.current = { refresh, onFatal, onQuality }
   })
 
   useWatermark(frameRef, videoRef, `${stream.watermark.name} · ${stream.watermark.email}`, onTamper)
@@ -254,6 +290,17 @@ export function ProtectedStream({
             handlers.current.onFatal('This lesson stopped playing. Check your connection and try again.')
             player.destroy()
           })
+          player.on(Hls.Events.MANIFEST_PARSED, () => {
+            if (destroyed) return
+            handlers.current.onQuality?.({
+              levels: () => player.levels.map((l, index) => ({ index, height: l.height })).filter((l) => l.height > 0),
+              isAuto: () => player.autoLevelEnabled,
+              current: () => player.currentLevel,
+              set: (index: number) => {
+                player.currentLevel = index
+              },
+            })
+          })
           player.loadSource(withToken(stream.masterUrl, token.current))
           player.attachMedia(video)
           hls = player
@@ -268,6 +315,7 @@ export function ProtectedStream({
 
     return () => {
       destroyed = true
+      handlers.current.onQuality?.(null)
       hls?.destroy()
       video.removeAttribute('src')
       video.load()
