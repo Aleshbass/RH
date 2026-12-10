@@ -436,6 +436,7 @@ import type * as schema_community from "../schema/community.js";
 import type * as schema_health from "../schema/health.js";
 import type * as schema_joySync from "../schema/joySync.js";
 import type * as schema_learnExams from "../schema/learnExams.js";
+import type * as schema_learnPlayer from "../schema/learnPlayer.js";
 import type * as schema_learnPoints from "../schema/learnPoints.js";
 import type * as schema_learnSchools from "../schema/learnSchools.js";
 import type * as schema_learnSims from "../schema/learnSims.js";
@@ -909,6 +910,7 @@ declare const fullApi: ApiFromModules<{
   "schema/health": typeof schema_health;
   "schema/joySync": typeof schema_joySync;
   "schema/learnExams": typeof schema_learnExams;
+  "schema/learnPlayer": typeof schema_learnPlayer;
   "schema/learnPoints": typeof schema_learnPoints;
   "schema/learnSchools": typeof schema_learnSchools;
   "schema/learnSims": typeof schema_learnSims;
