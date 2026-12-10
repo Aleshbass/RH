@@ -1110,6 +1110,29 @@ export async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, re
     .take(1000);
   for (const notification of notifications) await ctx.db.delete(notification._id);
 
+  // Security audit (10 Dec 2026): what was left behind. Their phone + PIN sign-in, the phones and
+  // browsers we push to, and "looking for care" items (which hold what they told us). Clinical
+  // records and messages stay with the care team, as the law asks for health records.
+  for (const pin of await ctx.db.query("patientPinLogins").withIndex("by_user", (q) => q.eq("userId", user._id)).take(20)) {
+    await ctx.db.delete(pin._id);
+  }
+  for (const sub of await ctx.db.query("pushSubscriptions").withIndex("by_user", (q) => q.eq("userId", user._id)).take(100)) {
+    await ctx.db.delete(sub._id);
+  }
+  for (const signal of await ctx.db.query("careSignals").withIndex("by_patient_kind", (q) => q.eq("patientId", user._id)).take(200)) {
+    await ctx.db.delete(signal._id);
+  }
+  if (patientProfile) {
+    await ctx.db.patch(patientProfile._id, {
+      birthdayMonthDay: undefined,
+      state: undefined,
+      ageYears: undefined,
+      ageRecordedAt: undefined,
+      mainComplaint: undefined,
+      careTeamNotes: undefined,
+    });
+  }
+
   // A new clerkId frees the sign-in: signing up again starts a fresh account
   await ctx.db.patch(user._id, {
     clerkId: `deleted:${user._id}`,
@@ -1118,6 +1141,10 @@ export async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, re
     lastName: "user",
     imageUrl: undefined,
     phoneNumber: undefined,
+    whatsappLinkedPhone: undefined,
+    whatsappLinkedAt: undefined,
+    birthdayMonthDay: undefined,
+    birthYear: undefined,
     notificationPreferences: undefined,
     preferences: undefined,
     status: "terminated",
@@ -2032,7 +2059,7 @@ Welcome to Rehabify Health!
           comments: args.comments,
         });
       } catch (emailError) {
-        console.error(`Failed to schedule approval notification for ${user.email}:`, emailError);
+        console.error(`Failed to schedule approval notification for user ${user._id}:`, emailError);
         // Don't fail the entire approval process if email fails
       }
     }
@@ -2123,7 +2150,7 @@ export const declineUser = mutation({
           reason: args.comments,
         });
       } catch (emailError) {
-        console.error(`Failed to schedule decline notification for ${user.email}:`, emailError);
+        console.error(`Failed to schedule decline notification for user ${user._id}:`, emailError);
         // Don't fail the entire decline process if email fails
       }
     }

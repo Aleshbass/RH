@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
 const TEST_PROVIDER_PREFIX = "joy-test-seed:";
@@ -59,9 +59,10 @@ function phoneFor(index: number) {
 
 /**
  * Seeds only visibly fictional Joy acceptance-test providers. It is idempotent
- * by a reserved Clerk id and cannot change ordinary provider records.
+ * by a reserved Clerk id and cannot change ordinary provider records. Internal (security audit,
+ * 10 Dec 2026): run with `npx convex run` (scripts/seed-joy-test-providers.ps1).
  */
-export const seed = mutation({
+export const seed = internalMutation({
   args: { secret: v.string(), dryRun: v.boolean() },
   handler: async (ctx, args) => {
     const expectedSecret = process.env.JOY_TEST_PROVIDER_SEED_SECRET;

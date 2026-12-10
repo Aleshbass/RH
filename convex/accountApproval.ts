@@ -6,6 +6,7 @@ import { Id } from "./_generated/dataModel";
 import { api, internal } from "./_generated/api";
 import { publicAppUrl } from "./helpers/appUrl";
 import { ensureUserRole } from "./auth";
+import { adminTwoFactorRequired, hasTwoFactor } from "./helpers/adminTwoFactor";
 
 /**
  * Internal query to get account status and user in one call
@@ -138,6 +139,8 @@ export const getStatus = query({
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
       .first();
     if (!viewer || (viewer._id !== args.userId && viewer.role !== "admin")) return null;
+    // Reading someone else's status is an admin check: it needs two-step sign-in when that's required
+    if (viewer._id !== args.userId && (await adminTwoFactorRequired(ctx)) && !(await hasTwoFactor(ctx, viewer._id))) return null;
     // Verify user exists
     await getUserByIdOrThrow(ctx, args.userId);
 

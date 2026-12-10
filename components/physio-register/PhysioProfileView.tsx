@@ -45,7 +45,7 @@ export default function PhysioProfilePage() {
     profile ? { registryEntryId: profile.id as Id<"physioRegistry"> } : 'skip'
   );
 
-  const isOwner = isClerkLoaded && clerkUser && profile?.clerkUserId === clerkUser.id;
+  const isOwner = isClerkLoaded && clerkUser && profile?.isOwner;
 
   // Show conversion popup 5s after page load for profile owners
   useEffect(() => {
@@ -283,7 +283,9 @@ export default function PhysioProfilePage() {
                   MRTB License Document
                 </h2>
                 <p className="text-xs text-rh-ink/60 mb-3">
-                  This document is publicly viewable to confirm licensure.
+                  {isOwner
+                    ? 'Only you can see your certificate here. Visitors see your licence number, which they can check on the regulator’s register.'
+                    : 'Check the licence number on the regulator’s public register. The certificate itself stays private to the physio.'}
                 </p>
                 {profile.licenseCertUrl ? (
                   <div className="space-y-3">
@@ -332,7 +334,9 @@ export default function PhysioProfilePage() {
                     </AnimatePresence>
                   </div>
                 ) : (
-                  <p className="text-sm text-rh-ink/45 italic">Document not available</p>
+                  <p className="text-sm text-rh-ink/45 italic">
+                    {profile.hasLicenseCert ? 'Certificate on file (private)' : 'Document not available'}
+                  </p>
                 )}
               </div>
 

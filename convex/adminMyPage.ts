@@ -8,6 +8,7 @@ import { query, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { getViewer } from "./helpers/partnerAccess";
 import { adminAccessOf, type AdminAccess } from "./helpers/adminAccess";
+import { adminTwoFactorRequired, hasTwoFactor } from "./helpers/adminTwoFactor";
 import { buildJourneys, sessionTotals } from "./helpers/journeys";
 import { openCareSignalCount } from "./careQueue";
 import { isClinicSequence } from "./helpers/outreachShared";
@@ -19,6 +20,8 @@ const CAP = 100;
 async function adminViewer(ctx: QueryCtx): Promise<{ user: Doc<"users">; access: AdminAccess } | null> {
   const user = (await getViewer(ctx))?.user ?? null;
   if (!user || user.role !== "admin") return null;
+  // The same two-step sign-in rule as every other admin check
+  if ((await adminTwoFactorRequired(ctx)) && !(await hasTwoFactor(ctx, user._id))) return null;
   return { user, access: await adminAccessOf(ctx, user._id) };
 }
 

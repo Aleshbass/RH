@@ -90,7 +90,7 @@ export default function PhysioProfileEditor() {
     }
 
     // Check ownership
-    if (!user || user.id !== profile.clerkUserId) {
+    if (!user || !profile.isOwner) {
         return (
             <div className="min-h-screen flex flex-col items-center justify-center p-4">
                 <ShieldCheck className="w-16 h-16 text-amber-500 mb-4" />

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 const ALL_SERVICE_MODES = ["home_visit", "clinic", "online"] as const;
 const DEFAULT_SERVICE_AREAS = ["Abuja", "Lagos"];
@@ -25,10 +25,10 @@ function tagsFromExistingSpecializations(labels: string[] | undefined): string[]
  * A deliberately constrained, operator-run migration. It never invents
  * reviewer authority or clinical specializations. The client-approved service
  * areas and initial consultation price below are controlled migration defaults.
- * The server secret prevents this public Convex mutation from becoming a
- * general profile-editing API.
+ * Internal (security audit, 10 Dec 2026): only `npx convex run` (scripts/backfill-joy-provider-modes.ps1)
+ * can call it; the secret check stays as a second lock.
  */
-export const applyBatch = mutation({
+export const applyBatch = internalMutation({
   args: {
     secret: v.string(),
     cursor: v.optional(v.string()),

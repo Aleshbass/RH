@@ -15,6 +15,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { ensureUserRole, getAuthenticatedUser } from "./auth";
+import { assertAdminTwoFactor } from "./helpers/adminTwoFactor";
 import { REHABIFY_SERVICES } from "../lib/rehabify-services";
 import { appLink } from "./helpers/appUrl";
 import {
@@ -633,6 +634,8 @@ async function myVisit(ctx: MutationCtx, visitId: Id<"awadocVisits">) {
     const visit = await ctx.db.get(visitId);
     if (!visit) throw new ConvexError("Visit not found.");
     if (visit.physiotherapistId !== me._id && me.role !== "admin") throw new ConvexError("This visit isn't assigned to you.");
+    // An admin acting on someone else's visit: two-step sign-in, when required
+    if (visit.physiotherapistId !== me._id) await assertAdminTwoFactor(ctx, me);
     const therapy = await ctx.db.get(visit.therapyDocId);
     if (!therapy) throw new ConvexError("Booking not found.");
     return { me, visit, therapy };

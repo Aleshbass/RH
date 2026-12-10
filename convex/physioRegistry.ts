@@ -316,10 +316,16 @@ export const getPublicProfile = query({
       return null;
     }
 
+    // Contact details, the sign-in id and the licence certificate are the physio's own: only they
+    // get them back (security audit, 10 Dec 2026). The public page shows the licence number, which
+    // is on the regulator's public register anyway.
+    const identity = await ctx.auth.getUserIdentity();
+    const isOwner = Boolean(identity && entry.clerkUserId && identity.subject === entry.clerkUserId);
+
     // Resolve document URLs gracefully (handles null if user didn't upload)
     const [profilePhotoUrl, licenseCertUrl] = await Promise.all([
       _userImageUrl ? Promise.resolve(_userImageUrl) : (entry.profilePhotoStorageId ? ctx.storage.getUrl(entry.profilePhotoStorageId) : Promise.resolve(null)),
-      entry.licenseCertStorageId ? ctx.storage.getUrl(entry.licenseCertStorageId) : Promise.resolve(null),
+      isOwner && entry.licenseCertStorageId ? ctx.storage.getUrl(entry.licenseCertStorageId) : Promise.resolve(null),
     ]);
 
     // Get total count for "Ranked #X out of Y"
@@ -333,8 +339,8 @@ export const getPublicProfile = query({
     return {
       id: entry._id,
       fullName: entry.fullName,
-      email: entry.email,
-      phone: entry.phone,
+      email: isOwner ? entry.email : null,
+      phone: isOwner ? entry.phone : null,
       licenseNumber: entry.licenseNumber,
       regulatoryBody: entry.regulatoryBody,
       licenseCountry: entry.licenseCountry,
@@ -348,8 +354,10 @@ export const getPublicProfile = query({
       practiceAddress: entry.practiceAddress,
       profilePhotoUrl,
       licenseCertUrl,
+      /** The physio who owns this listing is the one signed in */
+      isOwner,
+      hasLicenseCert: Boolean(entry.licenseCertStorageId),
       slug: entry.slug,
-      clerkUserId: entry.clerkUserId,
       peerVerificationCount: entry.peerVerificationCount || 0,
       patientReviewCount: entry.patientReviewCount || 0,
       averagePatientRating: entry.averagePatientRating || 0,

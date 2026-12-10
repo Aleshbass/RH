@@ -1,7 +1,7 @@
 // @ts-nocheck
 // TypeScript TS2589 errors due to deep Convex generic inference - disabling type checking
 import { v } from "convex/values";
-import { action } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { internalQuery } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
@@ -15,10 +15,10 @@ interface ClerkEmail {
 }
 
 /**
- * Webhook handler for Clerk events
- * This will be called by the Next.js API route that receives Clerk webhooks
+ * Webhook handler for Clerk events. Nothing calls it (Clerk's webhook is handled in http.ts);
+ * internal since the security audit (10 Dec 2026), so no browser can reach it with a guessed secret.
  */
-export const webhookHandler = action({
+export const webhookHandler = internalAction({
   args: {
     type: v.string(),
     data: v.any(),

@@ -4,7 +4,7 @@ import { ConvexError, v } from "convex/values";
 import { internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
 import { getAuthenticatedUser, ensureClinicOwner, ensureUserRole, ensureIsClinicOwner } from "./auth";
 import { Doc, Id } from "./_generated/dataModel";
-import { getClinicMember, requireClinicWrite } from "./clinicTools";
+import { assertPatientInClinic, getClinicMember, requireClinicWrite } from "./clinicTools";
 import { normalizePhone } from "./helpers/partnerShared";
 import { patientJoinStatus, shownEmail } from "./helpers/patientJoinStatus";
 import { isPlaceholderUser } from "./helpers/whatsappLink";
@@ -1603,7 +1603,10 @@ export const togglePatientFlag = mutation({
     reason: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await ensureUserRole(ctx, ["clinic_owner"]);
+    // Only the clinic's own patients (security audit, 10 Dec 2026: any clinic owner could flag anyone)
+    const member = await requireClinicWrite(ctx, "patients");
+    const user = member.user;
+    await assertPatientInClinic(ctx, member.clinic, args.patientId);
 
     const patient = await ctx.db
       .query("patients")
