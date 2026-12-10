@@ -22,6 +22,7 @@ import { publicAppUrl } from "./helpers/appUrl";
 import { randomToken, sha256Hex } from "./helpers/exerciseCrypto";
 import { currentUser, findRelationship, physioOrNull, requireActiveRelationship, requirePhysio } from "./helpers/careAccess";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { getClinicMemberOrNull } from "./clinicTools";
 import { ensureActiveEpisode, episodesFor } from "./physioCare";
 import { awardPoints } from "./rewards";
@@ -1116,13 +1117,17 @@ export const adminShareableFeedback = query({
     const rows = (await ctx.db.query("outcomeChecks").order("desc").take(3000)).filter(
       (c) => c.moment === "discharge" && canShareCheck(c)
     );
+    // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts). They agreed to
+    // share their words, so the quote stays
+    const privacy = adminPatientPrivacy(ctx);
     return await Promise.all(
       rows.slice(0, 100).map(async (c) => {
-        const [patient, physio] = await Promise.all([ctx.db.get(c.patientId), ctx.db.get(c.physiotherapistId)]);
+        const [patient, physio] = await Promise.all([privacy.get(c.patientId), ctx.db.get(c.physiotherapistId)]);
         return {
           checkId: c._id,
           quote: c.feedback!,
           firstName: patient?.firstName ?? "A patient",
+          privateToClinic: patient?.privateToClinic ?? null,
           area: await patientArea(ctx, c.patientId),
           physioName: nameOf(physio, "Physiotherapist"),
           rating: c.rating ?? null,

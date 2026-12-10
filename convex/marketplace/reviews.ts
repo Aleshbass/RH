@@ -13,6 +13,7 @@ import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } fr
 import type { Doc, Id } from "../_generated/dataModel";
 import { currentUser } from "../helpers/careAccess";
 import { requireAdmin } from "../helpers/partnerAccess";
+import { adminPatientPrivacy } from "../helpers/clinicPatientPrivacy";
 import { insertNotification } from "../helpers/pushNotify";
 
 const HIDE_AFTER_REPORTS = 3;
@@ -350,9 +351,11 @@ export const listReviewsForModeration = query({
       const review = await ctx.db.get(id);
       if (review) reported.push(review);
     }
+    // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const rows = [];
     for (const r of [...pending, ...hidden, ...reported]) {
-      const [patient, physio] = await Promise.all([ctx.db.get(r.patientId), ctx.db.get(r.physiotherapistId)]);
+      const [patient, physio] = await Promise.all([privacy.get(r.patientId), ctx.db.get(r.physiotherapistId)]);
       rows.push({
         _id: r._id,
         status: r.status,

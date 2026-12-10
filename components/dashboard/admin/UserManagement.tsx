@@ -74,6 +74,7 @@ import {
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { RehabifyId } from '@/components/shared/RehabifyId'
+import { PrivateToClinicBadge, type PrivateToClinic } from '@/components/admin/PrivateToClinic'
 import { parseRehabifyId } from '@/convex/helpers/rehabifyIdFormat'
 
 // ─── Shared helpers (also used by the user detail, approvals and declined pages) ─────────
@@ -323,6 +324,8 @@ type UserRow = {
   patientNumber?: string
   staffNumber?: string
   approvalStatus: 'pending_review' | 'approved' | 'declined' | null
+  /** A clinic's private patient: shown by their ID only */
+  privateToClinic?: PrivateToClinic
 }
 
 type RoleCounts = { counts: Record<string, number>; capped: string[]; cap: number }
@@ -584,7 +587,11 @@ export function UserManagement() {
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <RehabifyId value={u.patientNumber} />
                                 <RehabifyId value={u.staffNumber} />
-                                <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{u.email ?? 'No email'}</p>
+                                {u.privateToClinic ? (
+                                  <PrivateToClinicBadge value={u.privateToClinic} />
+                                ) : (
+                                  <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{u.email ?? 'No email'}</p>
+                                )}
                               </div>
                             </div>
                           </div>

@@ -12,6 +12,7 @@ import { mutation, query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { insertNotification } from "./helpers/pushNotify";
+import { adminPatientPrivacy, scrubText } from "./helpers/clinicPatientPrivacy";
 
 const HOUR = 60 * 60 * 1000;
 const CAP = 100;
@@ -60,9 +61,15 @@ async function collect(ctx: QueryCtx): Promise<DeskItem[]> {
   for (const a of await ctx.db.query("safetyAlerts").withIndex("by_status", (q) => q.eq("status", "open")).take(CAP)) {
     items.push({ kind: "safety", refId: a._id, title: `${a.kind === "panic" ? "Help button pressed" : "Visit overdue"}: ${nameOf(await person(a.physiotherapistId), "a physio")}`, detail: "", createdAt: a._creationTime, link: "/dashboard/admin/safety" });
   }
+  // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts). Visit problems and
+  // Rehabify Access below come from the patient themselves, so they keep the name.
+  const privacy = adminPatientPrivacy(ctx);
   for (const s of await ctx.db.query("careSignals").withIndex("by_status", (q) => q.eq("status", "open")).take(CAP)) {
-    const who = s.patientId ? nameOf(await person(s.patientId), "A patient") : s.guestName ?? "A guest";
-    items.push({ kind: "care", refId: s._id, title: `${who}: ${String(s.kind).replace(/_/g, " ")}`, detail: s.detail.slice(0, 160), createdAt: s.createdAt, link: "/dashboard/admin/care-queue" });
+    const patient = s.patientId ? await person(s.patientId) : null;
+    const hidden = patient ? await privacy.of(patient) : null;
+    const who = patient ? await privacy.name(patient, "A patient") : s.guestName ?? "A guest";
+    const detail = patient && hidden ? scrubText(s.detail, patient, hidden) : s.detail;
+    items.push({ kind: "care", refId: s._id, title: `${who}: ${String(s.kind).replace(/_/g, " ")}`, detail: detail.slice(0, 160), createdAt: s.createdAt, link: "/dashboard/admin/care-queue" });
   }
   for (const c of await ctx.db.query("sessionConcerns").withIndex("by_status", (q) => q.eq("status", "open")).take(CAP)) {
     items.push({ kind: "visit_problem", refId: c._id, title: `${nameOf(await person(c.patientId), "A patient")} reported a problem with a visit`, detail: c.message.slice(0, 160), createdAt: c.createdAt, link: "/dashboard/admin/desk#visit-problems" });

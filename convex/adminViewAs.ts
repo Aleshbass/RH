@@ -16,6 +16,7 @@ import { requireAdmin } from "./helpers/partnerAccess";
 import { logSecurityEvent } from "./helpers/securityLog";
 import { personName } from "./helpers/patientFacts";
 import { publicAppUrl } from "./helpers/appUrl";
+import { adminPatientPrivacy, sharingOf } from "./helpers/clinicPatientPrivacy";
 
 const TEAM_ROLES = new Set(["admin", "blog_editor", "learn_instructor"]);
 const LINK_SECONDS = 600;
@@ -40,6 +41,25 @@ export const authorizeViewAs = internalMutation({
     if (!target || target.deletedAt) throw new ConvexError("That account no longer exists.");
     if (target._id === admin._id) throw new ConvexError("That's your own account.");
     if (TEAM_ROLES.has(target.role ?? "")) throw new ConvexError("You can't view as another member of the Rehabify team.");
+    // Clinics keep their patients private from Rehabify unless they share everything (Clinic
+    // settings › Privacy): viewing as a clinic's team, or as one of its private patients, would
+    // show what the clinic hasn't shared
+    if (target.role === "patient" && (await adminPatientPrivacy(ctx).isPrivate(target._id))) {
+      throw new ConvexError("This is a clinic's private patient. The clinic can share them with Rehabify (Clinic settings › Privacy), or the patient can show you on a call.");
+    }
+    if (target.role !== "patient") {
+      const owned = await ctx.db.query("clinics").withIndex("by_owner_id", (q) => q.eq("ownerId", target._id)).take(5);
+      const profile = await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", target._id)).first();
+      const clinicIds = new Set([...owned.map((c) => c._id), target.clinicId, profile?.clinicId].filter((id): id is Id<"clinics"> => Boolean(id)));
+      for (const clinicId of clinicIds) {
+        const clinic = await ctx.db.get(clinicId);
+        if (clinic && sharingOf(clinic) !== "full") {
+          throw new ConvexError(
+            `${clinic.name} keeps its patients private from Rehabify, and viewing as its team would show them. Ask the clinic to choose "Names and contact details" in Clinic settings › Privacy first, or use a screen share.`
+          );
+        }
+      }
+    }
     if (!String(target.clerkId ?? "").startsWith("user_")) {
       throw new ConvexError("This person has no sign-in yet (they joined through WhatsApp or were added by their physio), so there's no account view to open.");
     }

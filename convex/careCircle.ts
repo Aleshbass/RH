@@ -22,6 +22,7 @@ import { publicAppUrl } from "./helpers/appUrl";
 import { activePaymentLink } from "./helpers/paymentLinks";
 import { ensureUserNumbers } from "./helpers/rehabifyIds";
 import { personName } from "./helpers/displayIdentity";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { ensureUserRole } from "./auth";
 import { recordPatientCheckIn, checkInArgs } from "./physioCare";
 import { APPOINTMENT_STATUS_LABELS } from "./helpers/appointmentStatus";
@@ -992,20 +993,31 @@ export const adminListCareCircles = query({
     await ensureUserRole(ctx, ["admin"], "careCircle:adminListCareCircles");
     const limit = Math.min(500, Math.max(1, Math.floor(args.limit ?? 200)));
     const grants = await ctx.db.query("familyAccessGrants").order("desc").take(limit);
+    // A clinic's private patient by their ID only; their caregiver's details would name them, so
+    // those are hidden too (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const rows = await Promise.all(
       grants.map(async (g) => {
-        const [caregiver, patient] = await Promise.all([ctx.db.get(g.familyMemberUserId), ctx.db.get(g.patientUserId)]);
+        const [caregiver, found] = await Promise.all([ctx.db.get(g.familyMemberUserId), ctx.db.get(g.patientUserId)]);
+        const hidden = await privacy.of(found);
+        const patient = await privacy.user(found);
+        const open = hidden.view === "open";
         return {
           grantId: g._id,
           status: g.status,
           caregiver: {
             _id: g.familyMemberUserId,
-            name: personName(caregiver, "Family member"),
-            phone: caregiver?.phoneNumber ?? null,
-            email: caregiver?.email && !caregiver.email.includes("@placeholder") ? caregiver.email : null,
+            name: hidden.view === "ids" ? "Family member" : personName(caregiver, "Family member"),
+            phone: open ? caregiver?.phoneNumber ?? null : null,
+            email: open && caregiver?.email && !caregiver.email.includes("@placeholder") ? caregiver.email : null,
             onWeb: caregiver ? hasOwnLogin(caregiver) : false,
           },
-          patient: { _id: g.patientUserId, name: personName(patient, "Patient"), patientNumber: patient?.patientNumber ?? null },
+          patient: {
+            _id: g.patientUserId,
+            name: personName(patient, "Patient"),
+            patientNumber: patient?.patientNumber ?? null,
+            privateToClinic: patient?.privateToClinic ?? null,
+          },
           relationship: g.relationship,
           access: careAccessLevel(g.permissions),
           managed: Boolean(g.managed),

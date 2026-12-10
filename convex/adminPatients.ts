@@ -25,6 +25,7 @@ import { controlledTags } from "./joyIntegration";
 import { speaksLanguage } from "./joyMatching";
 import { bookingLine } from "./careQueue";
 import { isAccountSuspended } from "./helpers/accountSuspension";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -74,10 +75,12 @@ export const directory = query({
     for (const signal of open) if (signal.patientId && !openKind.has(signal.patientId)) openKind.set(signal.patientId, signal.kind);
 
     const physioName = physioNameCache(ctx);
+    // A clinic's own patients show by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const rows = [];
     for (const user of users.slice(0, DIRECTORY_CAP)) {
       if (user.deletedAt) continue;
-      const facts = await patientFacts(ctx, user, physioName);
+      const facts = await patientFacts(ctx, user, physioName, privacy);
       rows.push({ ...factsRow(facts), lookingForCare: openKind.get(user._id) ?? null });
     }
     return { rows, capped: users.length > DIRECTORY_CAP };
@@ -94,7 +97,8 @@ export const record = query({
     if (!user || user.role !== "patient") return null;
 
     const physioName = physioNameCache(ctx);
-    const facts = await patientFacts(ctx, user, physioName);
+    const facts = await patientFacts(ctx, user, physioName, adminPatientPrivacy(ctx));
+    // profile comes back without address, date of birth and emergency contact for a private patient
     const { profile, intake, referral: _latestReferral, ...summary } = facts;
     const now = Date.now();
 
@@ -533,6 +537,14 @@ export const pairWithPhysio = mutation({
     if (!patient || patient.role !== "patient" || patient.deletedAt) throw new ConvexError("Patient not found.");
     if (!physio || physio.role !== "physiotherapist" || physio.deletedAt) throw new ConvexError("Physiotherapist not found.");
     if (isAccountSuspended(physio)) throw new ConvexError("This physiotherapist's account is suspended.");
+    // A clinic's private patient isn't Rehabify's to pair: pairing would make them a Rehabify Care
+    // patient (and show their details) without the clinic or the patient asking
+    const privacy = await adminPatientPrivacy(ctx).of(patient);
+    if (privacy.view !== "open") {
+      throw new ConvexError(
+        `This patient belongs to ${privacy.clinicNames.join(" and ") || "a clinic"}, which keeps its patients private. The clinic can refer them to Rehabify, or the patient can book through Find a Physio or Joy.`
+      );
+    }
 
     const facts = await patientFacts(ctx, patient);
     const note = args.note?.trim().slice(0, 300);

@@ -17,6 +17,7 @@ import { makeFunctionReference } from "convex/server";
 import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { partnerApprovalStatus } from "./helpers/partnerShared";
 import { isJoyLoginEmail } from "../lib/auth/joyLoginEmail";
 import { MARKETING_SEGMENTS, usesClinicName, type GreetBy, type MarketingSegment } from "../lib/email/marketing";
@@ -150,7 +151,19 @@ async function segmentRecipients(ctx: QueryCtx, seg: MarketingSegment, blocked: 
   const role = ROLE_FOR[seg];
   if (role) {
     const users = await ctx.db.query("users").withIndex("by_role", (q) => q.eq("role", role)).collect();
-    for (const u of users) if (!u.deletedAt) push(u.email, u.firstName);
+    // A clinic's private patients are the clinic's, not Rehabify's to email (helpers/clinicPatientPrivacy.ts).
+    // Only patients linked to a clinic need the check.
+    let clinicLinked = new Set<string>();
+    const privacy = adminPatientPrivacy(ctx);
+    if (role === "patient") {
+      const rels = await ctx.db.query("patientPhysiotherapistRelationships").collect();
+      clinicLinked = new Set(rels.filter((r) => r.clinicId).map((r) => r.patientId as string));
+    }
+    for (const u of users) {
+      if (u.deletedAt) continue;
+      if (role === "patient" && (u.clinicId || clinicLinked.has(u._id)) && (await privacy.isPrivate(u._id))) continue;
+      push(u.email, u.firstName);
+    }
     return out;
   }
 

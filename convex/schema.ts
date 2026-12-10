@@ -808,6 +808,11 @@ export default defineSchema({
     pastVisitDays: v.optional(v.number()),
     // Joy messages new patients on WhatsApp by itself (joyAutoInvite.ts). Not set: on.
     joyAutoInvite: v.optional(v.boolean()),
+    // What Rehabify's admin team sees about this clinic's own patients (helpers/clinicPatientPrivacy.ts).
+    // Not set / "ids": patient IDs only. "names": names, no contact details. "full": everything.
+    patientSharing: v.optional(v.union(v.literal("ids"), v.literal("names"), v.literal("full"))),
+    patientSharingUpdatedAt: v.optional(v.number()),
+    patientSharingUpdatedBy: v.optional(v.id("users")),
   })
     .index("by_owner_id", ["ownerId"])
     .index("by_status", ["status"])

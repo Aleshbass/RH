@@ -12,6 +12,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 
 const DAY = 24 * 60 * 60 * 1000;
 const nameOf = (u: Doc<"users"> | null) => (u ? `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || u.email || "Someone" : "Someone");
@@ -21,10 +22,12 @@ export const getOverview = query({
   handler: async (ctx) => {
     await requireAdmin(ctx, "fraudFlags:getOverview");
     const now = Date.now();
+    // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const people = new Map<string, Doc<"users"> | null>();
     const person = async (id: Id<"users"> | undefined) => {
       if (!id) return null;
-      if (!people.has(id)) people.set(id, await ctx.db.get(id));
+      if (!people.has(id)) people.set(id, await privacy.get(id));
       return people.get(id) ?? null;
     };
 
@@ -74,13 +77,15 @@ export const getOverview = query({
       list.push(u);
       byPhone.set(u.phoneNumber, list);
     }
-    const duplicates = [...byPhone.entries()]
-      .filter(([, list]) => list.length > 1)
-      .slice(0, 100)
-      .map(([phone, list]) => ({
-        phoneEnding: phone.slice(-4),
-        accounts: list.map((u) => ({ id: u._id, name: nameOf(u), number: u.patientNumber ?? null, joinedAt: u.joinedAt ?? u._creationTime })),
-      }));
+    const duplicates = [];
+    for (const [phone, list] of [...byPhone.entries()].filter(([, l]) => l.length > 1).slice(0, 100)) {
+      const accounts = [];
+      for (const raw of list) {
+        const u = await privacy.user(raw);
+        accounts.push({ id: u._id, name: nameOf(u), number: u.patientNumber ?? null, joinedAt: u.joinedAt ?? u._creationTime });
+      }
+      duplicates.push({ phoneEnding: phone.slice(-4), accounts });
+    }
 
     // 4. Repeated failed payments in the last 7 days
     const failed = (await ctx.db.query("payments").withIndex("by_status", (q) => q.eq("status", "failed")).order("desc").take(1000)).filter(

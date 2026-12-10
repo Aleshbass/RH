@@ -30,6 +30,7 @@ import { cleanMeasures, measureValidator, sameMeasures } from "./helpers/clinica
 import { autoTargetText, cleanGoalMeasure, firstValueSince, goalMeasureValidator, type GoalMeasure } from "./helpers/goalMeasures";
 import { physioMeasuredNotes } from "./helpers/measuredNotes";
 import { patientGlance } from "./helpers/patientFacts";
+import { adminPatientPrivacy, scrubText } from "./helpers/clinicPatientPrivacy";
 import { careTeamFor, leadLink } from "./helpers/careTeam";
 import { isRehabifyCareInvoice, rehabifyCarePayoutKobo } from "./helpers/marketplaceInvoices";
 import {
@@ -2277,16 +2278,26 @@ export const listFollowUps = query({
       .withIndex("by_follow_up", (q) => q.eq("followUpStatus", args.status))
       .order(args.status === "scheduled" ? "asc" : "desc")
       .take(200);
+    // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     return await Promise.all(
       rows.map(async (e) => {
-        const [patient, physio] = await Promise.all([ctx.db.get(e.patientId), ctx.db.get(e.physiotherapistId)]);
+        const [found, physio] = await Promise.all([ctx.db.get(e.patientId), ctx.db.get(e.physiotherapistId)]);
+        const hidden = await privacy.of(found);
+        const patient = await privacy.user(found);
         return {
           episodeId: e._id,
-          patient: { name: fullName(patient), email: patient?.email, phone: patient?.phoneNumber },
+          patient: {
+            name: fullName(patient),
+            email: patient?.email,
+            phone: patient?.phoneNumber,
+            rehabifyId: patient?.patientNumber ?? null,
+            privateToClinic: patient?.privateToClinic ?? null,
+          },
           physio: { name: fullName(physio), email: physio?.email },
           completedAt: e.completedAt,
           outcome: e.outcome,
-          dischargeSummary: e.dischargeSummary,
+          dischargeSummary: found && e.dischargeSummary ? scrubText(e.dischargeSummary, found, hidden) : e.dischargeSummary,
           followUpDueAt: e.followUpDueAt,
           followUpSentAt: e.followUpSentAt,
           rating: e.followUpRating,

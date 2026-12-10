@@ -16,6 +16,7 @@ import { CARE_QUEUE_PATH, closeCareSignal, phoneKey, raiseCareSignal } from "./h
 import { appLink } from "./helpers/appUrl";
 import { lagosDateTime, lagosTime } from "./helpers/lagosTime";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { OPEN, adminPatientPrivacy, maskUser, scrubText } from "./helpers/clinicPatientPrivacy";
 import { factsRow, patientFacts, personName } from "./helpers/patientFacts";
 import { recentPatientViews, recordPatientView, validPhysioIds } from "./helpers/patientViews";
 import { insertNotification } from "./helpers/pushNotify";
@@ -371,15 +372,20 @@ export const adminList = query({
     };
     const physioName = (id: Id<"users">) => nameOf(id, "Physiotherapist");
     const factsCache = new Map<string, Promise<ReturnType<typeof factsRow> | null>>();
+    // A clinic's own patients show by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
 
     const signalRows = [];
-    for (const signal of [...open, ...handled]) {
-      const patient = signal.patientId ? await ctx.db.get(signal.patientId) : null;
+    for (const raw of [...open, ...handled]) {
+      const found = raw.patientId ? await ctx.db.get(raw.patientId) : null;
+      const hidden = found ? await privacy.of(found) : OPEN;
+      const patient = found ? maskUser(found, hidden) : null;
+      const signal = found && hidden.view !== "open" ? { ...raw, detail: scrubText(raw.detail, found, hidden) } : raw;
       // Who they are and what they need, so the team can act without phoning first
       let facts: ReturnType<typeof factsRow> | null = null;
-      if (patient && patient.role === "patient") {
-        if (!factsCache.has(patient._id)) factsCache.set(patient._id, patientFacts(ctx, patient, physioName).then(factsRow));
-        facts = await factsCache.get(patient._id)!;
+      if (found && found.role === "patient") {
+        if (!factsCache.has(found._id)) factsCache.set(found._id, patientFacts(ctx, found, physioName, privacy).then(factsRow));
+        facts = await factsCache.get(found._id)!;
       }
       const booking = signal.bookingId ? await ctx.db.get(signal.bookingId) : null;
       const name = patient ? [patient.firstName, patient.lastName].filter(Boolean).join(" ") : signal.guestName ?? null;

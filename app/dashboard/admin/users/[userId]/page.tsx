@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useMutation, useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
+import { PrivateToClinicNote } from '@/components/admin/PrivateToClinic'
 import type { getAdminUserDetails } from '@/convex/admin'
 import { useQueryUntyped, type QueryResult } from '@/lib/convexUntyped'
 import { format } from 'date-fns'
@@ -466,6 +467,7 @@ export default function AdminUserDetailPage() {
               </div>
 
               <h2 className="text-lg font-semibold tracking-tight text-rh-ink dark:text-white">{displayName(user)}</h2>
+              <PrivateToClinicNote value={user.privateToClinic} className="mt-2" />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <RoleBadge role={user.role} />
                 {user.adminSuspendedAt && <StatusBadge tone="red">Suspended</StatusBadge>}

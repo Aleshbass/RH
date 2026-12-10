@@ -12,6 +12,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { getViewer } from "./helpers/partnerAccess";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { lagosDay } from "../lib/learn/points";
 
 const LIVE_MS = 2 * 60 * 1000;
@@ -115,8 +116,10 @@ export const adminLive = query({
     const byKind = count((r) => r.kind);
     const signedIn = list.filter((r) => r.userId);
     const online = [];
+    // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     for (const r of signedIn.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.lastSeen - a.lastSeen).slice(0, 150)) {
-      const user = r.userId ? await ctx.db.get(r.userId) : null;
+      const user = r.userId ? await privacy.get(r.userId) : null;
       online.push({
         userId: r.userId!,
         name: user ? [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email || "Someone" : "Someone",

@@ -197,6 +197,7 @@ const PERSON_ROWS: [string, string, string][] = [
 
 /** Everything filed under the clinic itself. */
 const CLINIC_ROWS: [string, string, string][] = [
+  ["clinicPatientShares", "by_clinic", "clinicId"],
   ["clinicSubscriptions", "by_clinic", "clinicId"],
   ["clinicBillingCards", "by_clinic_status", "clinicId"],
   ["clinicSubscriptionInvoices", "by_clinic", "clinicId"],

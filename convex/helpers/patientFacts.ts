@@ -8,6 +8,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { isJoyLoginEmail, isJoyWhatsAppLoginEmail } from "../../lib/auth/joyLoginEmail";
 import { stateForPlace } from "./startingZones";
+import { OPEN, hiddenName, maskProfile, type AdminPatientPrivacy } from "./clinicPatientPrivacy";
 
 /** Where a patient came from. A patient can carry more than one (Joy, then added by a clinic). */
 export type PatientSource = "joy" | "doctor" | "partner" | "clinic" | "physio" | "find_a_physio" | "website";
@@ -56,12 +57,14 @@ export type PatientFacts = Awaited<ReturnType<typeof patientFacts>>;
 
 /**
  * The patient at a glance. `physioName` is a lookup the caller can share across rows so a
- * physio's name is read once per request.
+ * physio's name is read once per request. With `privacy` (admin views), a clinic's private
+ * patient comes back by their ID, without contact details (helpers/clinicPatientPrivacy.ts).
  */
 export async function patientFacts(
   ctx: QueryCtx,
   user: Doc<"users">,
-  physioName: (id: Id<"users">) => Promise<string> = async (id) => personName(await ctx.db.get(id), "Physiotherapist")
+  physioName: (id: Id<"users">) => Promise<string> = async (id) => personName(await ctx.db.get(id), "Physiotherapist"),
+  privacy?: AdminPatientPrivacy
 ) {
   const [profile, relationships, intake, referral, journey, latestBooking] = await Promise.all([
     loadPatientProfile(ctx, user),
@@ -138,13 +141,20 @@ export async function patientFacts(
   if (!format) missing.push("format");
   if (!phone) missing.push("phone");
 
+  const hidden = privacy
+    ? await privacy.of(user, { relationships, hasBooking: Boolean(latestBooking), hasJoyIntake: Boolean(intake), hasReferral: Boolean(referral) })
+    : OPEN;
+  const open = hidden.view === "open";
+
   return {
     userId: user._id,
-    name: personName(user),
+    name: hidden.view === "ids" ? hiddenName(user) : personName(user),
     rehabifyId: user.patientNumber ?? null,
-    imageUrl: user.imageUrl ?? null,
-    phone,
-    email: reachableEmail(user.email),
+    imageUrl: open ? user.imageUrl ?? null : null,
+    phone: open ? phone : null,
+    email: open ? reachableEmail(user.email) : null,
+    /** Set when the patient is a clinic's and the clinic keeps them private from Rehabify */
+    privateToClinic: open ? null : { view: hidden.view, clinics: hidden.clinicNames },
     joinedAt: user._creationTime,
     age,
     gender: profile?.gender ?? null,
@@ -162,7 +172,7 @@ export async function patientFacts(
     physios,
     hasPhysio: active.length > 0,
     missing,
-    profile,
+    profile: maskProfile(profile, hidden),
     intake,
     referral,
   };

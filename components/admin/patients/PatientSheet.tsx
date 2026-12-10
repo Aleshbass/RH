@@ -12,6 +12,7 @@ import { EmptyState, StatusBadge, cardClass, primaryButtonClass, softButtonClass
 import { PhysioSheet } from '@/components/admin/physios/PhysioSheet'
 import { RehabifyId } from '@/components/shared/RehabifyId'
 import { cn } from '@/lib/utils'
+import { PrivateToClinicNote } from '@/components/admin/PrivateToClinic'
 import { CARE_OUTCOME_LABEL, isCareOutcome } from '@/lib/careOutcomes'
 import { ContactButtons, SourceTags } from './PatientBits'
 import { EditDetails } from './EditDetails'
@@ -168,6 +169,7 @@ function Body({ record, onOpenPhysio }: { record: PatientRecord; onOpenPhysio: (
             ))}
           </div>
         </div>
+        <PrivateToClinicNote value={record.privateToClinic} />
         <SheetDescription className="text-sm text-neutral-600 dark:text-neutral-300">
           {[record.age !== null ? `${record.age} years` : null, placeText(record) || null, record.complaint, record.format ? FORMAT_LABEL[record.format] : null]
             .filter(Boolean)

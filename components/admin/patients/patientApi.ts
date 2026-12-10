@@ -39,6 +39,8 @@ export type PatientFactsRow = {
   physios: LinkedPhysio[]
   hasPhysio: boolean
   missing: string[]
+  /** A clinic's patient the clinic keeps private: shown by their ID (convex/helpers/clinicPatientPrivacy.ts) */
+  privateToClinic?: { view: 'names' | 'ids'; clinics: string[] } | null
 }
 
 export type DirectoryRow = PatientFactsRow & { lookingForCare: string | null }

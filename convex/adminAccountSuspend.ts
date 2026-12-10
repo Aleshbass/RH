@@ -15,6 +15,7 @@ import { internalAction, mutation, query, type MutationCtx, type QueryCtx } from
 import type { Doc, Id } from "./_generated/dataModel";
 import { ensureUserRole } from "./auth";
 import { insertNotification } from "./helpers/pushNotify";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 
 /** What the clinic's team sees on a clinic suspended with its owner (the admin's reason stays private). */
 const CLINIC_REASON = "The clinic owner's account is paused by Rehabify.";
@@ -53,7 +54,8 @@ export const adminSuspendInfo = query({
       });
     }
     return {
-      name: nameOf(user),
+      // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+      name: await adminPatientPrivacy(ctx).name(user, nameOf(user)),
       role: user.role ?? null,
       isMe: admin._id === user._id,
       isAdmin: user.role === "admin",
@@ -110,7 +112,7 @@ export const adminSuspendAccount = mutation({
       targetEntityType: "user",
       targetEntityId: user._id,
       timestamp: now,
-      details: { name: nameOf(user), role: user.role, reason, clinicsSuspended },
+      details: { name: await adminPatientPrivacy(ctx).name(user, nameOf(user)), role: user.role, reason, clinicsSuspended },
     });
 
     // The login is blocked and its sessions end (the Convex check above holds meanwhile)
@@ -160,7 +162,7 @@ export const adminReinstateAccount = mutation({
       targetEntityType: "user",
       targetEntityId: user._id,
       timestamp: now,
-      details: { name: nameOf(user), role: user.role, previousReason: user.adminSuspendedReason, clinicsReactivated },
+      details: { name: await adminPatientPrivacy(ctx).name(user, nameOf(user)), role: user.role, previousReason: user.adminSuspendedReason, clinicsReactivated },
     });
     await insertNotification(ctx, {
       userId: user._id,

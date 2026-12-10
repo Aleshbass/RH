@@ -6,6 +6,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "../_generated/server";
 import { requireAdmin } from "../helpers/partnerAccess";
+import { adminPatientPrivacy } from "../helpers/clinicPatientPrivacy";
 
 export const setPatientBillingSource = mutation({
   args: {
@@ -21,6 +22,11 @@ export const setPatientBillingSource = mutation({
       .withIndex("by_patient_and_physiotherapist", (q) => q.eq("patientId", args.patientId).eq("physiotherapistId", args.physiotherapistId))
       .take(10);
     if (rows.length === 0) throw new ConvexError("This physio doesn't see this patient.");
+    // Making a clinic's private patient Rehabify's would also show the team their details: the
+    // clinic shares them first (Clinic settings › Privacy), then this can be changed
+    if (args.rehabify && rows.some((row) => row.clinicId) && (await adminPatientPrivacy(ctx).isPrivate(args.patientId))) {
+      throw new ConvexError("This is a clinic's private patient. Ask the clinic to share them with Rehabify first (Clinic settings › Privacy), then change it.");
+    }
 
     const now = Date.now();
     for (const row of rows) {

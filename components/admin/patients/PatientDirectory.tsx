@@ -24,6 +24,7 @@ import {
 import { UserManagement } from '@/components/dashboard/admin/UserManagement'
 import { PhysioSheet } from '@/components/admin/physios/PhysioSheet'
 import { cn } from '@/lib/utils'
+import { PrivateToClinicBadge } from '@/components/admin/PrivateToClinic'
 import { SourceTags } from './PatientBits'
 import { PatientSheet } from './PatientSheet'
 import {
@@ -351,9 +352,13 @@ export function PatientDirectory() {
                       <tr key={r.userId} className="cursor-pointer border-b" onClick={() => setOpen(r.userId)}>
                         <td className="px-5 py-3">
                           <p className="font-semibold text-rh-ink dark:text-white">{r.name}</p>
-                          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                            {[r.rehabifyId, r.phone].filter(Boolean).join(' · ') || r.email}
-                          </p>
+                          {r.privateToClinic ? (
+                            <PrivateToClinicBadge value={r.privateToClinic} className="mt-0.5" />
+                          ) : (
+                            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                              {[r.rehabifyId, r.phone].filter(Boolean).join(' · ') || r.email}
+                            </p>
+                          )}
                           {r.lookingForCare && (
                             <StatusBadge tone="red" className="mt-1">
                               Looking for care

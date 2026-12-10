@@ -36,6 +36,7 @@ import { MyBirthdayFields } from '@/components/moments/MyBirthdayFields'
 import { playSound } from '@/lib/sounds'
 import { ClockSettingsPanel } from '@/components/clinic/attendance/ClockSettingsPanel'
 import { PublicPagePanel } from '@/components/clinic/settings/PublicPagePanel'
+import { PatientPrivacyPanel } from '@/components/clinic/settings/PatientPrivacyPanel'
 import { VisitPolicyPanel } from '@/components/clinic/policies/VisitPolicyPanel'
 import { RoomsPanel } from '@/components/clinic/rooms/RoomsPanel'
 import { Quiet } from '@/components/physio/schedule/shared'
@@ -418,6 +419,9 @@ export default function ClinicSettingsPage() {
       <RoomsPanel />
 
       <PayoutSection />
+
+      {/* What Rehabify's team may see about the clinic's own patients */}
+      <PatientPrivacyPanel />
 
       <Panel title="Joy on WhatsApp" description="Rehabify’s WhatsApp assistant for your patients between visits.">
         <div className="p-4 sm:p-5">

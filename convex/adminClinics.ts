@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { ensureUserRole } from "./auth";
 import { loadClinicFeeConfig } from "./clinicFeeSettings";
 import { matchesRehabifyId } from "./helpers/rehabifyIdFormat";
+import { adminPatientPrivacy, sharingOf } from "./helpers/clinicPatientPrivacy";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Admin console: clinics. Every function is admin-only. Reads are capped so a big
@@ -315,6 +316,8 @@ export const getClinic = query({
         updatedBy: feeRow?.updatedBy ?? null,
       },
       billing,
+      // What the clinic lets Rehabify see about its own patients (Clinic settings › Privacy)
+      patientSharing: sharingOf(clinic),
       counts: {
         staff: staffIds.size,
         pendingInvitations,
@@ -441,11 +444,14 @@ export const listClinicPatients = query({
     );
 
     const limit = Math.min(Math.max(1, Math.floor(args.limit ?? 200)), 500);
+    // The clinic's own patients by their ID only, unless it shares more (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const rows = await Promise.all(
       sorted.slice(0, limit).map(async (rel) => {
-        const [patient, clinician] = await Promise.all([ctx.db.get(rel.patientId), ctx.db.get(rel.physiotherapistId)]);
+        const [patient, clinician] = await Promise.all([privacy.get(rel.patientId), ctx.db.get(rel.physiotherapistId)]);
         if (!patient) return null;
         return {
+          privateToClinic: patient.privateToClinic ?? null,
           userId: patient._id,
           name: fullName(patient),
           patientNumber: patient.patientNumber ?? null,

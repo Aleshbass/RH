@@ -224,7 +224,10 @@ export function ClinicPatientsTab({ clinicId }: { clinicId: Id<'clinics'> }) {
                   userId={p.userId}
                   name={p.name}
                   imageUrl={p.imageUrl}
-                  subtitle={[p.clinicianName ? `With ${p.clinicianName}` : null, p.email ?? p.phoneNumber].filter(Boolean).join(' · ') || 'No contact details'}
+                  subtitle={
+                    [p.clinicianName ? `With ${p.clinicianName}` : null, p.email ?? p.phoneNumber].filter(Boolean).join(' · ') ||
+                    (p.privateToClinic ? 'Details private to the clinic' : 'No contact details')
+                  }
                   badges={
                     <>
                       <RehabifyId value={p.patientNumber} copyable={false} />

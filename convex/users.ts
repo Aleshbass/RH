@@ -28,6 +28,7 @@ import { assertLicenceOnFile } from "./physioSetup";
 import { missingPolicies, recordMissingPolicyAcceptances } from "./helpers/policyAcceptance";
 import { PATIENT_CONSENT_POLICIES, POLICIES, PROFESSIONAL_SIGNUP_POLICIES } from "../lib/policies";
 import { auditAdminCall } from "./helpers/adminAudit";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 
 // ==== QUERIES ====
 
@@ -1277,7 +1278,10 @@ export const getAllUsers = query({
   args: {},
   handler: async (ctx) => {
     await ensureUserRole(ctx, ["admin"], "users:getAllUsers");
-    return await ctx.db.query("users").order("desc").take(500);
+    // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
+    const users = await ctx.db.query("users").order("desc").take(500);
+    return await Promise.all(users.map((u) => privacy.user(u)));
   },
 });
 
@@ -1322,6 +1326,9 @@ export const adminListUsers = query({
   },
   handler: async (ctx, args) => {
     await ensureUserRole(ctx, ["admin"], "users:adminListUsers");
+    // A clinic's own patients show by their ID only, and only an ID search finds them
+    // (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
 
     const term = (args.search ?? "").trim();
     const roleMatches = (u: Doc<"users">) =>
@@ -1329,7 +1336,8 @@ export const adminListUsers = query({
 
     const withApproval = async (users: Doc<"users">[]) =>
       Promise.all(
-        users.map(async (u) => {
+        users.map(async (raw) => {
+          const u = await privacy.user(raw);
           const approval = await ctx.db
             .query("accountApprovalStatus")
             .withIndex("by_user_id", (q) => q.eq("userId", u._id))
@@ -1349,6 +1357,7 @@ export const adminListUsers = query({
             patientNumber: u.patientNumber,
             staffNumber: u.staffNumber,
             approvalStatus: approval?.status ?? null,
+            privateToClinic: u.privateToClinic ?? null,
           };
         })
       );
@@ -1370,7 +1379,10 @@ export const adminListUsers = query({
           .take(10);
         rows.forEach((u) => found.set(u._id, u));
       }
-      const page = await withApproval(Array.from(found.values()).filter(roleMatches));
+      // An email never finds a clinic's private patient
+      const visible = [];
+      for (const u of Array.from(found.values()).filter(roleMatches)) if (!(await privacy.isPrivate(u._id))) visible.push(u);
+      const page = await withApproval(visible);
       return { page, isDone: true, continueCursor: "" };
     }
 
@@ -1385,16 +1397,23 @@ export const adminListUsers = query({
     let rows = result.page;
     if (term) {
       const needle = term.toLowerCase();
-      rows = rows.filter((u) => {
-        const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.toLowerCase();
-        return (
-          name.includes(needle) ||
-          (u.email ?? "").toLowerCase().includes(needle) ||
-          (u.phoneNumber ?? "").includes(needle) ||
-          matchesRehabifyId(u.patientNumber, needle) ||
-          matchesRehabifyId(u.staffNumber, needle)
-        );
-      });
+      // Matched on what the admin may see: a private patient only by their ID
+      const seen = await Promise.all(rows.map((u) => privacy.user(u)));
+      const keep = new Set(
+        seen
+          .filter((u) => {
+            const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.toLowerCase();
+            return (
+              name.includes(needle) ||
+              (u.email ?? "").toLowerCase().includes(needle) ||
+              (u.phoneNumber ?? "").includes(needle) ||
+              matchesRehabifyId(u.patientNumber, needle) ||
+              matchesRehabifyId(u.staffNumber, needle)
+            );
+          })
+          .map((u) => u._id as string)
+      );
+      rows = rows.filter((u) => keep.has(u._id));
     }
 
     return { ...result, page: await withApproval(rows) };
@@ -2495,7 +2514,8 @@ export const adminAccountClosurePreview = query({
     const admin = await ensureUserRole(ctx, ["admin"], "users:adminAccountClosurePreview");
     const user = await ctx.db.get(args.userId);
     if (!user) return null;
-    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "This account";
+    // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+    const name = await adminPatientPrivacy(ctx).name(user, user.email || "This account");
     const relationships = await ctx.db
       .query("patientPhysiotherapistRelationships")
       .withIndex("by_physiotherapist", (q) => q.eq("physiotherapistId", user._id))
@@ -2552,7 +2572,8 @@ export const adminCloseAccount = mutation({
 
     const now = Date.now();
     const reason = args.reason?.trim().slice(0, 500) || undefined;
-    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "Unknown";
+    // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+    const name = await adminPatientPrivacy(ctx).name(user, user.email || "Unknown");
 
     // Their clinic is suspended: the team keeps read access, nothing new can happen there
     const ownedClinics = await ctx.db

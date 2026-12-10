@@ -13,6 +13,7 @@ import { normalizeAvailabilitySchedule } from "./calendar/availability";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isRehabifyCareInvoice } from "./helpers/marketplaceInvoices";
 import { isAccountSuspended } from "./helpers/accountSuspension";
+import { adminPatientPrivacy, maskProfile, maskUser } from "./helpers/clinicPatientPrivacy";
 
 /**
  * Admin console backend: home overview, platform status, analytics, activity log,
@@ -793,9 +794,11 @@ export const getUserActivityLogs = query({
     const hasMore = events.length > limit;
     const page = events.slice(0, limit);
 
+    // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const userCache = new Map<Id<"users">, Doc<"users"> | null>();
     const getUser = async (id: Id<"users">) => {
-      if (!userCache.has(id)) userCache.set(id, await ctx.db.get(id));
+      if (!userCache.has(id)) userCache.set(id, await privacy.get(id));
       return userCache.get(id) ?? null;
     };
 
@@ -1117,11 +1120,15 @@ export const getAdminUserDetails = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     await ensureUserRole(ctx, ["admin"], "admin:getAdminUserDetails");
+    // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
 
-    const user = await ctx.db.get(args.userId);
-    if (!user) {
+    const found = await ctx.db.get(args.userId);
+    if (!found) {
       return null;
     }
+    const hidden = await privacy.of(found);
+    const user = maskUser(found, hidden);
 
     // Get physiotherapist profile if the user is a physiotherapist
     let physioProfile = null;
@@ -1139,7 +1146,7 @@ export const getAdminUserDetails = query({
     // Get patient profile if the user is a patient
     let patientProfile = null;
     if (user.role === "patient" && user.patientProfileId) {
-      patientProfile = await ctx.db.get(user.patientProfileId);
+      patientProfile = maskProfile(await ctx.db.get(user.patientProfileId), hidden);
     }
 
     // Get clinic info if linked
@@ -1200,7 +1207,7 @@ export const getAdminUserDetails = query({
 
       recentAppointments = await Promise.all(
         appts.map(async (a) => {
-          const patient = await ctx.db.get(a.patientId);
+          const patient = await privacy.get(a.patientId);
           const patientName = patient
             ? `${patient.firstName || ""} ${patient.lastName || ""}`.trim() || patient.email || "Patient"
             : "Patient";
@@ -1236,7 +1243,7 @@ export const getAdminUserDetails = query({
 
       activePatientsList = await Promise.all(
         relationships.map(async (rel) => {
-          const pUser = await ctx.db.get(rel.patientId);
+          const pUser = await privacy.get(rel.patientId);
           return {
             _id: rel._id,
             patientId: rel.patientId,
@@ -1784,7 +1791,9 @@ export const adminPhysioCaseload = query({
 
     // Patient names and IDs for the caseload and the upcoming sessions
     const patientIds = [...new Set([...listed.map((e) => e.patientId), ...upcomingAppointments.map((a) => a.patientId)])];
-    const patientDocs = await Promise.all(patientIds.map((id) => ctx.db.get(id)));
+    // A clinic's own patients by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
+    const patientDocs = await Promise.all(patientIds.map((id) => privacy.get(id)));
     const patientOf = new Map(patientIds.map((id, i) => [id, patientDocs[i]] as const));
     const patientName = (id: Id<"users">) => {
       const patient = patientOf.get(id) ?? null;

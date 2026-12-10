@@ -16,6 +16,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { currentUser } from "./helpers/careAccess";
 import { getOpsSetting, setOpsSetting, OPS_KEYS } from "./helpers/opsSettings";
 import { raiseCareSignal } from "./helpers/careSignals";
@@ -570,9 +571,11 @@ export const adminOverview = query({
     }
     recent.sort((a, b) => b.createdAt - a.createdAt);
 
+    // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const enrolments = [];
     for (const row of recent.slice(0, 100)) {
-      const patient = await ctx.db.get(row.patientId);
+      const patient = await privacy.get(row.patientId);
       if (patient?.isDemo) continue;
       const programme = programmeByKey(row.programmeKey);
       enrolments.push({
@@ -603,7 +606,7 @@ export const adminOverview = query({
     ).filter((row) => row.kind === "refused_start" && row.createdAt >= since);
     const refused = [];
     for (const row of refusedRows.slice(0, 30)) {
-      const patient = await ctx.db.get(row.patientId);
+      const patient = await privacy.get(row.patientId);
       if (patient?.isDemo) continue;
       refused.push({
         id: row._id,

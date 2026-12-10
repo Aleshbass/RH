@@ -106,6 +106,8 @@ export default function AdminClinicDetailPage() {
   }
 
   const { clinic, owner, counts, billing } = data
+  // What the clinic lets Rehabify see about its own patients (Clinic settings › Privacy)
+  const sharingHint = { ids: 'Patient IDs only', names: 'Names, no contact details', full: 'Names and contact details' }[data.patientSharing]
   const suspended = clinic.status === 'suspended'
 
   const openDialog = () => {
@@ -212,7 +214,7 @@ export default function AdminClinicDetailPage() {
           <StatTile
             label="Patients in care"
             value={countLabel(counts.activePatients, counts.patientsCapped)}
-            hint={`${countLabel(counts.patients, counts.patientsCapped)} in total`}
+            hint={`${countLabel(counts.patients, counts.patientsCapped)} in total · shares: ${sharingHint}`}
             icon={Users}
             tone="mint"
           />

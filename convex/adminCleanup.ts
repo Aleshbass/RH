@@ -9,6 +9,7 @@ import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } fr
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { personName } from "./helpers/patientFacts";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 
 // Whole words only, so real names like Testimony aren't caught
 const WORD = /\b(test|tester|testing|demo|dummy|fake|sample|asdf|qwerty|lorem)\d*\b/i;
@@ -41,12 +42,15 @@ export const listTestCandidates = query({
   handler: async (ctx) => {
     const { user: me } = await requireAdmin(ctx, "adminCleanup:listTestCandidates");
     const users = await ctx.db.query("users").order("desc").take(3000);
+    const privacy = adminPatientPrivacy(ctx);
     const rows = [];
     for (const user of users) {
       // Demo accounts (convex/demo.ts) are managed on Admin › Demo, never here
       if (user.deletedAt || user._id === me._id || !ROLES.has(user.role ?? "") || user.isDemo) continue;
       const reasons = testReasons(user);
       if (reasons.length === 0) continue;
+      // A clinic's private patients are the clinic's to remove, never Rehabify's (clinicPatientPrivacy.ts)
+      if (await privacy.isPrivate(user._id)) continue;
       const profile =
         user.role === "physiotherapist"
           ? await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", user._id)).first()
@@ -99,11 +103,14 @@ export const deleteTestAccounts = mutation({
     if (args.userIds.length > 100) throw new ConvexError("Delete up to 100 accounts at a time.");
     const deleted: string[] = [];
     const skipped: { name: string; reason: string }[] = [];
+    const privacy = adminPatientPrivacy(ctx);
     for (const id of args.userIds) {
       const user = await ctx.db.get(id);
       if (!user || user.isDemo) continue;
-      const name = personName(user, user.email ?? "Account");
+      const hidden = await privacy.isPrivate(user._id);
+      const name = hidden ? await privacy.name(user) : personName(user, user.email ?? "Account");
       if (user._id === me._id) skipped.push({ name, reason: "That's you" });
+      else if (hidden) skipped.push({ name, reason: "A clinic's private patient: only the clinic can remove them" });
       else if (user.role === "admin") skipped.push({ name, reason: "Admin account" });
       else if ((await livePaidBookings(ctx, user)) > 0) skipped.push({ name, reason: "Has real payments, so its records must stay" });
       else {

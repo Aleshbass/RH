@@ -65,6 +65,9 @@ const LABELS: Record<string, string> = {
   clinic_web_request_booked: 'booked a website request for',
   staff_role_updated: "changed a team member's role",
   staff_status_updated: "changed a team member's access",
+  rehabify_sharing_changed: 'changed what Rehabify can see about patients',
+  patient_shared_with_rehabify: 'shared with Rehabify the details of',
+  patient_sharing_stopped: 'stopped sharing with Rehabify the details of',
 }
 
 const describe = (row: Row) => LABELS[row.action] ?? row.action.replace(/^clinic_/, '').replace(/_/g, ' ')

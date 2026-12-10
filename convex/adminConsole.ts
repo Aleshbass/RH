@@ -11,6 +11,7 @@ import { partnerApprovalStatus } from "./helpers/partnerShared";
 import { findUserByRehabifyId } from "./helpers/rehabifyIds";
 import { matchesRehabifyId, parseRehabifyId } from "./helpers/rehabifyIdFormat";
 import type { Doc } from "./_generated/dataModel";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 
 const BADGE_CAP = 100;
 
@@ -99,8 +100,22 @@ export const searchPeople = query({
 
     const results: { _id: string; name: string; email: string; role: string; imageUrl?: string; rehabifyId?: string }[] = [];
     const seen = new Set<string>();
-    const push = (u: Doc<"users">) => {
-      if (seen.has(u._id) || results.length >= 8) return;
+    // A clinic's own patients show by their ID only, and only their ID finds them
+    // (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
+    const matches = (u: Doc<"users">) => {
+      const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.toLowerCase();
+      return (
+        name.includes(term) ||
+        (u.email ?? "").toLowerCase().includes(term) ||
+        matchesRehabifyId(u.patientNumber, term) ||
+        matchesRehabifyId(u.staffNumber, term)
+      );
+    };
+    const push = async (raw: Doc<"users">, checked = true) => {
+      if (seen.has(raw._id) || results.length >= 8) return;
+      const u = await privacy.user(raw);
+      if (checked && !matches(u)) return;
       seen.add(u._id);
       results.push({
         _id: u._id,
@@ -115,7 +130,7 @@ export const searchPeople = query({
     const rehabifyId = parseRehabifyId(term);
     if (rehabifyId) {
       const user = await findUserByRehabifyId(ctx, rehabifyId);
-      if (user) push(user);
+      if (user) await push(user, false);
       return results;
     }
 
@@ -124,21 +139,14 @@ export const searchPeople = query({
         .query("users")
         .withIndex("by_email", (q) => q.eq("email", args.term.trim()))
         .take(1);
-      exact.forEach(push);
+      for (const u of exact) await push(u);
     }
 
     // Bounded scan of the most recent accounts. Good enough for a jump-to search.
     const recent = await ctx.db.query("users").order("desc").take(2000);
     for (const u of recent) {
-      const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.toLowerCase();
-      if (
-        name.includes(term) ||
-        (u.email ?? "").toLowerCase().includes(term) ||
-        matchesRehabifyId(u.patientNumber, term) ||
-        matchesRehabifyId(u.staffNumber, term)
-      ) {
-        push(u);
-      }
+      // Matched first on the stored details (cheap), then on what the admin may see
+      if (matches(u)) await push(u);
       if (results.length >= 8) break;
     }
     return results;

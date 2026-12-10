@@ -26,6 +26,7 @@ import { insertNotification } from "./helpers/pushNotify";
 import { platformAdminEmails } from "./helpers/adminRecipients";
 import { appLink } from "./helpers/appUrl";
 import { personName } from "./helpers/displayIdentity";
+import { adminPatientPrivacy, type AdminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { lagosTime } from "./helpers/lagosTime";
 import { practiceZoneForPhysio } from "./helpers/practiceZone";
 import { normalizePhone } from "./helpers/partnerShared";
@@ -823,8 +824,13 @@ export const myIncomingVisit = query({
 // Care team (admin)
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function alertRow(ctx: QueryCtx, alert: Alert) {
+async function alertRow(ctx: QueryCtx, alert: Alert, privacy: AdminPatientPrivacy) {
   const details = await alertDetails(ctx, alert);
+  // A clinic's private patient by their ID only (helpers/clinicPatientPrivacy.ts)
+  const hidden = await privacy.of(details?.patient);
+  const open = hidden.view === "open";
+  // The visit address stays while the alert is open or being handled: someone may need to go there
+  const active = alert.status === "open" || alert.status === "handling";
   const handler = alert.handledBy ? await ctx.db.get(alert.handledBy) : null;
   const resolver = alert.resolvedBy ? await ctx.db.get(alert.resolvedBy) : null;
   const visit = alert.visitId ? await ctx.db.get(alert.visitId) : null;
@@ -837,9 +843,10 @@ async function alertRow(ctx: QueryCtx, alert: Alert) {
     physioPhone: details?.physioPhone ?? null,
     physioImage: details?.physio.imageUrl ?? null,
     staffNumber: details?.staffNumber ?? null,
-    patientName: details?.patient ? personName(details.patient, "Patient") : null,
-    patientPhone: details?.patientPhone ?? null,
-    address: details?.address ?? null,
+    patientName: details?.patient ? await privacy.name(details.patient, "Patient") : null,
+    patientPhone: open ? details?.patientPhone ?? null : null,
+    address: open || active ? details?.address ?? null : null,
+    privateToClinic: open ? null : { view: hidden.view, clinics: hidden.clinicNames },
     location: alert.lat !== undefined && alert.lng !== undefined ? { lat: alert.lat, lng: alert.lng, accuracy: alert.accuracy ?? null, at: alert.locatedAt ?? null } : null,
     lastPing: visit?.lastLat !== undefined && visit?.lastLng !== undefined ? { lat: visit.lastLat, lng: visit.lastLng, at: visit.lastPingAt ?? null } : null,
     physioSafeAt: alert.physioSafeAt ?? null,
@@ -863,6 +870,7 @@ export const adminBoard = query({
       ctx.db.query("safetyAlerts").withIndex("by_status", (q) => q.eq("status", "handling")).order("desc").take(50),
     ]);
     const resolved = await ctx.db.query("safetyAlerts").withIndex("by_status", (q) => q.eq("status", "resolved")).order("desc").take(20);
+    const privacy = adminPatientPrivacy(ctx);
 
     const live: Visit[] = [];
     for (const stage of ["on_the_way", "arrived"] as const) {
@@ -875,13 +883,15 @@ export const adminBoard = query({
           const physio = await ctx.db.get(visit.physiotherapistId);
           const patient = await ctx.db.get(visit.patientId);
           const appointment = await ctx.db.get(visit.appointmentId);
+          // A visit with no alert: a clinic's private patient by their ID, no address
+          const visible = (await privacy.of(patient)).view === "open";
           return {
             _id: visit._id,
             stage: visit.stage,
             physioName: personName(physio, "Physio"),
             physioPhone: normalizePhone(physio?.phoneNumber),
-            patientName: personName(patient, "Patient"),
-            address: appointment?.location ?? null,
+            patientName: await privacy.name(patient, "Patient"),
+            address: visible ? appointment?.location ?? null : null,
             onTheWayAt: visit.onTheWayAt,
             arrivedAt: visit.arrivedAt ?? null,
             expectedEndAt: visit.expectedEndAt,
@@ -894,9 +904,9 @@ export const adminBoard = query({
         })
     );
     return {
-      alerts: await Promise.all([...open, ...handling].sort((a, b) => b.createdAt - a.createdAt).map((a) => alertRow(ctx, a))),
+      alerts: await Promise.all([...open, ...handling].sort((a, b) => b.createdAt - a.createdAt).map((a) => alertRow(ctx, a, privacy))),
       visits,
-      recent: await Promise.all(resolved.map((a) => alertRow(ctx, a))),
+      recent: await Promise.all(resolved.map((a) => alertRow(ctx, a, privacy))),
     };
   },
 });

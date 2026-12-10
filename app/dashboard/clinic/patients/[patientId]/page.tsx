@@ -62,6 +62,7 @@ import { CheckInsTab, NotesTab } from '@/components/physio/workspace/RecordTabs'
 import { SOURCE_LABELS, WorkspaceReadOnly, fullName, type Workspace } from '@/components/physio/workspace/shared'
 import { MedicalHistoryLine, PatientFacts } from '@/components/physio/workspace/PatientGlance'
 import { RehabifyId } from '@/components/shared/RehabifyId'
+import { RehabifySharingChip } from '@/components/clinic/patients/RehabifySharingChip'
 import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
 import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel'
@@ -352,6 +353,7 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
                   <StatusBadge>Since {format(workspace.relationship.startDate, 'MMM yyyy')}</StatusBadge>
                   <JoinStatusChip join={joinStatus} />
                   <JoyInviteChip patientId={patientId} />
+                  <RehabifySharingChip patientId={patientId} />
                 </div>
               </div>
             </div>

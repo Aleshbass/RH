@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { buildJourneys, sessionTotals, type JourneyStage } from "./helpers/journeys";
 
 const nameOf = (u: Doc<"users"> | null) => [u?.firstName, u?.lastName].filter(Boolean).join(" ") || u?.email || "Unknown";
@@ -36,10 +37,12 @@ export const list = query({
       if (j.physioPaid === "pending" || j.physioPaid === "failed" || j.physioPaid === "held") physioUnpaid++;
     }
 
-    // Names are needed for the search, so look people up first (cached per id)
+    // Names are needed for the search, so look people up first (cached per id). A clinic's private
+    // patient comes back by their ID only, so only their ID finds them (helpers/clinicPatientPrivacy.ts)
+    const privacy = adminPatientPrivacy(ctx);
     const people = new Map<string, Doc<"users"> | null>();
     const person = async (id: Id<"users">) => {
-      if (!people.has(id)) people.set(id, await ctx.db.get(id));
+      if (!people.has(id)) people.set(id, await privacy.get(id));
       return people.get(id) ?? null;
     };
     const term = args.search?.trim().toLowerCase() ?? "";

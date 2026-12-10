@@ -523,6 +523,20 @@ export const clinicBusinessTables = {
     .index("by_clinic_and_patient", ["clinicId", "patientId"])
     .index("by_physio_and_patient", ["physioId", "patientId"]),
 
+  // One clinic patient's details shared with Rehabify's admin team, e.g. for a support case
+  // (helpers/clinicPatientPrivacy.ts). Ends at `until`, or when the clinic stops it (revokedAt).
+  clinicPatientShares: defineTable({
+    clinicId: v.id("clinics"),
+    patientId: v.id("users"),
+    sharedById: v.id("users"),
+    sharedAt: v.number(),
+    until: v.optional(v.number()),
+    reason: v.optional(v.string()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_patient", ["patientId"])
+    .index("by_clinic", ["clinicId"]),
+
   // A discount code the clinic gives out
   clinicVouchers: defineTable({
     // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
