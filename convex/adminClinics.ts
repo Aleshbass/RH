@@ -7,6 +7,7 @@ import { ensureUserRole } from "./auth";
 import { loadClinicFeeConfig } from "./clinicFeeSettings";
 import { matchesRehabifyId } from "./helpers/rehabifyIdFormat";
 import { adminPatientPrivacy, sharingOf } from "./helpers/clinicPatientPrivacy";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Admin console: clinics. Every function is admin-only. Reads are capped so a big
@@ -198,7 +199,7 @@ export const getClinic = query({
           fileName: doc.fileName,
           fileSize: doc.fileSize,
           uploadedAt: doc.uploadedAt,
-          url: await ctx.storage.getUrl(doc.storageId),
+          url: await privateFileUrl(ctx, doc.storageId),
         }))
       ),
     ]);

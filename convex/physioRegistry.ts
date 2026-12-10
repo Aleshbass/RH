@@ -10,6 +10,7 @@ import { mutation, query, internalQuery, internalMutation } from "./_generated/s
 import { ConvexError, v } from "convex/values";
 import { ensureUserRole } from "./auth";
 import { auditAdminCall } from "./helpers/adminAudit";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 // ── Helper: Generate URL slug from license number ───────
 function generateSlug(licenseNumber: string): string {
@@ -325,7 +326,7 @@ export const getPublicProfile = query({
     // Resolve document URLs gracefully (handles null if user didn't upload)
     const [profilePhotoUrl, licenseCertUrl] = await Promise.all([
       _userImageUrl ? Promise.resolve(_userImageUrl) : (entry.profilePhotoStorageId ? ctx.storage.getUrl(entry.profilePhotoStorageId) : Promise.resolve(null)),
-      isOwner && entry.licenseCertStorageId ? ctx.storage.getUrl(entry.licenseCertStorageId) : Promise.resolve(null),
+      isOwner && entry.licenseCertStorageId ? privateFileUrl(ctx, entry.licenseCertStorageId) : Promise.resolve(null),
     ]);
 
     // Get total count for "Ranked #X out of Y"
@@ -1014,10 +1015,10 @@ export const adminGetRegistration = query({
 
     const [licenseCertUrl, photoIdUrl, insuranceUrl, profilePhotoUrl] =
       await Promise.all([
-        ctx.storage.getUrl(entry.licenseCertStorageId),
-        ctx.storage.getUrl(entry.photoIdStorageId),
+        privateFileUrl(ctx, entry.licenseCertStorageId),
+        privateFileUrl(ctx, entry.photoIdStorageId),
         entry.insuranceStorageId
-          ? ctx.storage.getUrl(entry.insuranceStorageId)
+          ? privateFileUrl(ctx, entry.insuranceStorageId)
           : null,
         entry.profilePhotoStorageId
           ? ctx.storage.getUrl(entry.profilePhotoStorageId)

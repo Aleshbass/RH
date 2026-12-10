@@ -135,6 +135,13 @@ const nextConfig = {
         port: '',
         pathname: '/api/storage/**',
       },
+      // Private files from expiring links (convex/helpers/fileLinks.ts)
+      {
+        protocol: 'https',
+        hostname: '*.convex.site',
+        port: '',
+        pathname: '/files/**',
+      },
       // Clerk User Images
       {
         protocol: 'https',

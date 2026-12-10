@@ -6,6 +6,7 @@ import { markProviderMatched, transitionReferral } from "./helpers/partnerEvents
 import { referralEnv } from "./helpers/partnerShared";
 import { notifyReferralAssigned } from "./pushAlerts";
 import { notifyDoctorOfCareTeam } from "./helpers/doctorReferralUpdates";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 type ReferralStatus = Doc<"inboundReferrals">["status"];
 
@@ -177,7 +178,7 @@ export const getInboundReferrals = query({
                     assignedPhysiotherapistName: personName(physio),
                     assignedClinicName: clinic?.name ?? null,
                     // Letter a referring doctor attached (opens from the referral dialog)
-                    referralLetterUrl: referral.referralLetterStorageId ? await ctx.storage.getUrl(referral.referralLetterStorageId) : null,
+                    referralLetterUrl: referral.referralLetterStorageId ? await privateFileUrl(ctx, referral.referralLetterStorageId) : null,
                 };
             })
         );

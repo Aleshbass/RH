@@ -72,6 +72,7 @@ import { verifyPaystackSignature } from "./helpers/paystackSignature";
 import { issueReceipt } from "./helpers/receipts";
 import { createRefundRequest } from "./helpers/refunds";
 import { isSelfGuidedProgram, selfGuidedPainLogged, SELF_GUIDED_SENDER } from "./helpers/selfGuided";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 type Ctx = QueryCtx | MutationCtx;
 type StoredItem = Doc<"exercisePrograms">["items"][number];
@@ -300,7 +301,7 @@ export async function programView(ctx: Ctx, program: Doc<"exercisePrograms">, au
     title: program.title,
     note: program.note ?? null,
     goals: program.goals ?? [],
-    voiceNoteUrl: program.voiceNoteStorageId ? await ctx.storage.getUrl(program.voiceNoteStorageId) : null,
+    voiceNoteUrl: program.voiceNoteStorageId ? await privateFileUrl(ctx, program.voiceNoteStorageId) : null,
     voiceNoteSeconds: program.voiceNoteSeconds ?? null,
     status: program.status,
     createdAt: program.createdAt,

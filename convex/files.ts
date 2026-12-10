@@ -4,6 +4,7 @@ import { getAuthenticatedUser } from "./auth";
 import { Doc, Id } from "./_generated/dataModel";
 import { findRelationship, isApproved, requireActiveRelationship, requirePhysio } from "./helpers/careAccess";
 import { assertPatientInClinic, canUseArea, isClinicAdmin, requireClinicWrite, resolveClinicMember } from "./clinicTools";
+import { privateFileUrl } from "./helpers/fileLinks";
 import {
   addedByOwnPractice,
   documentRight,
@@ -57,7 +58,7 @@ export const getFileUrl = query({
     // (Only signed-in screens use this: chat attachments, treatment-plan media.)
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
-    return await ctx.storage.getUrl(args.storageId);
+    return await privateFileUrl(ctx, args.storageId);
   },
 });
 
@@ -197,7 +198,7 @@ export const getPhysiotherapistDocuments = query({
     // Add download URLs
     return await Promise.all(
       documents.map(async (doc) => {
-        const downloadUrl = await ctx.storage.getUrl(doc.storageId) || "";
+        const downloadUrl = await privateFileUrl(ctx, doc.storageId) || "";
         // Return only the fields defined in the validator
         return {
           _id: doc._id,
@@ -368,7 +369,7 @@ export const getClinicDocuments = query({
 
     return await Promise.all(
       documents.map(async (doc) => {
-        const downloadUrl = (await ctx.storage.getUrl(doc.storageId)) || "";
+        const downloadUrl = (await privateFileUrl(ctx, doc.storageId)) || "";
         return { ...doc, downloadUrl };
       })
     );
@@ -516,7 +517,7 @@ export const getPatientDocuments = query({
 
     return await Promise.all(
       documents.map(async (doc) => {
-        const downloadUrl = (await ctx.storage.getUrl(doc.storageId)) || "";
+        const downloadUrl = (await privateFileUrl(ctx, doc.storageId)) || "";
         return {
           _id: doc._id,
           patientProfileId: doc.patientProfileId,
@@ -606,7 +607,7 @@ export const getPatientDocumentsForPhysio = query({
         contentType: d.contentType,
         uploadedAt: d.uploadedAt,
         sharedWithPhysiotherapist: d.sharedWithPhysiotherapist,
-        downloadUrl: (await ctx.storage.getUrl(d.storageId)) || "",
+        downloadUrl: (await privateFileUrl(ctx, d.storageId)) || "",
         uploadedByName,
         canEdit,
         editableUntil,

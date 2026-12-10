@@ -20,6 +20,7 @@ import { makeFunctionReference } from "convex/server";
 import { appLink } from "./helpers/appUrl";
 import { isPlaceholderUser } from "./helpers/whatsappLink";
 import { platformAdminEmails } from "./helpers/adminRecipients";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 const sendCareEmailRef = makeFunctionReference<
   "action",
@@ -176,7 +177,7 @@ export const listLicences = query({
         expiryDate: r.expiryDate,
         previousExpiry: profile?.licenseExpiryDate?.slice(0, 10) ?? null,
         previousNumber: profile?.licenseNumber ?? null,
-        fileUrl: doc ? await ctx.storage.getUrl(doc.storageId) : null,
+        fileUrl: doc ? await privateFileUrl(ctx, doc.storageId) : null,
         submittedAt: r.submittedAt,
         board: profile?.certificationBoard ?? null,
         country: profile?.country ?? null,
@@ -202,7 +203,7 @@ export const listLicences = query({
         decidedBy: checker ? `${checker.firstName ?? ""} ${checker.lastName ?? ""}`.trim() || "An admin" : null,
         note: r.note ?? null,
         registerChecked: Boolean(r.registerCheckedAt),
-        fileUrl: doc ? await ctx.storage.getUrl(doc.storageId) : null,
+        fileUrl: doc ? await privateFileUrl(ctx, doc.storageId) : null,
       });
     }
     recent.sort((a, b) => (b.decidedAt ?? b.submittedAt) - (a.decidedAt ?? a.submittedAt));

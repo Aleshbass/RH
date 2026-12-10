@@ -33,6 +33,7 @@ import { patientGlance } from "./helpers/patientFacts";
 import { adminPatientPrivacy, scrubText } from "./helpers/clinicPatientPrivacy";
 import { careTeamFor, leadLink } from "./helpers/careTeam";
 import { isRehabifyCareInvoice, rehabifyCarePayoutKobo } from "./helpers/marketplaceInvoices";
+import { privateFileUrl } from "./helpers/fileLinks";
 import {
   currentUser,
   findRelationship,
@@ -676,7 +677,7 @@ export const getClinicalNotes = query({
           await Promise.all(
             (n.attachments ?? []).map(async (fileId) => {
               const meta = await ctx.db.system.get(fileId);
-              const url = await ctx.storage.getUrl(fileId);
+              const url = await privateFileUrl(ctx, fileId);
               return meta && url ? { url, contentType: meta.contentType ?? null, size: meta.size } : null;
             })
           )
@@ -766,7 +767,7 @@ const MAX_NOTE_ATTACHMENTS = 10;
 async function resolveStoredUrl(ctx: QueryCtx, value: string): Promise<string | null> {
   if (/^https?:\/\//.test(value)) return value;
   try {
-    return await ctx.storage.getUrl(value as Id<"_storage">);
+    return await privateFileUrl(ctx, value as Id<"_storage">);
   } catch {
     return null;
   }

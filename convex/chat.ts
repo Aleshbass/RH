@@ -16,6 +16,7 @@ import {
 } from "../types/chat";
 import { QueryBuilder } from "convex/server";
 import { checkMessageForOffPlatform } from "./helpers/fraudSignals";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 /**
  * Real-time chat system for patient-physiotherapist communication
@@ -71,7 +72,7 @@ async function attachmentUrl(ctx: QueryCtx, fileUrl: string | undefined): Promis
   if (!fileUrl) return null;
   if (/^https?:\/\//.test(fileUrl)) return fileUrl;
   try {
-    return await ctx.storage.getUrl(fileUrl as Id<"_storage">);
+    return await privateFileUrl(ctx, fileUrl as Id<"_storage">);
   } catch {
     return null; // not a storage id
   }

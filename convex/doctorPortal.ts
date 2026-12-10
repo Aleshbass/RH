@@ -17,6 +17,7 @@ import { findPartnerAccess, requirePartnerAccess } from "./helpers/partnerAccess
 import { generateLinkPublicCode, linkEnv, referralEnv, referralLinkUrl, referralSessions, summarizeSessions, trackingUrl } from "./helpers/partnerShared";
 import { careTeamFor, doctorEmails, reportsForReferral } from "./helpers/doctorReferrals";
 import { publicCommissionStatus } from "./helpers/partnerLedger";
+import { privateFileUrl } from "./helpers/fileLinks";
 import {
   DOCTOR_OUTCOMES,
   DOCTOR_STEPS,
@@ -209,7 +210,7 @@ export const getDoctorReferral = query({
       },
       notes: r.clinicalNotes ?? null,
       letter: r.referralLetterStorageId
-        ? { name: r.referralLetterName ?? "Referral letter", url: await ctx.storage.getUrl(r.referralLetterStorageId) }
+        ? { name: r.referralLetterName ?? "Referral letter", url: await privateFileUrl(ctx, r.referralLetterStorageId) }
         : null,
       timeline,
       outcome,

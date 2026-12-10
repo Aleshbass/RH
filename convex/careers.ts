@@ -14,6 +14,7 @@ import { makeFunctionReference } from "convex/server";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 const MAX_CV_BYTES = 5 * 1024 * 1024;
 
@@ -245,7 +246,7 @@ export const adminListApplications = query({
       ? await ctx.db.query("careerApplications").withIndex("by_job", (q) => q.eq("jobId", args.jobId!)).collect()
       : await ctx.db.query("careerApplications").withIndex("by_created").order("desc").collect();
     const sorted = rows.sort((a, b) => b.createdAt - a.createdAt);
-    return Promise.all(sorted.map(async (row) => ({ ...row, cvUrl: await ctx.storage.getUrl(row.cvStorageId) })));
+    return Promise.all(sorted.map(async (row) => ({ ...row, cvUrl: await privateFileUrl(ctx, row.cvStorageId) })));
   },
 });
 

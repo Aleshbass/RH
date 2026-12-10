@@ -337,4 +337,7 @@ crons.hourly("clinic-sms-reminders", { minuteUTC: 40 }, internal.clinicSms.queue
 // Self-guided programmes (selfGuided.ts): weekly check-in reminders (8:10 Lagos), and pausing ones nobody checks in on
 crons.daily("self-guided-sweep", { hourUTC: 7, minuteUTC: 10 }, internal.selfGuided.sweep, {});
 
+// Expiring links to private files (helpers/fileLinks.ts): queries hand out fresh ones each hour
+crons.hourly("file-link-clock", { minuteUTC: 0 }, internal.fileLinks.tick, {});
+
 export default crons;

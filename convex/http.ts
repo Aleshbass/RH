@@ -10,6 +10,7 @@ import { rpc as partnerGatewayRpc } from "./partnerGateway";
 import { resendWebhook } from "./emailEvents";
 import { clickLink, openPixel, unsubscribeLink } from "./emailLinks";
 import { quotaHit as emailQuotaHit } from "./emailQuota";
+import { getFile as privateFile } from "./fileLinks";
 import {
   videoKey,
   videoMaster,
@@ -98,6 +99,8 @@ for (const path of ["/learn/video/master.m3u8", "/learn/video/media.m3u8", "/lea
   http.route({ path, method: "OPTIONS", handler: videoPreflight });
 }
 http.route({ path: "/learn/video/master.m3u8", method: "GET", handler: videoMaster });
+// Private files from expiring links (helpers/fileLinks.ts)
+http.route({ path: "/files/get", method: "GET", handler: privateFile });
 http.route({ path: "/learn/video/media.m3u8", method: "GET", handler: videoMedia });
 http.route({ path: "/learn/video/key", method: "GET", handler: videoKey });
 http.route({ path: "/learn/video/worker/create", method: "POST", handler: workerCreate });

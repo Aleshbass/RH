@@ -42,6 +42,7 @@ import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
 import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSend";
 import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
 import { clinicPractice } from "./helpers/practiceScope";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -939,7 +940,7 @@ export const getClinicPatientFullRecord = query({
         described.map(async ({ doc, ...rights }) => ({
           ...doc,
           ...rights,
-          downloadUrl: (await ctx.storage.getUrl(doc.storageId)) || "",
+          downloadUrl: (await privateFileUrl(ctx, doc.storageId)) || "",
         }))
       );
     }
@@ -3098,7 +3099,7 @@ export const getClinicRehabifyReferrals = query({
       // From a referring doctor: where they asked for care, and their letter
       careSetting: ref.careSetting ?? null,
       referralLetterName: ref.referralLetterStorageId ? ref.referralLetterName || "Referral letter" : null,
-      referralLetterUrl: ref.referralLetterStorageId ? await ctx.storage.getUrl(ref.referralLetterStorageId) : null,
+      referralLetterUrl: ref.referralLetterStorageId ? await privateFileUrl(ctx, ref.referralLetterStorageId) : null,
     })));
   },
 });

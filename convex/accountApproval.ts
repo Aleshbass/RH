@@ -7,6 +7,7 @@ import { api, internal } from "./_generated/api";
 import { publicAppUrl } from "./helpers/appUrl";
 import { ensureUserRole } from "./auth";
 import { adminTwoFactorRequired, hasTwoFactor } from "./helpers/adminTwoFactor";
+import { privateFileUrl } from "./helpers/fileLinks";
 
 /**
  * Internal query to get account status and user in one call
@@ -198,7 +199,7 @@ export const getApprovalDetails = query({
       // Add download URLs for documents
       documents = await Promise.all(
         physioDocuments.map(async (doc) => {
-          const downloadUrl = await ctx.storage.getUrl(doc.storageId);
+          const downloadUrl = await privateFileUrl(ctx, doc.storageId);
           return {
             ...doc,
             downloadUrl,
@@ -234,7 +235,7 @@ export const getApprovalDetails = query({
         // Add download URLs for documents
         documents = await Promise.all(
           clinicDocuments.map(async (doc) => {
-            const downloadUrl = await ctx.storage.getUrl(doc.storageId);
+            const downloadUrl = await privateFileUrl(ctx, doc.storageId);
             return {
               ...doc,
               downloadUrl,
