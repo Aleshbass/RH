@@ -26,9 +26,10 @@ const NEXT_STEP: Record<CareSignalKind, string> = {
   no_physio: "Nobody is looking after them yet. Pair them with a physio or reach out.",
   help_choosing: "They asked for help choosing a physio. Their answers are in the care queue.",
   self_guided: "Their self-guided programme says a physio should see them. Help them book.",
+  wellbeing: "Joy Wellbeing's screening says a physio should see them before a movement programme. Help them book.",
 };
 
-export type CareSignalKind = "awaiting_physio" | "unpaid_checkout" | "joy_matching" | "browsing" | "no_physio" | "help_choosing" | "self_guided";
+export type CareSignalKind = "awaiting_physio" | "unpaid_checkout" | "joy_matching" | "browsing" | "no_physio" | "help_choosing" | "self_guided" | "wellbeing";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const CARE_QUEUE_PATH = "/dashboard/admin/care-queue";
@@ -41,6 +42,7 @@ const TITLES: Record<CareSignalKind, string> = {
   no_physio: "New patient with no physio yet",
   help_choosing: "Patient asked for help choosing a physio",
   self_guided: "Self-guided patient needs a physio",
+  wellbeing: "Wellbeing user needs a physio",
 };
 
 const PRIORITY: Record<CareSignalKind, "urgent" | "high" | "medium" | "low"> = {
@@ -51,6 +53,7 @@ const PRIORITY: Record<CareSignalKind, "urgent" | "high" | "medium" | "low"> = {
   no_physio: "medium",
   help_choosing: "high",
   self_guided: "high",
+  wellbeing: "high",
 };
 
 export type CareSignalInput = {

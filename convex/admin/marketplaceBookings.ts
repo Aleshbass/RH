@@ -23,6 +23,7 @@ import { isBookableServiceId } from "../../lib/rehabify-services";
 import { findSlotClash } from "../helpers/slotHolds";
 import { providerResponseDueAt } from "../../lib/bookingResponse";
 import { askPhysioToRespond } from "../marketplace/booking";
+import { noteCareLinkForWellbeing } from "../wellbeing";
 
 const BOOKING_STATUSES = new Set([
   "pending_payment",
@@ -448,6 +449,8 @@ export const adminReassignBookingPhysio = mutation({
           // Still a Rehabify Care patient: their sessions with the new physio are paid through Rehabify
           source: booking.sourceSystem === "joy_ai" ? "joy_whatsapp" : "marketplace",
         });
+        // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+        await noteCareLinkForWellbeing(ctx, booking.patientId);
       }
     }
 

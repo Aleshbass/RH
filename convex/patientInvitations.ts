@@ -7,6 +7,7 @@ import { ensureUserNumbers } from "./helpers/rehabifyIds";
 import { recordMissingPolicyAcceptances } from "./helpers/policyAcceptance";
 import { PATIENT_CONSENT_POLICIES } from "../lib/policies";
 import { celebrateFirstPatient } from "./physioFirsts";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 /** An unguessable invitation code (the link is what lets someone accept it). */
 function newInvitationCode(): string {
@@ -416,6 +417,8 @@ async function acceptPatientInvitation(
       source: inherited?.source ?? invitation.source ?? "invite",
       referredBy: invitation.referredBy,
     });
+    // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+    await noteCareLinkForWellbeing(ctx, ensuredUser._id);
   }
   if (inherited && !keepsOwnTag) {
     await alertAdminsOfInheritedTag(ctx, {

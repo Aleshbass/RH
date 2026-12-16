@@ -486,6 +486,16 @@ export const operationalMutation = httpAction(async (ctx, request) => {
   return Response.json(await ctx.runMutation((internal as any).joyOperations.executeMutation, { operation: parsed.data.operation, data: parsed.data.data ?? {}, requestId: parsed.data.request_id }));
 });
 
+// Joy Wellbeing (11 Dec 2026): what happened to the messages RH asked Joy to send (wellbeingEngine.ts)
+export const wellbeingReport = httpAction(async (ctx, request) => {
+  const parsed = await readJson(request, "/joy-integration/wellbeing_report");
+  if (parsed instanceof Response) return parsed;
+  if (!(await reserveNonce(ctx, parsed.nonce))) return new Response("Replay detected", { status: 409 });
+  const items = parsed.data.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) return new Response("Invalid payload", { status: 400 });
+  return Response.json(await ctx.runMutation((internal as any).wellbeingEngine.recordReports, { items }));
+});
+
 export const updatePatientLocation = httpAction(async (ctx, request) => {
   const parsed = await readJson(request, "/joy-integration/update_patient_location");
   if (parsed instanceof Response) return parsed;

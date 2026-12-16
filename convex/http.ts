@@ -5,7 +5,7 @@ import {
   resolveAvailabilityProfile, createPendingBooking, createAdminScheduledVirtualBooking, resolvePartnerAttribution, getBooking,
   preparePaymentAttempt, recordPaymentInitialization, recordPaymentWebhook, recordPaymentFailedWebhook, createSpecialistReview, prepareSpecialistReviewPayment, recordSpecialistReviewPaymentInitialization, recordSpecialistReviewPaymentWebhook, cancelBooking, enqueueEvent, markEventDelivery, respondToBooking, replacementCandidates, reassignBooking,
 } from "./joyGateway";
-import { readResolvePhysiotherapist, readFindMatches, readAvailability, readBooking, operationalQuery, operationalMutation, upsertIntake, recordJourneyEvent, issueDashboardLink, placeForPin, programmeWatchLink } from "./joyGateway";
+import { readResolvePhysiotherapist, readFindMatches, readAvailability, readBooking, operationalQuery, operationalMutation, upsertIntake, recordJourneyEvent, issueDashboardLink, placeForPin, programmeWatchLink, wellbeingReport } from "./joyGateway";
 import { rpc as partnerGatewayRpc } from "./partnerGateway";
 import { resendWebhook } from "./emailEvents";
 import { clickLink, openPixel, unsubscribeLink } from "./emailLinks";
@@ -88,6 +88,8 @@ http.route({ path: "/joy-integration/programme_watch_link", method: "POST", hand
 // Physio / family / admin operations from Joy (fixed allowlist in joyOperations.ts)
 http.route({ path: "/joy-integration/operational_query", method: "POST", handler: operationalQuery });
 http.route({ path: "/joy-integration/operational_mutation", method: "POST", handler: operationalMutation });
+// Joy Wellbeing: send outcomes and pricing from Joy (wellbeingEngine.recordReports)
+http.route({ path: "/joy-integration/wellbeing_report", method: "POST", handler: wellbeingReport });
 http.route({ path: "/joy-read/resolve_physiotherapist", method: "POST", handler: readResolvePhysiotherapist });
 http.route({ path: "/joy-read/find_matches", method: "POST", handler: readFindMatches });
 http.route({ path: "/joy-read/availability", method: "POST", handler: readAvailability });

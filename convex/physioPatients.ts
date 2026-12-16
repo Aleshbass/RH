@@ -22,6 +22,7 @@ import { publicAppUrl } from "./helpers/appUrl";
 import { schedulePatientInviteEmail } from "./clinicTools";
 import { scheduleJoyAutoInvite } from "./joyAutoInvite";
 import { normalizePhone } from "./helpers/partnerShared";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 const INVITE_DAYS = 7;
 
@@ -220,6 +221,8 @@ export async function addPhysioPatient(
       referredBy,
       notes: note,
     });
+    // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+    await noteCareLinkForWellbeing(ctx, patientId);
 
     let invited = false;
     if (email && options.notify) {

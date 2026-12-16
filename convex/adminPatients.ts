@@ -26,6 +26,7 @@ import { speaksLanguage } from "./joyMatching";
 import { bookingLine } from "./careQueue";
 import { isAccountSuspended } from "./helpers/accountSuspension";
 import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -571,6 +572,8 @@ export const pairWithPhysio = mutation({
         notes: pairedNote,
         source,
       });
+      // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+      await noteCareLinkForWellbeing(ctx, patient._id);
     }
 
     // Tell the physio what we know, so they can call and book

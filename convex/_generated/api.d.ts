@@ -306,6 +306,7 @@ import type * as helpers_triggerRetryProcessing from "../helpers/triggerRetryPro
 import type * as helpers_videoCrypto from "../helpers/videoCrypto.js";
 import type * as helpers_visitCheckIns from "../helpers/visitCheckIns.js";
 import type * as helpers_visitPolicy from "../helpers/visitPolicy.js";
+import type * as helpers_wellbeingRules from "../helpers/wellbeingRules.js";
 import type * as helpers_whatsappLink from "../helpers/whatsappLink.js";
 import type * as homeVisitSafety from "../homeVisitSafety.js";
 import type * as http from "../http.js";
@@ -451,6 +452,7 @@ import type * as schema_questionnaires from "../schema/questionnaires.js";
 import type * as schema_rewards from "../schema/rewards.js";
 import type * as schema_scribe from "../schema/scribe.js";
 import type * as schema_visitSafety from "../schema/visitSafety.js";
+import type * as schema_wellbeing from "../schema/wellbeing.js";
 import type * as scribe from "../scribe.js";
 import type * as securityEvents from "../securityEvents.js";
 import type * as selfGuided from "../selfGuided.js";
@@ -476,6 +478,9 @@ import type * as users from "../users.js";
 import type * as videoCalls from "../videoCalls.js";
 import type * as visitCheckIns from "../visitCheckIns.js";
 import type * as visitNotesShared from "../visitNotesShared.js";
+import type * as wellbeing from "../wellbeing.js";
+import type * as wellbeingAdmin from "../wellbeingAdmin.js";
+import type * as wellbeingEngine from "../wellbeingEngine.js";
 
 import type {
   ApiFromModules,
@@ -782,6 +787,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/videoCrypto": typeof helpers_videoCrypto;
   "helpers/visitCheckIns": typeof helpers_visitCheckIns;
   "helpers/visitPolicy": typeof helpers_visitPolicy;
+  "helpers/wellbeingRules": typeof helpers_wellbeingRules;
   "helpers/whatsappLink": typeof helpers_whatsappLink;
   homeVisitSafety: typeof homeVisitSafety;
   http: typeof http;
@@ -927,6 +933,7 @@ declare const fullApi: ApiFromModules<{
   "schema/rewards": typeof schema_rewards;
   "schema/scribe": typeof schema_scribe;
   "schema/visitSafety": typeof schema_visitSafety;
+  "schema/wellbeing": typeof schema_wellbeing;
   scribe: typeof scribe;
   securityEvents: typeof securityEvents;
   selfGuided: typeof selfGuided;
@@ -952,6 +959,9 @@ declare const fullApi: ApiFromModules<{
   videoCalls: typeof videoCalls;
   visitCheckIns: typeof visitCheckIns;
   visitNotesShared: typeof visitNotesShared;
+  wellbeing: typeof wellbeing;
+  wellbeingAdmin: typeof wellbeingAdmin;
+  wellbeingEngine: typeof wellbeingEngine;
 }>;
 
 /**

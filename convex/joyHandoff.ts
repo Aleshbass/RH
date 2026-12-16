@@ -14,6 +14,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { currentUser, findRelationship, physioOrNull } from "./helpers/careAccess";
 import { tagPaidRehabifyRelationship } from "./helpers/rehabifySources";
 import { celebrateFirstPatient } from "./physioFirsts";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 type Ctx = QueryCtx | MutationCtx;
 export type JourneyStage = Doc<"joyJourneyEvents">["stage"];
@@ -152,6 +153,8 @@ export async function ensureJoyCareLink(
       notes: "Booked through Joy on WhatsApp",
       source: "joy_whatsapp",
     });
+    // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+    await noteCareLinkForWellbeing(ctx, booking.patientId);
   }
   await ctx.db.patch(booking._id, { patientPhysioRelationshipId: relationshipId, relationshipCreated: !existing, updatedAt: now });
   if (!existing) {

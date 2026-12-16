@@ -32,6 +32,7 @@ import { PATIENT_CONSENT_POLICIES } from "../lib/policies";
 import { countryCodeFromName, DEFAULT_COUNTRY_CODE } from "../lib/practiceCountries";
 import { celebrateFirstPatient } from "./physioFirsts";
 import { scheduleJoyAutoInvite } from "./joyAutoInvite";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 /** The physio's country (lib/practiceCountries.ts), so the join page gives local numbers its dialling code. */
 async function practiceCountryCode(ctx: QueryCtx | MutationCtx, physioId?: Id<"users">) {
@@ -608,6 +609,8 @@ export const createPhysioLinkPatient = internalMutation({
       status: "active",
       source: "physio_link",
     });
+    // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+    await noteCareLinkForWellbeing(ctx, patientId);
     return patientId;
   },
 });
@@ -653,6 +656,8 @@ async function linkToPhysio(ctx: MutationCtx, patient: Doc<"users">, physio: Doc
       status: "active",
       source: "physio_link",
     });
+    // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+    await noteCareLinkForWellbeing(ctx, patient._id);
   }
   await tellPhysioJoined(ctx, physio._id, patient, "link");
   return { added: true };

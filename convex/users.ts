@@ -29,6 +29,7 @@ import { missingPolicies, recordMissingPolicyAcceptances } from "./helpers/polic
 import { PATIENT_CONSENT_POLICIES, POLICIES, PROFESSIONAL_SIGNUP_POLICIES } from "../lib/policies";
 import { auditAdminCall } from "./helpers/adminAudit";
 import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
+import { eraseWellbeingData, queueWellbeingEvent } from "./wellbeing";
 
 // ==== QUERIES ====
 
@@ -1122,6 +1123,10 @@ export async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, re
   for (const signal of await ctx.db.query("careSignals").withIndex("by_patient_kind", (q) => q.eq("patientId", user._id)).take(200)) {
     await ctx.db.delete(signal._id);
   }
+  // Joy Wellbeing (11 Dec 2026): their profile, screening answers and programme progress go; sent
+  // messages keep only anonymous counts and cost. Joy is told to forget them too (patient.erased).
+  await eraseWellbeingData(ctx, user._id);
+  if (user.role === "patient") await queueWellbeingEvent(ctx, user._id, "patient.erased", { patient_id: user._id });
   if (patientProfile) {
     await ctx.db.patch(patientProfile._id, {
       birthdayMonthDay: undefined,

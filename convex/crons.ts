@@ -340,4 +340,13 @@ crons.daily("self-guided-sweep", { hourUTC: 7, minuteUTC: 10 }, internal.selfGui
 // Expiring links to private files (helpers/fileLinks.ts): queries hand out fresh ones each hour
 crons.hourly("file-link-clock", { minuteUTC: 0 }, internal.fileLinks.tick, {});
 
+// Joy Wellbeing (wellbeing.ts): pause anyone a clinic or independent physio took on without a hook (2:30 Lagos)
+crons.daily("wellbeing-audience-sweep", { hourUTC: 1, minuteUTC: 30 }, internal.wellbeing.sweepAudience, {});
+// Joy Wellbeing engine (wellbeingEngine.ts): queue whoever's slot has come; post queued messages to Joy
+crons.interval("wellbeing-tick", { minutes: 15 }, internal.wellbeingEngine.tick, {});
+crons.interval("wellbeing-dispatch", { minutes: 2 }, internal.wellbeingEngine.dispatch, {});
+crons.hourly("wellbeing-conversions", { minuteUTC: 50 }, internal.wellbeingEngine.attributeConversions, {});
+// Weather for Joy Wellbeing (wellbeingEngine.ts): forecasts per area, then heat / rain / air alerts
+crons.interval("wellbeing-weather", { hours: 3 }, internal.wellbeingEngine.refresh, {});
+
 export default crons;

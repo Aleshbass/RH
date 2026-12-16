@@ -10,6 +10,7 @@ import { patientJoinStatus, shownEmail } from "./helpers/patientJoinStatus";
 import { isPlaceholderUser } from "./helpers/whatsappLink";
 import { isShownDocument } from "./helpers/patientDocuments";
 import { afterPatientPhoneChanged } from "./joyAutoInvite";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 /**
  * Get authenticated physiotherapist user and validate permissions
@@ -1363,6 +1364,8 @@ export const reassignPatient = mutation({
         startDate: Date.now(),
         ...handover,
       });
+      // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+      await noteCareLinkForWellbeing(ctx, args.patientId);
     }
 
     // The open course of care moves with the patient

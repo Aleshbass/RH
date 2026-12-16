@@ -23,6 +23,7 @@ import { recordPatientCheckIn } from "./physioCare";
 import { requestRescheduleAsPatient } from "./appointments";
 import { careSummaryForJoy, connectWithCode, messageCurrentPhysio, requestVisitFromCare } from "./joyConnect";
 import { declineInvite } from "./joyAutoInvite";
+import { enrolFromJoy, programmeActionFromJoy, programmesForJoy, screeningFormForJoy, submitScreeningFromJoy, updateWellbeingFromJoy, wellbeingStatusForJoy } from "./wellbeing";
 import { REHABIFY_PHONE } from "../lib/rehabifyContact";
 
 type Operation =
@@ -60,7 +61,10 @@ type Operation =
   // Additive (17 Nov 2026): Joy sent a care message (counts the patient for their physio's plan)
   | "patient_joy_message_sent"
   // Additive (1 Dec 2026): "not me" to Joy's own invite to a clinic's new patient (joyAutoInvite.ts)
-  | "patient_invite_declined";
+  | "patient_invite_declined"
+  // Additive (11 Dec 2026): Joy Wellbeing for direct Rehabify users (wellbeing.ts)
+  | "wellbeing_status" | "wellbeing_update"
+  | "wellbeing_programmes" | "wellbeing_screening_form" | "wellbeing_screening_submit" | "wellbeing_enrol" | "wellbeing_programme_action";
 
 const activeBooking = (status: unknown) => status === "pending" || status === "confirmed" || status === "scheduled";
 const nameOf = (user: { firstName?: string; lastName?: string } | null) =>
@@ -634,6 +638,33 @@ export const executeMutation = internalMutation({
       if (result.declined) await audit(ctx, data, op, { result: "declined" });
       return result;
     }
+    if (op === "wellbeing_update") {
+      // Joy Wellbeing: consent, answers, start, pause, resume, stop, or "they wrote" (wellbeing.ts
+      // updateWellbeingFromJoy). { patient_id, action, ...fields }
+      const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
+      const result = await updateWellbeingFromJoy(ctx, patient, String(data.actor?.sender_phone ?? "") || null, data);
+      if (data.action !== "inbound" && data.action !== "profile") {
+        await audit(ctx, data, op, { patientUserId: patient._id, action: String(data.action ?? ""), ok: Boolean((result as { ok?: boolean }).ok) });
+      }
+      return result;
+    }
+    if (op === "wellbeing_screening_submit") {
+      // Screening answers before a programme (wellbeing.ts). { patient_id, form_id, answers }
+      const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
+      const result = await submitScreeningFromJoy(ctx, patient, data);
+      await audit(ctx, data, op, { patientUserId: patient._id, outcome: (result as { outcome?: string }).outcome ?? null });
+      return result;
+    }
+    if (op === "wellbeing_enrol") {
+      const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
+      const result = await enrolFromJoy(ctx, patient, String(data.actor?.sender_phone ?? "") || null, data);
+      await audit(ctx, data, op, { patientUserId: patient._id, ok: result.ok });
+      return result;
+    }
+    if (op === "wellbeing_programme_action") {
+      const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
+      return programmeActionFromJoy(ctx, patient, data);
+    }
     if (op === "patient_message_physio") {
       // "Message my physio" from Joy's menu: into the Messages chat with whoever looks after them
       // now; the reply comes back on WhatsApp. { patient_id, message }
@@ -726,9 +757,23 @@ export const executeQuery = internalQuery({
     }
     if (op === "patient_care_summary") {
       // Who looks after this patient, today's programme and the next visit, so Joy greets them as
-      // someone in care (joyConnect.careSummaryForJoy)
+      // someone in care (joyConnect.careSummaryForJoy). Plus whether Joy Wellbeing applies to them.
       const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
-      return careSummaryForJoy(ctx, patient);
+      const summary = await careSummaryForJoy(ctx, patient);
+      return { ...summary, wellbeing: await wellbeingStatusForJoy(ctx, patient, String(data.actor?.sender_phone ?? "") || null) };
+    }
+    if (op === "wellbeing_programmes") {
+      const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
+      return programmesForJoy(ctx, patient, String(data.actor?.sender_phone ?? "") || null);
+    }
+    if (op === "wellbeing_screening_form") {
+      await patientForActor(ctx, String(data.patient_id), data.actor);
+      return screeningFormForJoy(ctx, String(data.form_id ?? ""));
+    }
+    if (op === "wellbeing_status") {
+      // Joy Wellbeing: may this person have it, and their choices so far (wellbeing.ts)
+      const patient = await patientForActor(ctx, String(data.patient_id), data.actor);
+      return wellbeingStatusForJoy(ctx, patient, String(data.actor?.sender_phone ?? "") || null);
     }
     if (op === "patient_consent_status") {
       const patient = await patientForActor(ctx, String(data.patient_id), data.actor);

@@ -19,6 +19,7 @@ import { presenceTables } from "./schema/presence";
 import { joySyncTables } from "./schema/joySync";
 import { clinicBusinessTables } from "./schema/clinicBusiness";
 import { platformOpsTables } from "./schema/platformOps";
+import { wellbeingTables } from "./schema/wellbeing";
 import { measureValidator } from "./helpers/clinicalMeasures";
 import { goalMeasureValidator } from "./helpers/goalMeasures";
 import { reportSnapshotValidator } from "./helpers/progressReport";
@@ -597,7 +598,9 @@ export default defineSchema({
       v.literal("no_physio"),
       v.literal("help_choosing"),
       // self_guided: a self-guided programme sent them to a physio, or its safety check refused a start (selfGuided.ts)
-      v.literal("self_guided")
+      v.literal("self_guided"),
+      // wellbeing: Joy Wellbeing screening or a check-in said a physio should see them (wellbeing.ts)
+      v.literal("wellbeing")
     ),
     // What they told us in "Help me choose a physio" (guests have no record to save it to)
     request: v.optional(v.object({
@@ -4929,6 +4932,8 @@ export default defineSchema({
   // HMO claims, packages, vouchers and the rest of a clinic's business (schema/clinicBusiness.ts)
   ...clinicBusinessTables,
   ...platformOpsTables,
+  // Joy Wellbeing for direct Rehabify users (schema/wellbeing.ts)
+  ...wellbeingTables,
 
   partnershipInquiries: defineTable({
     // "demo" = Book a demo on the partners page; "employer_pilot" = Request a pilot on

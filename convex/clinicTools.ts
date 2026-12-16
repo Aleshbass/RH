@@ -44,6 +44,7 @@ import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSen
 import { applyMissedVisit, clinicPolicyOf, isLateCancel, notifyWaitlistOpening } from "./helpers/visitPolicy";
 import { clinicPractice } from "./helpers/practiceScope";
 import { privateFileUrl } from "./helpers/fileLinks";
+import { noteCareLinkForWellbeing } from "./wellbeing";
 
 /** Section names as the clinic's note form shows them, for "too long" messages. */
 const CLINIC_NOTE_LABELS: Record<string, string> = {
@@ -759,6 +760,8 @@ export async function enrolClinicPatient(
       status: "active",
       source: referredBefore ?? inherited?.source ?? "clinic_direct",
     });
+    // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+    await noteCareLinkForWellbeing(ctx, patientId);
     if (inherited) await alertAdminsOfInheritedTag(ctx, { patientId, newPhysioId: targetClinicianId, clinicId: clinic._id, from: inherited.from });
   } else if (!alreadyInCare) {
     await ctx.db.patch(existingRel._id, { status: "active", clinicId: clinic._id });
@@ -1374,6 +1377,8 @@ export const reopenPatientCare = mutation({
         status: "active",
         source: previous?.source ?? "clinic_direct",
       });
+      // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+      await noteCareLinkForWellbeing(ctx, args.patientId);
     }
 
     return { success: true };
@@ -2816,6 +2821,8 @@ export const removeClinician = mutation({
           status: "active",
           source: rel.source,
         });
+        // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+        await noteCareLinkForWellbeing(ctx, rel.patientId);
       }
       await ctx.db.patch(rel._id, { status: "inactive", endDate: Date.now(), notes: "Clinician left the clinic" });
       moved++;
@@ -3308,8 +3315,11 @@ export const respondToRehabifyReferral = mutation({
           status: "active",
           source: "rehabify_referral",
         });
+        // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+        await noteCareLinkForWellbeing(ctx, patientUserId);
       } else {
         await ctx.db.patch(existingRel._id, { status: "active", clinicId: clinic._id, source: "rehabify_referral" });
+        await noteCareLinkForWellbeing(ctx, patientUserId);
       }
 
       await transitionReferral(ctx, args.referralId, "booked", {
@@ -4403,6 +4413,8 @@ export const addToCareTeam = mutation({
         // Where the patient came from stays the same for the whole team (e.g. a Rehabify referral)
         source: lead.source,
       });
+      // Joy Wellbeing stops (quietly) once a clinic or independent physio looks after them
+      await noteCareLinkForWellbeing(ctx, args.patientId);
     }
 
     const patientName = nameOrNull(await ctx.db.get(args.patientId)) ?? "A patient";

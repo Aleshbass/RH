@@ -50,6 +50,7 @@ import { NAV } from '@/components/patient/shell/navItems'
 import { PatientCheckInCard, PatientFollowUpBanner } from '@/components/patient/PatientCheckInCard'
 import { PatientQuestionnaireBanner } from '@/components/questionnaires/PatientQuestionnaireBanner'
 import { JoyJourneyCard } from '@/components/patient/JoyJourneyCard'
+import { WellbeingTipsCard } from '@/components/dashboard/patient/WellbeingTipsCard'
 import { OpenBookingsCard } from '@/components/patient/OpenBookingsCard'
 import { BookingDecisionCard } from '@/components/patient/BookingDecisionCard'
 import { IncomingVisitCard } from '@/components/visit-safety/IncomingVisitCard'
@@ -523,6 +524,8 @@ export function PatientDashboard({ initialUser, initialAppointments, initialStat
       <YourPlanCard />
       <AccessAwardCard />
       <JoyJourneyCard />
+      {/* Joy Wellbeing: everyday tips on WhatsApp, for people who came to Rehabify directly */}
+      <WellbeingTipsCard />
 
       <VisitDrawer appointment={selected} onClose={() => setSelected(null)} onJoin={joinCall} />
     </PageContainer>
