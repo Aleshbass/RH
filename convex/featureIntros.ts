@@ -9,10 +9,12 @@ import { getViewer } from "./helpers/partnerAccess";
 const KEY = /^[a-z0-9:_-]{3,80}$/;
 
 export const hasSeen = query({
-  args: { key: v.string() },
+  // joinedBefore: news about a release is only for accounts made before it
+  args: { key: v.string(), joinedBefore: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const user = (await getViewer(ctx))?.user ?? null;
     if (!user || !KEY.test(args.key)) return true;
+    if (args.joinedBefore !== undefined && user._creationTime >= args.joinedBefore) return true;
     const row = await ctx.db
       .query("featureIntros")
       .withIndex("by_user_and_key", (q) => q.eq("userId", user._id).eq("key", args.key))

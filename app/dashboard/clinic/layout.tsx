@@ -21,6 +21,7 @@ import { ClinicThemeProvider } from '@/components/clinic/ClinicTheme'
 import { ClinicBrand } from '@/components/clinic/ClinicBrand'
 import { ClinicHelp } from '@/components/clinic/ClinicHelp'
 import { ClinicTour } from '@/components/clinic/ClinicTour'
+import { ClinicRecordOnlyNews } from '@/components/patient-join/RecordOnlyNews'
 import { CLINIC_BOOK_EVENT } from '@/components/clinic/clinicEvents'
 import { EmptyState, primaryButtonClass, secondaryButtonClass } from '@/components/clinic/ui'
 import { PatientNotifications, PatientThemeToggle } from '@/components/patient/shell/PatientControls'
@@ -329,6 +330,8 @@ function ClinicPortal({ children }: { children: ReactNode }) {
       {/* Home-screen app + notifications for new patients and messages, asked until done */}
       <AppSetupPrompt />
       {!isReadOnly && <AppIconBadge />}
+      {/* One-time "What's new": Add record only (clinicians get theirs in the physio portal) */}
+      <ClinicRecordOnlyNews enabled={!isReadOnly && !isClinician && canUse('patients')} />
     </div>
   )
 }

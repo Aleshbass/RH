@@ -17,6 +17,7 @@ import { primaryButtonClass } from '@/components/patient/ui'
 import { PatientNotifications, PatientThemeToggle } from '@/components/patient/shell/PatientControls'
 import { PortalBrand, PhysioMobileNav, PhysioSidebar, SectionTabs, PHYSIO_HOME } from '@/components/physio/PhysioSidebar'
 import { PlanAnnouncement } from '@/components/physio/plan/PlanAnnouncement'
+import { PhysioRecordOnlyNews } from '@/components/patient-join/RecordOnlyNews'
 import { ClinicModeBanner } from '@/components/physio/shell/ClinicModeBanner'
 import { useClinicMode } from '@/components/physio/clinicMode'
 import { PhysioHelp } from '@/components/physio/shell/PhysioHelp'
@@ -250,6 +251,8 @@ function PhysioPortal({ children }: { children: ReactNode }) {
       {access === 'full' && <AppIconBadge />}
       {/* One-time "New: Rehabify Scribe" card, once it's switched on for this physio */}
       {access === 'full' && <ScribeIntro />}
+      {/* One-time "What's new": Record only / Invited / Joined, and messages once they join */}
+      <PhysioRecordOnlyNews enabled={access === 'full'} />
     </div>
     </BookingProvider>
   )
