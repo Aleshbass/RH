@@ -152,6 +152,9 @@ def process_recovery_rhythm_once(*, now: datetime | None = None, session: Sessio
                     text_sender(patient.phone_e164, weekly_text(programme))
                     sent += 1
                 if sent > sent_before:
+                    from app.queue.proactive import mark_proactive
+
+                    mark_proactive(patient.phone_e164, "exercise", client=client)
                     note_care_message(patient, rh_patient_id)
             except Exception:
                 logger.exception("joy_rhythm_patient_failed")

@@ -834,6 +834,39 @@ def start(session: Session, patient: Patient, conversation: Conversation, user_t
     return _next_front(session, patient, conversation, context, sr)
 
 
+def start_seeded(
+    session: Session, patient: Patient, conversation: Conversation, story: str | None, *,
+    language: str | None = None, country: str | None = None,
+) -> Step:
+    """A self-referral from Joy Wellbeing (a symptom message, or "Book a physio" then their words):
+    the intro is already known (for themselves, it's them, their language and country), so it goes
+    straight to what's missing: care consent if not given yet (kept apart from the wellbeing opt-in),
+    then any profile gap, then their story through the red-flag screen, matching and booking as
+    usual. ``story`` is only ever the person's own words, never Joy's or screening text."""
+    context = _ctx(conversation)
+    sr = _sr(context)
+    sr.setdefault("started_at", datetime.now(timezone.utc).isoformat())
+    sr["seeded"] = "wellbeing"
+    sr["intro_done"] = True
+    sr["for_self"] = True
+    sr["identity_confirmed"] = True
+    if (patient.name or "").strip():
+        sr["known_name"] = patient.name
+    chosen = language or patient.preferred_language or conversation.last_known_language or "en"
+    if not patient.preferred_language:
+        patient.preferred_language = chosen
+    sr["language"] = patient.preferred_language
+    if country:
+        sr["country"] = str(country).upper()[:2]
+    if story and story.strip():
+        sr["opening_story"] = story.strip()[:1500]
+    append(session, kind=AuditKind.TRIAGE, actor_phone=patient.phone_e164, person_id=patient.id,
+           payload={"event": "self_referral_started", "conversation_id": str(conversation.id), "seeded": "wellbeing"})
+    step = _next_front(session, patient, conversation, context, sr)
+    step.language = patient.preferred_language
+    return step
+
+
 def front_turn(
     session: Session, patient: Patient, conversation: Conversation, user_text: str, *,
     detected_language: str, location: tuple[float, float] | None = None,

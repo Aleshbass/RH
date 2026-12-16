@@ -282,6 +282,16 @@ def resolve_unknown_sender(
             reply_text="",
             identity=_provision_patient(session, phone_e164),
         )
+    # "TIPS" or the website's "Hi Joy, send me daily health tips": someone asking for Joy Wellbeing
+    # (app/conversation/wellbeing.py; RH then says whether it's available to them)
+    from app.conversation.wellbeing import ENTRY_RE as WELLBEING_ENTRY_RE, enabled as wellbeing_enabled
+
+    if wellbeing_enabled() and WELLBEING_ENTRY_RE.fullmatch(user_text or ""):
+        return UnknownSenderDecision(
+            intent="patient",
+            reply_text="",
+            identity=_provision_patient(session, phone_e164),
+        )
     if looks_like_physio_claim(user_text):
         if _patient_only():
             return UnknownSenderDecision(intent="physio", reply_text=PHYSIO_SIGN_UP_REPLY)

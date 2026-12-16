@@ -21,7 +21,7 @@ from app.admin.verification_queue import apply_admin_turn
 from app.audit.logger import append
 from app.flows.signup import WELCOME_WITH_FORM, WELCOME_WITHOUT_FORM, is_signup_request, signup_interactive, signup_offer
 from app.identity.greetings import is_greeting_only
-from app.exercises.programme import asks_for_programme, done_command, reminder_command, show_programme
+from app.exercises.programme import asks_for_programme, done_command, show_programme
 from app.booking.booking_flow import (
     wants_to_type_email,
     wants_whatsapp_receipt,
@@ -103,6 +103,7 @@ from app.config import get_settings
 from app.booking.paystack_client import initialize_transaction
 from app.booking.step_help import booking_step_help
 from app.conversation.check_in import check_in_turn
+from app.conversation import wellbeing as wb
 from app.conversation.companion import companion_turn, connect_turn, in_care, repoint_patient_mapping
 from app.conversation.invites import invite_turn
 from app.exercises.questions import exercise_question_turn
@@ -2617,8 +2618,10 @@ def _self_referral_turn(
     wa_message_id: str | None,
     *,
     location: tuple[float, float] | None = None,
+    seed_story: str | None = None,
 ) -> TurnResult | str | None:
-    """Run one self-referral step. A TurnResult is the reply; a string is the story to read now."""
+    """Run one self-referral step. A TurnResult is the reply; a string is the story to read now.
+    ``seed_story``: a new concern from Joy Wellbeing (sr.start_seeded) instead of the usual hello."""
     patient = session.get(Patient, identity.person_id)
     conversation = session.get(Conversation, state.conversation_id)
     if patient is None or conversation is None or conversation.human_takeover:
@@ -2634,7 +2637,13 @@ def _self_referral_turn(
         )
         if not fresh:
             return None  # a conversation started before the switch keeps the older flow
-        result = sr.start(session, patient, conversation, user_text, is_greeting=_is_greeting_only(user_text))
+        if seed_story:
+            result = sr.start_seeded(
+                session, patient, conversation, seed_story,
+                language=patient.preferred_language or language, country=wb.profile_country(conversation),
+            )
+        else:
+            result = sr.start(session, patient, conversation, user_text, is_greeting=_is_greeting_only(user_text))
     elif step in sr.FRONT_STEPS:
         result = sr.front_turn(
             session, patient, conversation, user_text,
@@ -2722,6 +2731,31 @@ def _self_referral_turn(
         reply_text=result.reply, language=language, phase=out_phase, extracted=extracted,
         interactive=result.interactive, before=result.before or None,
     )
+
+
+def _new_episode_for(
+    session: Session, identity: Identity, state: ConversationState, patient: Patient, *, explicit: bool,
+    user_text: str, language: str, wa_message_id: str | None,
+) -> ConversationState | TurnResult | None:
+    """Ready for a new concern: the state to carry on with (reset to a new episode if an earlier
+    booking is over). None when it can't be (a symptom message then takes the usual path); for an
+    explicit "Book a physio", a TurnResult saying why."""
+    from app.conversation.stage_machine import is_fresh_for_intake, new_episode_refusal, start_new_episode
+
+    conversation = session.get(Conversation, state.conversation_id)
+    if conversation is None:
+        return None
+    if is_fresh_for_intake(session, conversation, patient):
+        return state
+    refusal = new_episode_refusal(session, conversation, patient, allow_abandoned=explicit)
+    if refusal is None:
+        start_new_episode(session, conversation, patient, reason="wellbeing_book" if explicit else "wellbeing_symptom")
+        return load(session, identity)
+    if not explicit:
+        return None
+    text = wb._EPISODE_BLOCKED.get(refusal, wb._EPISODE_BLOCKED["booking_in_progress"])
+    save_turn(session, state, user_text, text, state.extracted, state.phase, language, wa_message_id, stage=state.stage)
+    return TurnResult(reply_text=text, language=language, phase=state.phase, extracted=state.extracted)
 
 
 def _price_question_turn(
@@ -2975,6 +3009,8 @@ def handle_turn(
     sr_patient = session.get(Patient, identity.person_id) if identity.persona == Persona.PATIENT else None
     if sr_patient is not None and sr.enabled() and sr_patient.preferred_language:
         language = sr_patient.preferred_language
+    # Joy Wellbeing: a reply to a recent tip, and RH's "last heard from" (a no-op when it's off)
+    wb.note_inbound(session, sr_patient, user_text)
 
     # A reply to Joy's own hello after a clinic added them (app/conversation/invites.py), or
     # "Hi Joy, connect me: CODE": the link their physio or clinic sent (app/conversation/companion.py)
@@ -3002,7 +3038,7 @@ def handle_turn(
         pin_patient = session.get(Patient, identity.person_id)
         if pin_patient is not None and not (
             sr.enabled() and sr.front_pending(pin_patient, session.get(Conversation, state.conversation_id))
-        ):
+        ) and not wb.awaiting_location(session.get(Conversation, state.conversation_id)):
             pin_text, pin_reply = location_pin_turn(
                 session, session.get(Conversation, state.conversation_id), pin_patient,
                 location[0], location[1], has_story=has_narrative(state.extracted),
@@ -3030,16 +3066,26 @@ def handle_turn(
                 extracted=state.extracted, interactive=check_in_buttons,
             )
 
-    # Exercise reminder settings work in any state: STOP / PAUSE / START / "remind me at 7am"
+    # Opt-out and exercise reminder settings work in any state: STOP / PAUSE / START / "remind me at
+    # 7am". With Joy Wellbeing on, a bare STOP stops whichever proactive stream they got last (health
+    # tips or exercise reminders) or asks which (app/conversation/wellbeing.py). Before the takeover
+    # and escalation holds below, so opting out always works.
     if identity.persona == Persona.PATIENT and len(user_text or "") <= 60:
         reminder_patient = session.get(Patient, identity.person_id)
-        reminder_reply = reminder_command(session, reminder_patient, user_text) if reminder_patient is not None else None
-        if reminder_reply is not None:
+        opt_out = (
+            wb.opt_out_command(session, reminder_patient, session.get(Conversation, state.conversation_id), user_text)
+            if reminder_patient is not None else None
+        )
+        if opt_out is not None:
+            reminder_reply, opt_out_buttons = opt_out
             save_turn(
                 session, state, user_text, reminder_reply, state.extracted, state.phase,
                 language, wa_message_id, stage=state.stage,
             )
-            return TurnResult(reply_text=reminder_reply, language=language, phase=state.phase, extracted=state.extracted)
+            return TurnResult(
+                reply_text=reminder_reply, language=language, phase=state.phase, extracted=state.extracted,
+                interactive=opt_out_buttons,
+            )
 
     # A greeting contains no clinical narrative. Handle it locally so Gemini
     # cannot turn “hey Joy” into a misleading acknowledgement that implies the
@@ -3248,6 +3294,29 @@ def handle_turn(
                 language, wa_message_id, stage=state.stage,
             )
             return TurnResult(reply_text=signal_text, language=language, phase=state.phase, extracted=state.extracted)
+
+    # Joy Wellbeing: "tips", SETTINGS, the set-up questions and taps on a tip's buttons, for direct
+    # Rehabify users only (RH's wellbeing_status.available; app/conversation/wellbeing.py). After
+    # the crisis, red-flag and care-signal checks above; never during a booking step, the intake or
+    # a check-in; pain or symptoms are never taken as an answer here.
+    seed_story: str | None = None
+    if identity.persona == Persona.PATIENT and sr_patient is not None and wb.enabled():
+        wb_reply = wb.wellbeing_turn(
+            session, sr_patient, session.get(Conversation, state.conversation_id), user_text, care_now,
+            location=location,
+        )
+        if wb_reply is not None and wb_reply.seed_story is not None:
+            # "Book a physio", then their own words: the intake below starts with them as the story
+            seed_story = user_text = wb_reply.seed_story
+        elif wb_reply is not None:
+            save_turn(
+                session, state, user_text or "[Shared location]", wb_reply.text, state.extracted, state.phase,
+                language, wa_message_id, stage=state.stage,
+            )
+            return TurnResult(
+                reply_text=wb_reply.text, language=language, phase=state.phase, extracted=state.extracted,
+                interactive=wb_reply.interactive, before=wb_reply.before or None, verbatim=wb_reply.verbatim,
+            )
     if identity.persona == Persona.PATIENT and care_now is not None:
         companion = companion_turn(
             session, sr_patient, session.get(Conversation, state.conversation_id), user_text,
@@ -3264,12 +3333,34 @@ def handle_turn(
                 extracted=state.extracted, interactive=companion_buttons,
             )
 
+    # Joy Wellbeing to care: a wellbeing user's symptom message, or their answer to "Book a physio",
+    # starts the intake already knowing who they are (sr.start_seeded). Someone whose earlier booking
+    # is over gets an audited new episode first (stage_machine.start_new_episode).
+    seed: str | None = None
+    if identity.persona == Persona.PATIENT and care_now is None and sr_patient is not None:
+        seed = seed_story
+        if seed is None and sr.enabled():
+            seed = wb.symptom_seed(session, sr_patient, session.get(Conversation, state.conversation_id), user_text)
+        if seed is not None:
+            episode = _new_episode_for(
+                session, identity, state, sr_patient, explicit=seed_story is not None,
+                user_text=user_text, language=language, wa_message_id=wa_message_id,
+            )
+            if isinstance(episode, TurnResult):
+                return episode
+            if episode is None:
+                seed = None  # a symptom during a booking or an intake: the usual path, unchanged
+            elif episode is not state:
+                state = episode  # a new episode: a fresh STORY_CAPTURE
+                phase = decide_phase(state)
+
     # Self-referral: language, consent, profile, red flags, questions, named physios
     # (app/triage/self_referral.py; the owner's guide). The story itself goes to the model below.
     # Not for a patient in care (above), unless they asked for someone new.
     if identity.persona == Persona.PATIENT and sr.enabled() and care_now is None:
         sr_turn = _self_referral_turn(
             session, identity, state, user_text, phase, language, wa_message_id, location=location,
+            seed_story=seed,
         )
         if isinstance(sr_turn, TurnResult):
             return sr_turn

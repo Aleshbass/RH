@@ -1,6 +1,8 @@
 import hashlib
 import hmac
+import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -266,6 +268,9 @@ async def receive_event(request: Request, settings: Settings = Depends(get_setti
         text = care_moment_text(data)
         if patient and text:
             enqueue_booking_confirmed(patient.phone_e164, "", text)
+            from app.queue.proactive import mark_proactive
+
+            mark_proactive(patient.phone_e164)  # counts as today's proactive message
             append(session, kind=AuditKind.BOOKING, actor_phone="rh-service", person_id=patient.id,
                    payload={"event": "care_moment_sent", "kind": _short(data.get("kind"), 40)})
     elif event_type == "visit.payment_check":
@@ -324,6 +329,14 @@ async def receive_event(request: Request, settings: Settings = Depends(get_setti
                 enqueue_notify_admin_escalation(phone, text)
             append(session, kind=AuditKind.BOOKING, actor_phone="rh-service", person_id=None,
                    payload={"event": "safety_notified", "recipients": len(recipients)})
+    elif event_type == "wellbeing.changed":
+        # RH changed this person's Joy Wellbeing status (paused for care, opted out on the website...)
+        _wellbeing_changed(session, payload.get("data") or {})
+    elif event_type == "patient.erased":
+        # Rehabify erased this patient: Joy erases its own copy too (app/ops/erase.py)
+        from app.ops.erase import erase_patient
+
+        erase_patient(session, str((payload.get("data") or {}).get("patient_id") or ""))
     elif event_type == "specialist_review.payment_confirmed":
         data = payload.get("data") or {}
         rh_patient_id = str(data.get("patient_id") or "")
@@ -336,6 +349,119 @@ async def receive_event(request: Request, settings: Settings = Depends(get_setti
                 "Your ₦6,000 specialist review payment has been verified. RH will assign an eligible reviewer and I’ll send the review details here.",
             )
     return {"accepted": True, "duplicate": False}
+
+
+def _wellbeing_changed(session: Session, data: dict) -> None:
+    patient = _patient_for_rh_id(session, str(data.get("patient_id") or ""))
+    if patient is None:
+        return
+    from app.conversation.companion import forget_care_summary
+    from app.conversation.wellbeing import clear_state
+
+    conversation = _patient_conversation(session, patient)
+    forget_care_summary(conversation)
+    clear_state(conversation)
+    status = str(data.get("status") or "")
+    if status == "opted_out" and patient.wellbeing_opted_out_at is None:
+        patient.wellbeing_opted_out_at = datetime.now(timezone.utc)
+    elif status == "active" and patient.wellbeing_opted_out_at is not None:
+        patient.wellbeing_opted_out_at = None  # they opted in again (e.g. on the website)
+    append(session, kind=AuditKind.TRIAGE, actor_phone="rh-service", person_id=patient.id,
+           payload={"event": "wellbeing_changed", "status": status[:20]})
+
+
+# ── Joy Wellbeing sends (RH -> Joy) ─────────────────────────────────────────────────────────
+_MAX_BATCH_ITEMS = 500
+_SEND_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+
+
+def _wellbeing_item(raw) -> dict | None:
+    """One send as RH posted it, checked and trimmed; None when it can't be sent as given."""
+    if not isinstance(raw, dict):
+        return None
+    send_id = str(raw.get("send_id") or "")
+    patient_id = str(raw.get("patient_id") or "")
+    text = raw.get("text")
+    if not _SEND_ID_RE.fullmatch(send_id) or not patient_id or len(patient_id) > 128:
+        return None
+    if not isinstance(text, str) or not text.strip() or len(text) > 4096:
+        return None
+    buttons = [
+        {"id": str(b["id"])[:256], "title": str(b["title"])[:20]}
+        for b in raw.get("buttons") or []
+        if isinstance(b, dict) and str(b.get("id") or "").startswith("wb:") and str(b.get("title") or "").strip()
+    ][:3]
+    media = raw.get("media")
+    if media is not None:
+        if not (isinstance(media, dict) and media.get("type") in ("image", "video", "audio")
+                and str(media.get("url") or "").startswith("https://")):
+            media = None
+        else:
+            media = {"url": str(media["url"])[:2048], "type": media["type"],
+                     **({"caption": str(media["caption"])[:1024]} if media.get("caption") else {})}
+    template = raw.get("template")
+    if template is not None:
+        if not (isinstance(template, dict) and isinstance(template.get("name"), str) and template["name"].strip()):
+            template = None
+        else:
+            template = {"name": template["name"].strip()[:512], "language": str(template.get("language") or "en")[:16],
+                        "params": [str(p)[:1024] for p in template.get("params") or [] if isinstance(p, (str, int, float))][:10]}
+    replies = raw.get("replies")
+    replies = {
+        str(k)[:256]: str(v)[:4096] for k, v in replies.items()
+        if str(k).startswith("wb:") and isinstance(v, str) and v.strip()
+    } if isinstance(replies, dict) else {}
+    expires_at = raw.get("expires_at")
+    return {
+        "send_id": send_id, "patient_id": patient_id, "kind": str(raw.get("kind") or "")[:40], "text": text,
+        "buttons": buttons, "media": media, "allow_paid": raw.get("allow_paid") is True, "template": template,
+        "replies": replies, "expires_at": expires_at if isinstance(expires_at, (int, float)) else None,
+    }
+
+
+@router.post("/wellbeing/batch")
+async def receive_wellbeing_batch(request: Request, settings: Settings = Depends(get_settings)) -> dict:
+    """RH's wellbeing sends: each queued once on Joy's own wellbeing queue (never a transactional one).
+
+    Signed like the events: X-RH-Event-Signature = HMAC-SHA256(RH_EVENT_HMAC_SECRET,
+    timestamp, newline, batch_id, newline, raw body), X-RH-Event-Timestamp within 5 minutes."""
+    body = await request.body()
+    timestamp = request.headers.get("X-RH-Event-Timestamp", "")
+    signature = request.headers.get("X-RH-Event-Signature", "")
+    try:
+        if abs(datetime.now(timezone.utc).timestamp() - int(timestamp)) > 300:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=401, detail="stale RH batch")
+    try:
+        payload = json.loads(body)
+        batch_id = str(payload["batch_id"])
+        items = payload.get("items")
+        if not isinstance(items, list):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=400, detail="invalid RH batch")
+    expected = hmac.new(settings.rh_event_hmac_secret.encode(), "\n".join([timestamp, batch_id, body.decode("utf-8")]).encode(), hashlib.sha256).hexdigest()
+    if not settings.rh_event_hmac_secret or not hmac.compare_digest(expected, signature):
+        raise HTTPException(status_code=401, detail="invalid RH batch signature")
+    if len(items) > _MAX_BATCH_ITEMS:
+        raise HTTPException(status_code=413, detail="too many items")
+    from app.queue.wellbeing_delivery import enabled as wellbeing_enabled
+
+    if not wellbeing_enabled():
+        return {"accepted": 0, "disabled": True}
+    from app.queue.tasks import enqueue_wellbeing_item
+
+    accepted, invalid = 0, 0
+    for raw in items:
+        item = _wellbeing_item(raw)
+        if item is None:
+            invalid += 1
+            continue
+        if enqueue_wellbeing_item(item):
+            accepted += 1
+    logger.info("joy_wellbeing_batch_received items=%s accepted=%s invalid=%s", len(items), accepted, invalid)
+    return {"accepted": accepted}
 
 
 def _patient_for_rh_id(session: Session, rh_patient_id: str) -> Patient | None:

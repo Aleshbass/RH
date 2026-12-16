@@ -149,3 +149,6 @@ class TurnResult(BaseModel):
     # Messages sent before the reply, the same shapes (e.g. the triage outcome, then each
     # matched physio's photo, then the reply with the list to book from)
     before: list[dict] | None = None
+    # Rehabify's own reviewed wording (a Joy Wellbeing tip): sent exactly as written, never
+    # machine-translated and never as a voice note
+    verbatim: bool = False

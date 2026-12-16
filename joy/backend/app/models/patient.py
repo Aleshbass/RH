@@ -36,6 +36,9 @@ class Patient(Base):
     # Joy's long-term note about them (app/conversation/memory.py), refreshed when a chat goes quiet
     memory_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     memory_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Joy Wellbeing: they said STOP to the health tips (or stopped marketing messages in WhatsApp).
+    # Checked at every wellbeing send and by the admin broadcast; a new opt-in clears it.
+    wellbeing_opted_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Booking location is deliberately structured.  The legacy display string
     # remains for compatibility with existing records and appointment notes.
     city: Mapped[str | None] = mapped_column(String, nullable=True)

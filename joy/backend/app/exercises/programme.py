@@ -495,6 +495,9 @@ def process_exercise_reminders_once(*, now: datetime | None = None, session: Ses
                 logger.exception("exercise reminder delivery failed")
                 continue
             patient.exercise_prompted_at = datetime.now(timezone.utc)
+            from app.queue.proactive import mark_proactive
+
+            mark_proactive(patient.phone_e164, "exercise")  # today's proactive message (Joy Wellbeing yields)
             append(db, kind=AuditKind.TRIAGE, actor_phone="joy-worker", person_id=patient.id,
                    payload={"event": "exercise_reminder_sent"})
             note_care_message(patient, rh_patient_id)

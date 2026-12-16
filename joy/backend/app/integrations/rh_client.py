@@ -451,6 +451,24 @@ class RHClient:
         """Who looks after the patient, today's programme and the next visit."""
         return self.operational_query("patient_care_summary", actor=actor, data={"patient_id": patient_id})
 
+    def wellbeing_status(self, *, patient_id: str, actor: RHActor) -> dict[str, Any]:
+        """Joy Wellbeing: eligible / available, and the person's wellbeing profile (RH decides)."""
+        return self.operational_query("wellbeing_status", actor=actor, data={"patient_id": patient_id})
+
+    def wellbeing_update(self, *, patient_id: str, action: str, actor: RHActor, fields: dict[str, Any] | None = None) -> dict[str, Any]:
+        """consent / profile / activate / pause / resume / stop / inbound on the wellbeing profile."""
+        return self.operational_mutation(
+            "wellbeing_update", actor=actor, data={**(fields or {}), "patient_id": patient_id, "action": action},
+            idempotency_key=f"joy-wellbeing-{action}-{uuid4()}",
+        )
+
+    def wellbeing_report(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        """Delivery outcomes of wellbeing sends (sent, skipped, failed, delivered, read, tapped, replied).
+        Signed like every other Joy->RH call; one batch of at most 100."""
+        batch = list(items)[:100]
+        digest = hashlib.sha256(json.dumps(batch, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:32]
+        return self._request("POST", "/api/v1/joy/wellbeing/report", payload={"items": batch}, idempotency_key=f"joy-wb-report-{digest}")
+
     def message_physio(self, *, patient_id: str, message: str, actor: RHActor) -> dict[str, Any]:
         """A message into the patient's Messages chat with their physio (the reply comes back here)."""
         return self.operational_mutation(

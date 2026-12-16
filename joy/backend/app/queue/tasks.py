@@ -161,6 +161,9 @@ BOOKING_EMAIL_PROCESSING_QUEUE = "joy:booking_email:processing"
 BOOKING_EMAIL_DEAD_LETTER_QUEUE = "joy:booking_email:dead"
 # WhatsApp "failed" delivery statuses from the webhook, recorded by the worker
 WHATSAPP_DELIVERY_FAILED_QUEUE = "joy:wa_delivery_failed"
+# Joy Wellbeing sends from RH (app/queue/wellbeing_delivery.py). Its own queue and its own worker
+# thread: never one of the transactional queues above, so a batch of tips can't delay a booking.
+WELLBEING_OUT_QUEUE = "joy:wellbeing_out"
 
 # The outbound WhatsApp text queues the worker delivers at least once: a job sits on
 # "<queue>:processing" until Meta accepts it, failures retry with backoff, then "<queue>:dead".
@@ -378,7 +381,9 @@ def _approved_template(template: dict | None, language: str) -> dict | None:
     return {"name": template["name"], "language": {"code": language}, "components": components}
 
 
-def send_whatsapp_text(phone: str, text: str, template: dict | None = None) -> None:
+def send_whatsapp_text(phone: str, text: str, template: dict | None = None, *, ref: str | None = None) -> str | None:
+    """Send ``text``; returns Meta's message id (wamid) when it gave one. ``ref`` (a wellbeing send
+    id) is stored with the wamid so its delivered/read/failed statuses can be reported."""
     settings = get_settings()
     if settings.disable_whatsapp_delivery:
         if settings.joy_environment.lower() != "development":
@@ -391,7 +396,7 @@ def send_whatsapp_text(phone: str, text: str, template: dict | None = None) -> N
         # updates (for example, provider acceptance) are visible without
         # contacting a real patient.
         _mirror_local_delivery(phone, text)
-        return
+        return None
     if not settings.whatsapp_access_token or not settings.whatsapp_phone_number_id:
         # A silent no-op is indistinguishable from a delivered reply and leaves
         # the patient waiting forever.  Let the worker retry and record this.
@@ -419,7 +424,11 @@ def send_whatsapp_text(phone: str, text: str, template: dict | None = None) -> N
                 },
             }
     wa_message_id = _post_message(settings, message)
-    _remember_outbound(wa_message_id, "template" if message["type"] == "template" else "text")
+    if ref:
+        _remember_outbound(wa_message_id, "template" if message["type"] == "template" else "text", ref)
+    else:
+        _remember_outbound(wa_message_id, "template" if message["type"] == "template" else "text")
+    return wa_message_id
 
 
 _INTERACTIVE_BODY_LIMIT = 1024
@@ -514,23 +523,47 @@ def _outbound_key(wa_message_id: str) -> str:
     return f"joy:wa_out:{wa_message_id}"
 
 
-def _remember_outbound(wa_message_id: str | None, sent_as: str) -> None:
+def _remember_outbound(wa_message_id: str | None, sent_as: str, ref: str | None = None) -> None:
+    """Stored as JSON {"sent_as", "ref"}; ``ref`` is a wellbeing send id (or None). Values written
+    before Dec 2026 are the bare sent_as string, and are still read below."""
     if not wa_message_id:
         return
     try:
-        _redis().set(_outbound_key(wa_message_id), sent_as, ex=_OUTBOUND_TTL_SECONDS)
+        _redis().set(_outbound_key(wa_message_id), json.dumps({"sent_as": sent_as, "ref": ref}), ex=_OUTBOUND_TTL_SECONDS)
     except Exception:
         pass  # Bookkeeping only: never fail a delivered message over it.
 
 
-def outbound_sent_as(wa_message_id: str) -> str | None:
+def _outbound_record(wa_message_id: str) -> dict | None:
     if not wa_message_id:
         return None
     try:
         value = _redis().get(_outbound_key(wa_message_id))
     except redis.RedisError:
         return None
-    return str(value) if value else None
+    if not value:
+        return None
+    value = str(value)
+    if value.startswith("{"):
+        try:
+            record = json.loads(value)
+        except ValueError:
+            return None
+        return record if isinstance(record, dict) else None
+    return {"sent_as": value, "ref": None}  # the old plain-string form
+
+
+def outbound_sent_as(wa_message_id: str) -> str | None:
+    record = _outbound_record(wa_message_id)
+    sent_as = record.get("sent_as") if record else None
+    return str(sent_as) if sent_as else None
+
+
+def outbound_ref(wa_message_id: str) -> str | None:
+    """The wellbeing send id a sent message belongs to, if any."""
+    record = _outbound_record(wa_message_id)
+    ref = record.get("ref") if record else None
+    return str(ref) if ref else None
 
 
 def delivery_failure_action(sent_as: str | None, code) -> str:
@@ -562,3 +595,132 @@ def enqueue_delivery_failure(wa_message_id: str, *, recipient: str, code: int | 
         str(_OUTBOUND_TTL_SECONDS),
     )
     return bool(result)
+
+
+# ── Joy Wellbeing (app/queue/wellbeing_delivery.py) ─────────────────────────────────────────
+# Wellbeing content is RH's reviewed copy: it is sent exactly as given (never machine-translated)
+# and never falls back to the generic update template or a utility template.
+_WELLBEING_SEND_TTL_SECONDS = 60 * 60 * 24 * 7
+_MEDIA_TYPES = ("image", "video", "audio")
+
+
+def enqueue_wellbeing_item(item: dict) -> bool:
+    """Queue one wellbeing send from RH, once per send id (SET NX, 7 days)."""
+    send_id = str(item.get("send_id") or "")
+    if not send_id:
+        return False
+    result = _redis().eval(
+        _ENQUEUE_LUA, 2, f"joy:wb_send:{send_id}", WELLBEING_OUT_QUEUE,
+        json.dumps(item, separators=(",", ":")), str(_WELLBEING_SEND_TTL_SECONDS),
+    )
+    return bool(result)
+
+
+def wellbeing_window_open(phone: str, client=None) -> bool | None:
+    """Is the 24-hour window open? None when Redis can't say: a wellbeing send then skips
+    (unlike the transactional sends, which assume it is open)."""
+    try:
+        return bool((client or _redis()).exists(_service_window_key(phone)))
+    except Exception:
+        return None
+
+
+def _delivery_settings():
+    settings = get_settings()
+    if settings.disable_whatsapp_delivery:
+        if settings.joy_environment.lower() != "development":
+            raise RuntimeError("DISABLE_WHATSAPP_DELIVERY is permitted only in development")
+        return None
+    if not settings.whatsapp_access_token or not settings.whatsapp_phone_number_id:
+        raise RuntimeError("WhatsApp delivery is not configured")
+    return settings
+
+
+def wellbeing_buttons(buttons) -> dict | None:
+    """RH's buttons ([{id, title}], at most 3, ids "wb:...") as a WhatsApp reply-button block."""
+    rows = [
+        b for b in (buttons or [])
+        if isinstance(b, dict) and str(b.get("id") or "").startswith("wb:") and str(b.get("title") or "").strip()
+    ][:3]
+    if not rows:
+        return None
+    return {"type": "button", "action": {"buttons": [
+        {"type": "reply", "reply": {"id": str(b["id"])[:256], "title": str(b["title"]).strip()[:20]}} for b in rows
+    ]}}
+
+
+def send_wellbeing_media(phone: str, media: dict) -> str | None:
+    """A tip's picture, video or audio (https link from RH), with its caption."""
+    if not isinstance(media, dict) or media.get("type") not in _MEDIA_TYPES or not str(media.get("url") or "").startswith("https://"):
+        return None
+    settings = _delivery_settings()
+    if settings is None:
+        return None
+    kind = str(media["type"])
+    body: dict = {"link": str(media["url"])}
+    caption = str(media.get("caption") or "").strip()
+    if caption and kind != "audio":
+        body["caption"] = caption[:1024]
+    wa_message_id = _post_message(settings, {"messaging_product": "whatsapp", "to": phone.lstrip("+"), "type": kind, kind: body})
+    _remember_outbound(wa_message_id, kind)
+    return wa_message_id
+
+
+def send_wellbeing_message(phone: str, text: str, *, buttons=None, media: dict | None = None, ref: str | None = None) -> str | None:
+    """Free-form wellbeing content inside the 24-hour window: the media first (if any), then the
+    text with its buttons. Returns the wamid of the text message, which carries ``ref``."""
+    settings = _delivery_settings()
+    if settings is None:
+        _mirror_local_delivery(phone, text)
+        return None
+    to = phone.lstrip("+")
+    if media:
+        send_wellbeing_media(phone, media)
+    interactive = wellbeing_buttons(buttons) if not isinstance(buttons, dict) else buttons
+    if interactive is None:
+        message = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text[:4096]}}
+        wa_message_id = _post_message(settings, message)
+        _remember_outbound(wa_message_id, "text", ref)
+        return wa_message_id
+    body_text = text
+    if len(text) > _INTERACTIVE_BODY_LIMIT:
+        _remember_outbound(_post_message(settings, {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text[:4096]}}), "text", ref)
+        body_text = "Tap an option below, or type your reply."
+        ref_on_buttons = None
+    else:
+        ref_on_buttons = ref
+    message = {"messaging_product": "whatsapp", "to": to, "type": "interactive", "interactive": {**interactive, "body": {"text": body_text}}}
+    wa_message_id = _post_message(settings, message)
+    _remember_outbound(wa_message_id, "interactive", ref_on_buttons)
+    return wa_message_id
+
+
+def wellbeing_template_message(phone: str, template: dict, send_id: str) -> dict:
+    """The approved wellbeing MARKETING template, its body parameters, and the two quick replies:
+    "Show me" (payload wb:show:<send id>) and "Pause" (wb:pause:<send id>)."""
+    components: list[dict] = []
+    params = [str(p) for p in template.get("params") or [] if isinstance(p, (str, int, float))]
+    if params:
+        components.append({"type": "body", "parameters": [
+            {"type": "text", "text": _template_body_parameter(value) or "-"} for value in params
+        ]})
+    for index, action in enumerate(("show", "pause")):
+        components.append({
+            "type": "button", "sub_type": "quick_reply", "index": str(index),
+            "parameters": [{"type": "payload", "payload": f"wb:{action}:{send_id}"}],
+        })
+    return {
+        "messaging_product": "whatsapp", "to": phone.lstrip("+"), "type": "template",
+        "template": {"name": str(template["name"]), "language": {"code": str(template.get("language") or "en")}, "components": components},
+    }
+
+
+def send_wellbeing_template(phone: str, template: dict, send_id: str) -> str | None:
+    """Outside the 24-hour window: the wellbeing template only (never the generic update template)."""
+    settings = _delivery_settings()
+    if settings is None:
+        _mirror_local_delivery(phone, f"[template {template.get('name')}]")
+        return None
+    wa_message_id = _post_message(settings, wellbeing_template_message(phone, template, send_id))
+    _remember_outbound(wa_message_id, "template", send_id)
+    return wa_message_id

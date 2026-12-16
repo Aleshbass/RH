@@ -59,11 +59,53 @@ def _parse_segment(segment: str) -> tuple[str, str | None]:
     raise ValueError("unknown broadcast segment")
 
 
+_DIRECT_AUDIENCES = {"direct_patient", "prospect"}
+_PROVIDER_CARE = {"clinic", "independent"}
+
+
+def _broadcast_allowed(patient: Patient, mapped: bool, summary: dict | None, invited: bool) -> bool:
+    """Only Rehabify's own (direct) patients get an all-patients broadcast (Joy Wellbeing plan,
+    Dec 2026). Never someone who said STOP to Joy's tips, a clinic's or independent physio's
+    patient, or anyone Joy can't place: a Rehabify record whose care Joy hasn't seen yet is left
+    out rather than guessed. Joy-only contacts with no Rehabify record are prospects."""
+    if patient.wellbeing_opted_out_at is not None or invited:
+        return False
+    if not mapped:
+        return True
+    if not isinstance(summary, dict):
+        return False
+    wellbeing = summary.get("wellbeing") if isinstance(summary.get("wellbeing"), dict) else {}
+    audience = summary.get("audience") or wellbeing.get("audience")
+    if audience:
+        return audience in _DIRECT_AUDIENCES
+    return summary.get("care_type") not in _PROVIDER_CARE and not summary.get("clinic_name")
+
+
+def _direct_patients(session: Session) -> list[Patient]:
+    from app.conversation.companion import CARE_KEY
+    from app.models.rh_connect_invite import RHConnectInvite
+    from app.models.rh_identity_mapping import RHIdentityMapping
+
+    mapped = set(session.scalars(select(RHIdentityMapping.joy_person_id).where(RHIdentityMapping.persona == "patient")).all())
+    invited = set(session.scalars(select(RHConnectInvite.phone_e164)).all())
+    summaries: dict = {}
+    for person_id, context in session.execute(
+        select(Conversation.person_id, Conversation.booking_context).where(Conversation.persona == Persona.PATIENT)
+    ).all():
+        cached = (context or {}).get(CARE_KEY) if isinstance(context, dict) else None
+        if isinstance(cached, dict) and isinstance(cached.get("data"), dict):
+            summaries[person_id] = cached["data"]
+    return [
+        row for row in session.scalars(select(Patient)).all()
+        if _broadcast_allowed(row, row.id in mapped, summaries.get(row.id), row.phone_e164 in invited)
+    ]
+
+
 def _recipients(
     session: Session, kind: str, city: str | None
 ) -> list[tuple[Persona, Patient | Physiotherapist]]:
     if kind == _ALL_PATIENTS:
-        return [(Persona.PATIENT, row) for row in session.scalars(select(Patient)).all()]
+        return [(Persona.PATIENT, row) for row in _direct_patients(session)]
     physios = list(session.scalars(select(Physiotherapist)).all())
     if kind == _PHYSIOS_IN_CITY:
         needle = (city or "").casefold()

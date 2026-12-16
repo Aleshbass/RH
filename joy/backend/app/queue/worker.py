@@ -55,6 +55,8 @@ from app.queue.tasks import (
     processing_list,
     remember_language,
     send_appointment_email,
+    send_wellbeing_media,
+    send_wellbeing_message,
     send_whatsapp_interactive,
     send_whatsapp_text,
 )
@@ -601,6 +603,11 @@ def _send_reply(phone: str, result, reply: str, interactive: dict | None, *, voi
     """The reply and anything before it. A voice note answers a voice note
     (app/conversation/voice_reply.py); the text still goes when there's something to tap or read."""
     before = [item for item in (getattr(result, "before", None) or []) if isinstance(item, dict)]
+    if getattr(result, "verbatim", False):
+        # Rehabify's own wording (a Joy Wellbeing tip): exactly as written, no translation or voice
+        _send_items(phone, before)
+        send_wellbeing_message(phone, reply, buttons=interactive)
+        return
     if voice_in and result is not None:
         from app.conversation.voice_reply import send_voice_reply, text_still_needed
 
@@ -624,7 +631,9 @@ def _send_items(phone: str, items) -> None:
     """Extra messages around the reply, in order. A failed one is skipped, never the turn."""
     for item in items or []:
         try:
-            if item.get("photo_url"):
+            if isinstance(item.get("wellbeing_media"), dict):
+                send_wellbeing_media(phone, item["wellbeing_media"])
+            elif item.get("photo_url"):
                 # A physio's own profile photo; no photo, no message (never a placeholder)
                 from app.exercises.media import send_profile_photo
 
@@ -843,6 +852,13 @@ def _record_delivery_failure(payload: dict) -> None:
         forget_service_window(recipient)
     db = SessionLocal()
     try:
+        if str(code) == "131050" and recipient:
+            # They turned off marketing messages in WhatsApp ("Stop promotions"): the same as STOP
+            # for Joy Wellbeing (app/conversation/wellbeing.py)
+            from app.conversation.wellbeing import apply_meta_opt_out, enabled as wellbeing_enabled
+
+            if wellbeing_enabled() and apply_meta_opt_out(db, recipient):
+                action = "wellbeing_opted_out"
         append(
             db,
             kind=AuditKind.ADMIN,
@@ -1023,6 +1039,14 @@ def run_forever(timeout: int = 5) -> None:
             # terminating the process.
             logger.warning("Redis disconnected during worker startup recovery")
             time.sleep(1)
+    # Joy Wellbeing sends and reports run on their own thread, apart from this loop and its queues
+    # (app/queue/wellbeing_delivery.py); nothing starts while JOY_WELLBEING is off.
+    try:
+        from app.queue.wellbeing_delivery import start_wellbeing_thread
+
+        start_wellbeing_thread()
+    except Exception:
+        logger.exception("wellbeing thread did not start")
     while True:
         try:
             _redis().ping()

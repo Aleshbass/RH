@@ -51,8 +51,10 @@ async def inbound_webhook(
         for change in entry.get("changes") or []:
             value = change.get("value") or {}
             for status in value.get("statuses") or []:
-                # Delivery receipts for messages Joy sent: only failures are acted on
+                # Delivery receipts for messages Joy sent: failures are acted on, and Joy Wellbeing
+                # tips' delivered / read / failed (with Meta's pricing) are reported to RH
                 _failed_delivery(status)
+                _wellbeing_status(status)
             for message in value.get("messages") or []:
                 wa_message_id = str(message.get("id") or "")
                 phone = _e164(str(message.get("from") or ""))
@@ -144,6 +146,16 @@ def _failed_delivery(status) -> None:
     enqueue_delivery_failure(
         wa_message_id, recipient=_e164(recipient) if recipient else "", code=code, title=title
     )
+
+
+def _wellbeing_status(status) -> None:
+    """A status for a wellbeing tip (app/queue/wellbeing_delivery.py). Never fails the webhook."""
+    try:
+        from app.queue.wellbeing_delivery import record_status
+
+        record_status(status)
+    except Exception:
+        logger.warning("joy_wellbeing_status_webhook_failed")
 
 
 def _tapped_reply(message: dict) -> str:
