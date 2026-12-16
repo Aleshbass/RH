@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 import type { JoinStatus, PatientJoinState } from './refs'
 
 export const JOIN_STATUS_LABELS: Record<JoinStatus, string> = {
-  not_invited: 'Not invited',
+  not_invited: 'Record only',
   invited: 'Invited',
   joined: 'Joined',
   programme_started: 'Programme started',
@@ -15,10 +15,18 @@ const TONES: Record<JoinStatus, string> = {
   programme_started: 'bg-rh-lime text-rh-ink',
 }
 
-/** Not invited · Invited · Joined · Programme started, on the patient lists and records. */
+const WAITING = 'Joy, their home programme and messages start once they accept.'
+
+/** Record only · Invited · Joined · Programme started, on the patient lists and records. */
 export function JoinStatusChip({ join, className }: { join: PatientJoinState | null | undefined; className?: string }) {
   if (!join) return null
   const opened = join.status === 'invited' && join.openedAt
+  const title =
+    join.status === 'not_invited'
+      ? `${join.recordOnly ? 'Nothing has been sent to them.' : 'No invite sent yet.'} Send the invite when you’re ready. ${WAITING}`
+      : join.status === 'invited'
+        ? `${opened ? 'They opened the link but haven’t finished joining.' : 'Invited, waiting for them to accept.'} ${WAITING}`
+        : undefined
   return (
     <span
       className={cn(
@@ -26,7 +34,7 @@ export function JoinStatusChip({ join, className }: { join: PatientJoinState | n
         TONES[join.status],
         className
       )}
-      title={opened ? 'They opened the link but haven’t finished joining' : undefined}
+      title={title}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
       {JOIN_STATUS_LABELS[join.status]}

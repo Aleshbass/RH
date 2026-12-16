@@ -167,6 +167,8 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
   // Their phone + PIN login: invite on WhatsApp, or a new link for a forgotten PIN (patientJoin.ts)
   const joinStatus = useQuery(joinRefs.getJoinStatus, patientId ? { patientId } : 'skip')
   const [inviteOpen, setInviteOpen] = useState(false)
+  // Record only or invited: messages (and Joy) start once they accept (chat.assertPatientAccepted)
+  const notJoined = joinStatus?.status === 'not_invited' || joinStatus?.status === 'invited'
 
   useEffect(() => {
     const fromUrl = searchParams.get('tab') as TabId | null
@@ -362,17 +364,25 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
               {isActive && needsInvite(joinStatus) && (
                 <Button onClick={() => setInviteOpen(true)} className="h-10 rounded-xl bg-pt-accent font-semibold text-[#06210a] hover:opacity-90">
                   <WhatsApp className="mr-2 h-4 w-4" />
-                  {joinStatus?.status === 'invited' ? 'Remind on WhatsApp' : 'Send link'}
+                  {joinStatus?.status === 'invited' ? 'Remind on WhatsApp' : joinStatus?.recordOnly ? 'Send invite' : 'Send link'}
                 </Button>
               )}
-              {canUse('patients') && (
-                <Button asChild className={cn(secondaryButtonClass, 'h-10')}>
-                  <Link href={`${CLINIC}/messages?with=${patientId}`}>
-                    <MessageSquare className="mr-2 h-4 w-4" />
-                    Message
-                  </Link>
-                </Button>
-              )}
+              {canUse('patients') &&
+                (notJoined ? (
+                  <span title="Messages open once they accept their invite">
+                    <Button disabled className={cn(secondaryButtonClass, 'h-10')}>
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      Message
+                    </Button>
+                  </span>
+                ) : (
+                  <Button asChild className={cn(secondaryButtonClass, 'h-10')}>
+                    <Link href={`${CLINIC}/messages?with=${patientId}`}>
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      Message
+                    </Link>
+                  </Button>
+                ))}
               {isActive ? (
                 canUse('appointments') && (
                   <Button asChild className={cn(primaryButtonClass, 'h-10')}>
@@ -398,14 +408,14 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
                   <DropdownMenuItem className="rounded-xl px-3 py-2.5 focus:bg-pt-hover" onSelect={() => requireFullAccess('Edit patient details') && setDialog('edit')}>
                     Edit patient details
                   </DropdownMenuItem>
-                  {!record.patient.hasAccount && patient.email && (
+                  {!record.patient.hasAccount && patient.email && !joinStatus?.recordOnly && (
                     <DropdownMenuItem className="rounded-xl px-3 py-2.5 focus:bg-pt-hover" disabled={sendingInvite} onSelect={() => void handleResendInvite()}>
                       {sendingInvite ? 'Sending…' : 'Resend their email invite'}
                     </DropdownMenuItem>
                   )}
                   {joinStatus?.canSendLink && !needsInvite(joinStatus) && (
                     <DropdownMenuItem className="rounded-xl px-3 py-2.5 focus:bg-pt-hover" onSelect={() => setInviteOpen(true)}>
-                      Send a new sign-in link (forgot PIN)
+                      {joinStatus.appLogin === false ? 'Send their app link' : 'Send a new sign-in link (forgot PIN)'}
                     </DropdownMenuItem>
                   )}
                   {canUse('billing') && (
@@ -428,13 +438,16 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
                   <DropdownMenuItem className="rounded-xl px-3 py-2.5 focus:bg-pt-hover" onSelect={() => setDialog('family')}>
                     Family and caregivers
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="rounded-xl px-3 py-2.5 focus:bg-pt-hover"
-                    disabled={joyConnect.busy}
-                    onSelect={() => void joyConnect.connect(patientId, patient.firstName ?? undefined)}
-                  >
-                    Connect to Joy on WhatsApp
-                  </DropdownMenuItem>
+                  {/* Record only: Send invite comes first (it includes Joy's hello) */}
+                  {!joinStatus?.recordOnly && (
+                    <DropdownMenuItem
+                      className="rounded-xl px-3 py-2.5 focus:bg-pt-hover"
+                      disabled={joyConnect.busy}
+                      onSelect={() => void joyConnect.connect(patientId, patient.firstName ?? undefined)}
+                    >
+                      Connect to Joy on WhatsApp
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

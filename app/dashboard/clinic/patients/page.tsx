@@ -11,6 +11,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ChevronRight, Inbox, Phone, Search, Upload, UserPlus, Users, WhatsApp } from '@/components/icons'
 import { ImportPatientsDrawer } from '@/components/clinic/patients/ImportPatientsDrawer'
+import { RecordOnlyInvites } from '@/components/clinic/patients/RecordOnlyInvites'
 import { JoinStatusChip, needsInvite } from '@/components/patient-join/JoinStatusChip'
 import { useSendJoinLink } from '@/components/patient-join/useSendJoinLink'
 import type { PatientJoinState } from '@/components/patient-join/refs'
@@ -29,12 +30,13 @@ import { matchesRehabifyId } from '@/convex/helpers/rehabifyIdFormat'
 import { cn } from '@/lib/utils'
 import { CLINIC_ADD_PATIENT_EVENT, listenForShortcut } from '@/components/clinic/clinicEvents'
 
-type SourceFilter = 'all' | 'needs-clinician' | 'invited' | 'referred' | 'clinic'
+type SourceFilter = 'all' | 'needs-clinician' | 'record-only' | 'invited' | 'referred' | 'clinic'
 
-/** "Needs a clinician" and "Not joined yet" only show while someone is in them */
+/** "Needs a clinician", "Record only" and "Not joined yet" only show while someone is in them */
 const FILTERS: { value: SourceFilter; label: string; onlyWhenUsed?: boolean }[] = [
   { value: 'all', label: 'All' },
   { value: 'needs-clinician', label: 'Needs a clinician', onlyWhenUsed: true },
+  { value: 'record-only', label: 'Record only', onlyWhenUsed: true },
   { value: 'invited', label: 'Not joined yet', onlyWhenUsed: true },
   { value: 'referred', label: 'Referred by Rehabify' },
   { value: 'clinic', label: 'Clinic patients' },
@@ -43,7 +45,7 @@ const FILTERS: { value: SourceFilter; label: string; onlyWhenUsed?: boolean }[] 
 /** ?filter=referred (old links used "rehabify"), ?filter=clinic, ?filter=needs-clinician, ?filter=invited, otherwise all */
 function parseFilter(value: string | null): SourceFilter {
   if (value === 'referred' || value === 'rehabify' || value === 'referrals') return 'referred'
-  if (value === 'clinic' || value === 'needs-clinician' || value === 'invited') return value
+  if (value === 'clinic' || value === 'needs-clinician' || value === 'record-only' || value === 'invited') return value
   return 'all'
 }
 
@@ -78,6 +80,7 @@ const STATUS_NOUN: Record<StatusFilter, { one: string; many: string }> = {
 const SOURCE_SUFFIX: Record<SourceFilter, string> = {
   all: '',
   'needs-clinician': ' waiting for a clinician',
+  'record-only': ' added as Record only',
   invited: ' who haven’t opened their invite',
   referred: ' referred by Rehabify',
   clinic: ' from your clinic',
@@ -252,6 +255,7 @@ function ClinicPatients() {
       if (filter === 'clinic' && p.isReferral) return false
       if (filter === 'needs-clinician' && !p.needsClinician) return false
       if (filter === 'invited' && !p.invitePending) return false
+      if (filter === 'record-only' && !p.join?.recordOnly) return false
       if (!term) return true
       return (
         fullName(p.firstName, p.lastName).toLowerCase().includes(term) ||
@@ -271,6 +275,7 @@ function ClinicPatients() {
   const filterCounts: Partial<Record<SourceFilter, number>> = {
     'needs-clinician': rows.filter((p) => p.needsClinician).length,
     invited: rows.filter((p) => p.invitePending && p.careStatus === 'active').length,
+    'record-only': rows.filter((p) => p.join?.recordOnly && p.careStatus === 'active').length,
     referred: waitingReferrals.length,
   }
 
@@ -416,7 +421,7 @@ function ClinicPatients() {
                   )}
                 >
                   {f.label}
-                  {count > 0 && f.value !== 'invited' && (
+                  {count > 0 && f.value !== 'invited' && f.value !== 'record-only' && (
                     <span
                       className="ml-1.5 inline-block min-w-5 rounded-full bg-pt-accent px-1.5 text-center text-[11px] font-bold leading-5 text-[#06210a]"
                       aria-label={`${count} waiting`}
@@ -467,6 +472,11 @@ function ClinicPatients() {
 
       {filter === 'referred' && seesReferrals && (
         <h2 className="text-sm font-semibold text-pt-ink">Referred patients</h2>
+      )}
+
+      {/* Added during onboarding without an invite: invite them all at once */}
+      {filter === 'record-only' && (
+        <RecordOnlyInvites count={filterCounts['record-only'] ?? 0} allowed={() => requireFullAccess('Send invites')} />
       )}
 
       <Panel>
@@ -564,11 +574,11 @@ function ClinicPatients() {
                       disabled={sendLink.busy}
                       onClick={() => void sendLink.send(p._id, p.firstName)}
                       aria-label={`Send ${name} their link on WhatsApp`}
-                      title={p.join?.status === 'invited' ? 'Send a reminder on WhatsApp' : 'Send their link on WhatsApp'}
+                      title={p.join?.status === 'invited' ? 'Send a reminder on WhatsApp' : p.join?.recordOnly ? 'Send their invite (Record only so far)' : 'Send their link on WhatsApp'}
                       className="mr-3 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-pt-accent px-3 text-xs font-semibold text-[#06210a] transition hover:opacity-90 active:scale-[0.97] disabled:opacity-60 sm:mr-5"
                     >
                       <WhatsApp className="h-4 w-4" />
-                      <span className="hidden sm:inline">{p.join?.status === 'invited' ? 'Remind' : 'Send link'}</span>
+                      <span className="hidden sm:inline">{p.join?.status === 'invited' ? 'Remind' : p.join?.recordOnly ? 'Send invite' : 'Send link'}</span>
                     </button>
                   )}
                 </li>

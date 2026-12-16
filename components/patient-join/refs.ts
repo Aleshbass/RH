@@ -3,7 +3,18 @@ import { makeFunctionReference } from 'convex/server'
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 
 export type JoinStatus = 'not_invited' | 'invited' | 'joined' | 'programme_started'
-export type PatientJoinState = { status: JoinStatus; canSendLink: boolean; sentAt: number | null; openedAt: number | null }
+/**
+ * `recordOnly`: added with "Add record only" and not invited yet (Send invite starts it).
+ * `appLogin`: they can sign in to the app (someone who only said YES to Joy can't yet).
+ */
+export type PatientJoinState = {
+  status: JoinStatus
+  canSendLink: boolean
+  sentAt: number | null
+  openedAt: number | null
+  recordOnly?: boolean
+  appLogin?: boolean
+}
 
 type Sender = { physioName: string | null; physioImageUrl: string | null; clinicName: string | null }
 
@@ -62,6 +73,9 @@ export const joinRefs = {
   ),
   createInviteLink: makeFunctionReference<'action', { patientId: string }, InviteLink>('actions/patientJoin:createInviteLink'),
   markInviteSent: makeFunctionReference<'mutation', { patientId: string }, null>('patientJoin:markInviteSent'),
+  sendInvite: makeFunctionReference<'mutation', { patientId: string }, { emailSent: boolean; joyInviteAt: number | null }>(
+    'patientJoin:sendInvite'
+  ),
   getJoinStatus: makeFunctionReference<'query', { patientId: string }, PatientJoinState | null>('patientJoin:getJoinStatus'),
   myPinLogin: makeFunctionReference<'query', Record<string, never>, { phone: string } | null>('patientJoin:myPinLogin'),
   findInMyCareByPhone: makeFunctionReference<

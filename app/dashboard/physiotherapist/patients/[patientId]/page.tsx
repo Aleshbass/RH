@@ -136,6 +136,8 @@ export default function PatientWorkspacePage() {
   // Their phone + PIN login: invite on WhatsApp, or a new link for a forgotten PIN (patientJoin.ts)
   const joinStatus = useQuery(joinRefs.getJoinStatus, patientId ? { patientId } : 'skip');
   const [inviteOpen, setInviteOpen] = useState(() => searchParams.get('invite') === '1');
+  // Record only or invited: messages (and Joy) start once they accept (chat.assertPatientAccepted)
+  const notJoined = joinStatus?.status === 'not_invited' || joinStatus?.status === 'invited';
   // A new note opened for a visit (?note=new&appointment=…), e.g. after a video call with the AI scribe
   const [noteAppointment, setNoteAppointment] = useState<Id<'appointments'> | undefined>(undefined);
   // A note opened from a link (?note=<id>), e.g. a visit's note from the schedule: shown on the Notes tab
@@ -290,15 +292,24 @@ export default function PatientWorkspacePage() {
             {isActive && needsInvite(joinStatus) && (
               <Button onClick={() => setInviteOpen(true)} className="h-10 rounded-xl bg-rh-lime font-semibold text-rh-ink hover:bg-rh-lime-deep">
                 <WhatsApp className="mr-2 h-4 w-4" />
-                {joinStatus?.status === 'invited' ? 'Remind on WhatsApp' : 'Send link'}
+                {joinStatus?.status === 'invited' ? 'Remind on WhatsApp' : joinStatus?.recordOnly ? 'Send invite' : 'Send link'}
               </Button>
             )}
-            <Button asChild className={cn(secondaryButtonClass, 'h-10')}>
-              <Link href={`/dashboard/physiotherapist/messages?with=${patientId}`}>
-                <MessageSquare className="mr-2 h-4 w-4" />
-                Message
-              </Link>
-            </Button>
+            {notJoined ? (
+              <span title="Messages open once they accept their invite">
+                <Button disabled className={cn(secondaryButtonClass, 'h-10')}>
+                  <MessageSquare className="mr-2 h-4 w-4" />
+                  Message
+                </Button>
+              </span>
+            ) : (
+              <Button asChild className={cn(secondaryButtonClass, 'h-10')}>
+                <Link href={`/dashboard/physiotherapist/messages?with=${patientId}`}>
+                  <MessageSquare className="mr-2 h-4 w-4" />
+                  Message
+                </Link>
+              </Button>
+            )}
             {isActive ? (
               <Button onClick={() => openBooking({ patient: { id: patientId, name } })} className={cn(primaryButtonClass, 'h-10')}>
                 <CalendarPlus className="mr-2 h-4 w-4" />
@@ -326,11 +337,16 @@ export default function PatientWorkspacePage() {
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => go('files')}>Upload a file</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setDrawer('episode')}>Care details and source</DropdownMenuItem>
-                    <DropdownMenuItem disabled={joyConnect.busy} onClick={() => void joyConnect.connect(patientId, patient.firstName ?? undefined)}>
-                      Connect to Joy on WhatsApp
-                    </DropdownMenuItem>
+                    {/* Record only: Send invite comes first (it includes Joy's hello) */}
+                    {!joinStatus?.recordOnly && (
+                      <DropdownMenuItem disabled={joyConnect.busy} onClick={() => void joyConnect.connect(patientId, patient.firstName ?? undefined)}>
+                        Connect to Joy on WhatsApp
+                      </DropdownMenuItem>
+                    )}
                     {joinStatus?.canSendLink && !needsInvite(joinStatus) && (
-                      <DropdownMenuItem onClick={() => setInviteOpen(true)}>Send a new sign-in link (forgot PIN)</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setInviteOpen(true)}>
+                        {joinStatus.appLogin === false ? 'Send their app link' : 'Send a new sign-in link (forgot PIN)'}
+                      </DropdownMenuItem>
                     )}
                   </>
                 )}

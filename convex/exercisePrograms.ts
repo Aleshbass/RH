@@ -10,6 +10,7 @@ import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { programmeCoverage } from "./physioPlans";
 import { insertNotification } from "./helpers/pushNotify";
 import { queueJoyProgrammeSent } from "./helpers/joyEvents";
+import { isRecordOnly } from "./helpers/patientJoinStatus";
 import { advancePatientReferrals } from "./helpers/partnerAttribution";
 import { ConvexError, v, type Infer } from "convex/values";
 import { makeFunctionReference } from "convex/server";
@@ -446,8 +447,9 @@ async function notifyPatient(
     payload: { title: text.title, body: text.body, data: { actionUrl: "/dashboard/patient/exercises" } },
     createdAt: Date.now(),
   });
-  // Small edits stay in the app; new programmes and new exercises are also emailed.
-  if (change.kind === "updated" || !patient.email) return;
+  // Small edits stay in the app; new programmes and new exercises are also emailed. Not to a
+  // "Record only" patient: nothing goes to them until the clinic sends their invite.
+  if (change.kind === "updated" || !patient.email || isRecordOnly(patient)) return;
   await ctx.scheduler.runAfter(0, internal.actions.emails.sendPatientCareEmail.sendPatientCareEmail, {
     to: patient.email,
     subject: change.kind === "new" ? "Your home exercises are ready" : "New exercises in your programme",

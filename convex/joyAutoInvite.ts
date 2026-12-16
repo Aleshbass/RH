@@ -27,6 +27,7 @@ import { requireCareTeam } from "./helpers/exerciseAccess";
 import { insertNotification } from "./helpers/pushNotify";
 import { getClinicMemberOrNull, isClinicAdmin, requireClinicWrite } from "./clinicTools";
 import { CONNECT_CODE_DAYS, cleanConnectCode, connectCode } from "./joyConnect";
+import { isRecordOnly } from "./helpers/patientJoinStatus";
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -51,6 +52,11 @@ function dailyCap() {
 
 function switchedOff() {
   return (process.env.JOY_AUTO_INVITES ?? "").trim().toLowerCase() === "off";
+}
+
+/** Joy may say hello to this clinic's patients (not switched off for Rehabify or in the clinic's settings). */
+export function joyAutoInvitesOn(clinic: Doc<"clinics">) {
+  return !switchedOff() && clinic.joyAutoInvite !== false && clinic.status !== "suspended";
 }
 
 /** 08:00 Lagos time: later today when it's still early, otherwise tomorrow. */
@@ -107,6 +113,8 @@ export async function scheduleJoyAutoInvite(
   const patient = await ctx.db.get(args.patientId);
   if (!patient || patient.role !== "patient") return null;
   if (patient.whatsappLinkedAt || patient.clerkId.startsWith("joy-whatsapp:")) return null;
+  // "Add record only": nothing goes to them until the clinic sends the invite (clinicTools.releaseRecordOnly)
+  if (isRecordOnly(patient)) return null;
   const phone = normalizePhone(patient.phoneNumber ?? "");
   if (!phone) return null;
 
@@ -208,6 +216,7 @@ export const sendInviteWithCode = internalMutation({
     const patient = await ctx.db.get(invite.patientId);
     if (!patient || patient.role !== "patient") return await skip("not_found");
     if (patient.whatsappLinkedAt || patient.clerkId.startsWith("joy-whatsapp:")) return await skip("already_on_joy");
+    if (isRecordOnly(patient)) return await skip("record_only");
     // The number on the record now (it may have been corrected during the pause)
     const phone = normalizePhone(patient.phoneNumber ?? "");
     if (!phone) return await skip("no_phone");

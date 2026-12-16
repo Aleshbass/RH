@@ -20,7 +20,7 @@ import { internalMutation, internalQuery, mutation, query, type MutationCtx, typ
 import type { Doc, Id } from "./_generated/dataModel";
 import { displayName, requireCareTeam } from "./helpers/exerciseAccess";
 import { currentUser, findRelationship, isApproved } from "./helpers/careAccess";
-import { requireClinicWrite } from "./clinicTools";
+import { releaseRecordOnly, requireClinicWrite } from "./clinicTools";
 import { isPlaceholderUser, patientsByPhone } from "./helpers/whatsappLink";
 import { normalizePhone } from "./helpers/partnerShared";
 import { insertNotification } from "./helpers/pushNotify";
@@ -184,14 +184,47 @@ export const storeInviteLink = internalMutation({
   },
 });
 
+/** Who may send a patient their invite: their physio (care still active) or the clinic team with patient access. */
+async function requireInviter(ctx: MutationCtx, patientId: Id<"users">) {
+  const team = await requireCareTeam(ctx, patientId, { write: false });
+  if (team.kind === "physio") {
+    const rel = await findRelationship(ctx, team.user._id, patientId);
+    if (rel?.status !== "active") throw new ConvexError("This patient isn't in your care.");
+  } else {
+    await requireClinicWrite(ctx, "patients");
+  }
+  return team;
+}
+
 /** "Send on WhatsApp" was tapped: shows as Invited on the patient lists. */
 export const markInviteSent = mutation({
   args: { patientId: v.id("users") },
   handler: async (ctx, args) => {
-    await requireCareTeam(ctx, args.patientId, { write: false });
+    const team = await requireCareTeam(ctx, args.patientId, { write: false });
     const live = await liveLink(ctx, args.patientId);
     if (live) await ctx.db.patch(live._id, { sentAt: Date.now() });
+    // Sent straight from a list to a record-only patient: that was their invite
+    const patient = await ctx.db.get(args.patientId);
+    if (patient?.recordOnly) {
+      await requireInviter(ctx, args.patientId);
+      await releaseRecordOnly(ctx, args.patientId, team.user._id);
+    }
     return null;
+  },
+});
+
+/**
+ * "Send invite" for a patient the clinic added with "Add record only": from now on it's the usual
+ * invite flow (their email invite, Joy's WhatsApp hello), then the link to send from your own
+ * WhatsApp or show as a QR code (InviteDialog). Joy, the home programme and messages start once
+ * they accept.
+ */
+export const sendInvite = mutation({
+  args: { patientId: v.id("users") },
+  handler: async (ctx, args) => {
+    const team = await requireInviter(ctx, args.patientId);
+    const { emailSent, joyInviteAt } = await releaseRecordOnly(ctx, args.patientId, team.user._id);
+    return { emailSent, joyInviteAt };
   },
 });
 
@@ -420,6 +453,8 @@ export const finishJoin = internalMutation({
     if (!result.ok) return result;
     const now = Date.now();
     await ctx.db.patch(link._id, { usedAt: now, openedAt: link.openedAt ?? now });
+    // Accepted (e.g. scanned the QR at reception): no longer "Record only"
+    if ((await ctx.db.get(patient._id))?.recordOnly) await ctx.db.patch(patient._id, { recordOnly: undefined });
     if (wasPlaceholder) {
       const joined = await ctx.db.get(patient._id);
       if (joined) await tellPhysioJoined(ctx, link.physioId, joined, "invite");

@@ -132,11 +132,19 @@ export default defineSchema({
     // attaches its records to a website account that merely has the same phone number.
     whatsappLinkedAt: v.optional(v.number()),
     whatsappLinkedPhone: v.optional(v.string()),
+
+    // "Add record only" (owner, 16 Dec 2026): a clinic added this patient without inviting them
+    // (e.g. existing patients during onboarding). Rehabify sends them nothing, no invite, Joy,
+    // programme emails or birthday messages, until the clinic sends the invite, which clears it
+    // (clinicTools.releaseRecordOnly). Ignored once they've accepted (helpers/patientJoinStatus.ts).
+    recordOnly: v.optional(v.boolean()),
   })
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"])
     .index("by_role", ["role"]) // To query users by role (especially after onboarding)
     .index("by_clinic_id", ["clinicId"])
+    // "Send invites to all" on the clinic's Record only list (clinicTools.sendRecordOnlyInvites)
+    .index("by_clinic_record_only", ["clinicId", "recordOnly"])
     .index("by_referred_partner", ["referredByPartnerCode"])
     .index("by_phone_number", ["phoneNumber"])
     .index("by_patient_number", ["patientNumber"])

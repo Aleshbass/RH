@@ -17,6 +17,7 @@ import {
 import { QueryBuilder } from "convex/server";
 import { checkMessageForOffPlatform } from "./helpers/fraudSignals";
 import { privateFileUrl } from "./helpers/fileLinks";
+import { patientHasAccepted } from "./helpers/patientJoinStatus";
 
 /**
  * Real-time chat system for patient-physiotherapist communication
@@ -124,6 +125,18 @@ export async function assertCanMessage(ctx: QueryCtx, me: Doc<"users">, other: D
     throw new ConvexError("You can only message members of your own clinic team.");
   }
   throw new ConvexError("Messages are for patients and their care team.");
+}
+
+/**
+ * Messages to a patient start once they've accepted their invite (owner, 16 Dec 2026): until then
+ * nobody can read them, and messaging needs the patient's own consent (WhatsApp, data protection).
+ */
+export function assertPatientAccepted(me: Doc<"users">, other: Doc<"users">) {
+  if (other.role !== "patient" || me._id === other._id || patientHasAccepted(other)) return;
+  const name = (other.firstName ?? "").trim();
+  throw new ConvexError(
+    `${name && name !== "Patient" ? name : "This patient"} hasn't joined yet. Messages open once they accept their invite.`
+  );
 }
 
 /** The carer has "message" access for a patient whom this staff member treats (or whose clinic they work for). */
@@ -449,6 +462,7 @@ export const sendMessage = mutation({
     const receiver = await ctx.db.get(receiverId);
     if (!receiver) throw new ConvexError("This person's account no longer exists.");
     await assertCanMessage(ctx, user, receiver);
+    assertPatientAccepted(user, receiver);
     if (!args.content.trim() && !args.fileUrl) throw new ConvexError("Write a message first.");
     if (args.contentType !== "text") {
       if (!args.fileUrl) throw new ConvexError("Attach a file first.");

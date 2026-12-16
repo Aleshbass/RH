@@ -257,11 +257,11 @@ export default function PatientsPage() {
                         disabled={sendLink.busy}
                         onClick={() => void sendLink.send(patient._id, patient.firstName)}
                         aria-label={`Send ${nameOf(patient)} their link on WhatsApp`}
-                        title={patient.join?.status === 'invited' ? 'Send a reminder on WhatsApp' : 'Send their link on WhatsApp'}
+                        title={patient.join?.status === 'invited' ? 'Send a reminder on WhatsApp' : patient.join?.recordOnly ? 'Send their invite (Record only so far)' : 'Send their link on WhatsApp'}
                         className="mr-1 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-rh-lime px-3 text-sm font-semibold text-rh-ink transition hover:bg-rh-lime-deep active:scale-[0.97] disabled:opacity-60"
                       >
                         <WhatsApp className="h-4 w-4" />
-                        <span className="hidden sm:inline">{patient.join?.status === 'invited' ? 'Remind' : 'Send link'}</span>
+                        <span className="hidden sm:inline">{patient.join?.status === 'invited' ? 'Remind' : patient.join?.recordOnly ? 'Send invite' : 'Send link'}</span>
                       </button>
                     )}
                   </li>

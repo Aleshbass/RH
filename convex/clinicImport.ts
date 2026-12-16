@@ -190,7 +190,8 @@ export const importClinicPatients = mutation({
             initialDiagnosis: clip(row.initialDiagnosis, 300),
             assignedClinicianId: await clinicianFor(row.clinicianId),
           },
-          { notify: args.notify }
+          // Not invited now: "Record only" until the clinic sends each invite from their record
+          { notify: args.notify, recordOnly: !args.notify }
         );
 
         // HMO cover, when the HMO is on the clinic's list and they don't have it yet

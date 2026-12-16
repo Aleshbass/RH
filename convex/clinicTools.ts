@@ -36,7 +36,8 @@ import { queueJoyAppointmentScheduled } from "./helpers/joyEvents";
 import { publicAppUrl } from "./helpers/appUrl";
 import { normalizePhone } from "./helpers/partnerShared";
 import { PAST_VISIT_CHOICES, careTeamLinks, leadLink, pastVisitDaysOf } from "./helpers/careTeam";
-import { afterPatientPhoneChanged, scheduleJoyAutoInvite } from "./joyAutoInvite";
+import { afterPatientPhoneChanged, joyAutoInvitesOn, scheduleJoyAutoInvite } from "./joyAutoInvite";
+import { patientHasAccepted } from "./helpers/patientJoinStatus";
 import { releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
 import { redeemVoucher, voucherFor } from "./helpers/clinicVouchers";
 import { clinicFormPractice, sendFirstVisitForms } from "./helpers/clinicFormSend";
@@ -602,23 +603,29 @@ const clinicPatientArgs = {
 };
 
 export const addClinicPatient = mutation({
-  args: clinicPatientArgs,
-  handler: async (ctx, args) => {
+  args: {
+    ...clinicPatientArgs,
+    // "Add record only": the record now, the invite when the clinic is ready (schema users.recordOnly)
+    recordOnly: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { recordOnly, ...args }) => {
     const member = await requireClinicWrite(ctx, "patients");
-    return await enrolClinicPatient(ctx, member, args, { notify: true });
+    return await enrolClinicPatient(ctx, member, args, { notify: !recordOnly, recordOnly: Boolean(recordOnly) });
   },
 });
 
 /**
  * Adds a patient to the clinic (or links an existing Rehabify patient by email), with their
  * profile, Rehabify ID and treating clinician. With notify, they get the email invite and Joy's
- * WhatsApp hello; a spreadsheet import (clinicImport.ts) can leave both for later.
+ * WhatsApp hello; a spreadsheet import (clinicImport.ts) can leave both for later. With
+ * recordOnly, a new record is marked "Record only": nothing goes to them until the clinic sends
+ * the invite (releaseRecordOnly).
  */
 export async function enrolClinicPatient(
   ctx: MutationCtx,
   member: ClinicMember,
   args: ObjectType<typeof clinicPatientArgs>,
-  options: { notify: boolean }
+  options: { notify: boolean; recordOnly?: boolean }
 ) {
   const { user, clinic } = member;
   // The sales-demo clinic (convex/demo.ts): made-up patients only, and nobody is contacted
@@ -635,11 +642,12 @@ export async function enrolClinicPatient(
   if (email && !/^\S+@\S+\.\S+$/.test(email)) {
     throw new ConvexError("That email address doesn't look right. Check it, or leave it empty.");
   }
-  // Required: the patient joins from a WhatsApp message and signs in with this number + a PIN
+  // Required: the patient joins from a WhatsApp message and signs in with this number + a PIN.
+  // A record-only patient can come without one (an old paper record): it's needed for the invite.
   const typedPhone = args.phoneNumber?.trim();
-  if (!typedPhone) throw new ConvexError("Enter the patient's phone number. They join and sign in with it.");
-  const phoneNumber = normalizePhone(typedPhone);
-  if (!phoneNumber) throw new ConvexError("That phone number doesn't look right. Check it, e.g. 0803 123 4567.");
+  if (!typedPhone && !options.recordOnly) throw new ConvexError("Enter the patient's phone number. They join and sign in with it.");
+  const phoneNumber = (typedPhone && normalizePhone(typedPhone)) || undefined;
+  if (typedPhone && !phoneNumber) throw new ConvexError("That phone number doesn't look right. Check it, e.g. 0803 123 4567.");
 
   // An email that's already on Rehabify links to that record. Without an email there is
   // nothing to match on, so a new record is made (never matched on an empty email).
@@ -685,6 +693,7 @@ export async function enrolClinicPatient(
       clinicId: clinic._id,
       status: "active",
       joinedAt: Date.now(),
+      ...(options.recordOnly && { recordOnly: true }),
     });
     patientUser = await ctx.db.get(patientUserId);
   }
@@ -771,6 +780,7 @@ export async function enrolClinicPatient(
     // The clinician they were put with, so a booking form can pick them straight away
     clinicianId: targetClinicianId,
     alreadyInCare,
+    recordOnly: Boolean(patientUser.recordOnly) && !patientHasAccepted(patientUser),
     message: `Patient ${args.firstName} ${args.lastName} enrolled successfully.`,
   };
 }
@@ -789,13 +799,15 @@ export async function schedulePatientInviteEmail(
   ctx: MutationCtx,
   clinic: Doc<"clinics">,
   patient: Doc<"users">,
-  clinicianId: Id<"users"> | undefined
+  clinicianId: Id<"users"> | undefined,
+  // Spreads a batch out (Send invites to all) under the email provider's per-second limit
+  delayMs = 0
 ) {
   if (!patient.email) return false;
   // The invitation page shows the clinic and their clinician, then links their account
   const inviteCode = clinicianId ? await createClinicPatientInvitation(ctx, { clinic, clinicianId, patient }) : undefined;
   const clinician = clinicianId ? await ctx.db.get(clinicianId) : null;
-  await ctx.scheduler.runAfter(0, internal.actions.emails.sendClinicPatientInviteEmail.sendClinicPatientInviteEmail, {
+  await ctx.scheduler.runAfter(delayMs, internal.actions.emails.sendClinicPatientInviteEmail.sendClinicPatientInviteEmail, {
     patientEmail: patient.email,
     patientFirstName: patient.firstName,
     clinicName: clinic.name,
@@ -811,12 +823,17 @@ export async function schedulePatientInviteEmail(
 export const resendClinicPatientInvite = mutation({
   args: { patientId: v.id("users") },
   handler: async (ctx, args) => {
-    const { clinic } = await requireClinicWrite(ctx, "patients");
+    const { clinic, user } = await requireClinicWrite(ctx, "patients");
     await assertPatientInClinic(ctx, clinic, args.patientId);
     const patient = await ctx.db.get(args.patientId);
     if (!patient) throw new ConvexError("Patient not found");
     if (!patient.email) {
       throw new ConvexError("This patient has no email address. Add one under Edit details first.");
+    }
+    // A record-only patient: this is their invite, so Joy says hello too, as when they're invited on adding
+    if (patient.recordOnly) {
+      await releaseRecordOnly(ctx, patient._id, user._id);
+      return { success: true, email: patient.email };
     }
     const care = (
       await ctx.db
@@ -826,6 +843,91 @@ export const resendClinicPatientInvite = mutation({
     ).find((rel) => rel.status === "active" && rel.clinicId === clinic._id);
     await schedulePatientInviteEmail(ctx, clinic, patient, care?.physiotherapistId);
     return { success: true, email: patient.email };
+  },
+});
+
+/**
+ * The clinic sends a record-only patient their invite ("Send invite" on their record or the
+ * patient list): from here on it's the usual invite flow, the email invite when they have an
+ * email and Joy's WhatsApp hello, as if they'd been invited when added. Callers check that the
+ * person may invite. Does nothing for anyone who isn't record-only.
+ */
+export async function releaseRecordOnly(
+  ctx: MutationCtx,
+  patientId: Id<"users">,
+  by: Id<"users">,
+  options: { emailDelayMs?: number } = {}
+): Promise<{ released: boolean; emailSent: boolean; joyInviteAt: number | null }> {
+  const patient = await ctx.db.get(patientId);
+  if (!patient?.recordOnly) return { released: false, emailSent: false, joyInviteAt: null };
+  await ctx.db.patch(patient._id, { recordOnly: undefined });
+  // Already accepted some other way, or a sales-demo patient: nobody to contact
+  if (patientHasAccepted(patient) || patient.isDemo) return { released: true, emailSent: false, joyInviteAt: null };
+  const rels = (
+    await ctx.db
+      .query("patientPhysiotherapistRelationships")
+      .withIndex("by_patient", (q: any) => q.eq("patientId", patient._id))
+      .collect()
+  ).filter((rel) => rel.status === "active" && rel.clinicId);
+  const care = rels.find((rel) => rel.isPrimaryPhysiotherapist) ?? rels[0];
+  const clinic = care?.clinicId ? await ctx.db.get(care.clinicId) : null;
+  if (!care || !clinic || clinic.isDemo) return { released: true, emailSent: false, joyInviteAt: null };
+  const fresh = (await ctx.db.get(patient._id)) ?? patient;
+  const emailSent = await schedulePatientInviteEmail(ctx, clinic, fresh, care.physiotherapistId, options.emailDelayMs);
+  const joy = await scheduleJoyAutoInvite(ctx, { patientId: patient._id, clinicId: clinic._id, createdBy: by });
+  return { released: true, emailSent, joyInviteAt: joy?.sendAt ?? null };
+}
+
+const BULK_INVITES_PER_CALL = 100;
+
+/**
+ * "Send invites to all" on the patient list's Record only filter (e.g. after adding existing
+ * patients during onboarding): each record-only patient in the clinic's care gets their invite
+ * (releaseRecordOnly), 100 per call; the page calls again while `more`. Someone Rehabify can't
+ * reach (no email, and no phone or Joy switched off for the clinic) stays Record only and is
+ * counted, so the clinic can add a number or send their link by hand.
+ */
+export const sendRecordOnlyInvites = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const { clinic, user } = await requireClinicWrite(ctx, "patients");
+    const joyOn = joyAutoInvitesOn(clinic);
+    const candidates = await ctx.db
+      .query("users")
+      .withIndex("by_clinic_record_only", (q: any) => q.eq("clinicId", clinic._id).eq("recordOnly", true))
+      .take(BULK_INVITES_PER_CALL * 3);
+    let invited = 0;
+    let noContact = 0;
+    let more = false;
+    for (const patient of candidates) {
+      if (patient.role !== "patient") continue;
+      if (patientHasAccepted(patient)) {
+        await ctx.db.patch(patient._id, { recordOnly: undefined }); // joined some other way
+        continue;
+      }
+      const inCare = (
+        await ctx.db
+          .query("patientPhysiotherapistRelationships")
+          .withIndex("by_patient", (q: any) => q.eq("patientId", patient._id))
+          .collect()
+      ).some((rel) => rel.status === "active" && rel.clinicId === clinic._id);
+      if (!inCare) continue; // discharged: no invite
+      const reachable = Boolean(patient.email) || (Boolean(normalizePhone(patient.phoneNumber ?? "")) && joyOn);
+      if (!reachable) {
+        noContact++;
+        continue;
+      }
+      if (invited >= BULK_INVITES_PER_CALL) {
+        more = true;
+        break;
+      }
+      // About 4 emails a second, well under the provider's limit
+      await releaseRecordOnly(ctx, patient._id, user._id, { emailDelayMs: invited * 250 });
+      invited++;
+    }
+    // A long list: the ones sent leave the index, so the next call reaches further
+    if (candidates.length === BULK_INVITES_PER_CALL * 3 && invited > 0) more = true;
+    return { invited, noContact, more, joyOn };
   },
 });
 

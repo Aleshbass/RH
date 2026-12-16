@@ -163,7 +163,8 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
         : undefined
       const problems: string[] = []
       if (!firstName || !lastName) problems.push('needs a first and last name')
-      if (!cell(row, 'phoneNumber')) problems.push('no phone number')
+      // Not invited now: a clinic's patient can come in as Record only without a number (needed to invite them later)
+      if (!cell(row, 'phoneNumber') && (notify || isSoloPractice)) problems.push('no phone number')
       if (dobText && !dob) problems.push(`date of birth "${dobText}" not understood`)
       const out: ImportRow = {
         rowNumber: i + 2,
@@ -186,7 +187,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
       return { row: out, problems, blocked, clinicianUnknown: Boolean(clinicianName && !clinicianId) }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table, mapping, team])
+  }, [table, mapping, team, notify, isSoloPractice])
 
   const blocking = prepared.filter((p) => p.blocked)
   const ready = prepared.filter((p) => !p.blocked)
@@ -278,7 +279,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
                   .join(' · ') || 'Nothing was skipped.'}
               </p>
               <p className="mt-1 text-pt-muted">
-                {notify ? 'They get their invite and Joy’s hello on WhatsApp.' : 'Nobody was messaged. Invite them from their records when you’re ready.'}
+                {notify ? 'They get their invite and Joy’s hello on WhatsApp.' : 'Nobody was messaged. They’re Record only until you send their invites.'}
               </p>
             </div>
           </div>
@@ -323,7 +324,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
             <Upload className="h-6 w-6 text-pt-muted" />
             <span className="text-sm font-medium text-pt-ink">{fileName || 'Choose a CSV file'}</span>
             <span className="text-xs text-pt-muted">
-              {table.length > 1 ? `${body.length} row${body.length === 1 ? '' : 's'} found · choose another` : 'Name and phone are needed for each patient.'}
+              {table.length > 1 ? `${body.length} row${body.length === 1 ? '' : 's'} found · choose another` : isSoloPractice ? 'Name and phone are needed for each patient.' : 'Each patient needs a name, and a phone number to be invited.'}
             </span>
           </button>
 
@@ -371,7 +372,7 @@ export function ImportPatientsDrawer({ open, onClose }: { open: boolean; onClose
                 <span>
                   Invite them now
                   <span className="block text-xs text-pt-muted">
-                    Each new patient gets the email invite and Joy&apos;s WhatsApp hello. Leave it off to invite them later, from their records.
+                    Each new patient gets the email invite and Joy&apos;s WhatsApp hello. Leave it off to add them as Record only: nothing is sent until you invite them.
                   </span>
                 </span>
               </label>

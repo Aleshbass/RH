@@ -25,6 +25,7 @@ import { zonedDateKey } from "./helpers/lagosTime";
 import { normalizePhone } from "./helpers/partnerShared";
 import { publicAppUrl } from "./helpers/appUrl";
 import { isJoyLoginEmail } from "../lib/auth/joyLoginEmail";
+import { isRecordOnly } from "./helpers/patientJoinStatus";
 import {
   DISCHARGE_CHECKIN_DAYS,
   MOMENT_WINDOW_DAYS,
@@ -438,6 +439,8 @@ async function momentContext(ctx: Ctx, moment: Moment): Promise<MomentContext | 
   if (!isLive(person)) return null;
   if (moment.kind === "team_birthday" && (person.clinicId !== moment.clinicId || !isTeamRole(person.role))) return null;
   if (moment.kind !== "team_birthday" && moment.ownerKey !== REHABIFY && person.role !== "patient") return null;
+  // "Record only" (added without an invite): nothing goes to them until the clinic sends it
+  if (person.role === "patient" && isRecordOnly(person)) return null;
   const birthday = await birthdayOf(ctx, person);
   if (birthday.optedOut) return null;
   if (moment.kind === "birthday" || moment.kind === "team_birthday") {
