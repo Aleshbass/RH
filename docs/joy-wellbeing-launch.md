@@ -33,14 +33,13 @@ Nothing reaches a patient until someone signs off its current version. Editing i
 
 ## 3. Weather
 
-On Convex prod, set `WEATHER_PROVIDER` to one of the two options below:
+Joy uses **OpenWeather's free plan**. It needs no card. It uses two endpoints:
+- the 5-day forecast in 3-hour steps (`/data/2.5/forecast`)
+- Air Pollution, for harmattan dust
 
-| Provider | Key to set | Notes |
-|---|---|---|
-| `openweather` | `OPENWEATHER_API_KEY` | One Call 3.0 subscription. The first 1,000 calls a day are free. |
-| `openmeteo` | `OPENMETEO_API_KEY` | Commercial plan. The free Open-Meteo API is non-commercial only. |
+On Convex prod, `WEATHER_PROVIDER=openweather` and `OPENWEATHER_API_KEY` were set on 16 Dec 2026. Forecasts are fetched every 3 hours for each area someone has chosen.
 
-Forecasts are fetched every 3 hours for each area someone has chosen.
+One Call 3.0/4.0 is not used because it needs the paid "One Call by Call" subscription. The fallback is `WEATHER_PROVIDER=openmeteo` with `OPENMETEO_API_KEY`, which is the commercial plan.
 
 ## 4. Privacy Policy
 

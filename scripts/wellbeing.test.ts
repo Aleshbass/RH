@@ -10,7 +10,7 @@ import { clampTime, inQuietWindow, nextSendAt, sendDays, weekKey } from "../lib/
 import { contentFits, contentLive, fillText, pickContent, segmentMatches } from "../lib/wellbeing/pick";
 import { programmeAllowed, screeningOutcome, validQuestions, type ScreeningQuestion } from "../lib/wellbeing/screening";
 import { cellFor, fillWeather, weatherTrigger } from "../convex/helpers/wellbeingRules";
-import { aqiFromPm25 } from "../lib/weather/provider";
+import { aqiFromPm25, dailyFromForecast } from "../lib/weather/provider";
 import { STARTER_CONTENT, STARTER_SCREENING } from "../lib/wellbeing/contentSeed";
 import { messageCost, modeAllows, DEFAULT_SETTINGS } from "../convex/helpers/wellbeingRules";
 
@@ -159,6 +159,19 @@ test("PM2.5 to US AQI", () => {
   assert.equal(aqiFromPm25(0), 0);
   assert.equal(aqiFromPm25(35.4), 100);
   assert.equal(aqiFromPm25(55.5), 151);
+});
+test("free 3-hour forecast folds into local days", () => {
+  // Lagos is UTC+1: 23:00 UTC on the 16th is 00:00 on the 17th
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const days = dailyFromForecast([
+    { dt: at("2026-12-16T09:00:00Z"), main: { temp: 30, feels_like: 33, temp_min: 29, temp_max: 31 }, pop: 0.1 },
+    { dt: at("2026-12-16T12:00:00Z"), main: { temp: 34, feels_like: 42, temp_min: 33, temp_max: 35 }, pop: 0.6, rain: { "3h": 4.5 } },
+    { dt: at("2026-12-16T15:00:00Z"), main: { temp: 32, feels_like: 38, temp_min: 31, temp_max: 33 }, rain: { "3h": 2 } },
+    { dt: at("2026-12-16T23:00:00Z"), main: { temp: 25, feels_like: 26, temp_min: 24, temp_max: 25 } },
+  ], 3600);
+  assert.equal(days.length, 2);
+  assert.deepEqual(days[0], { date: "2026-12-16", tMaxC: 35, tMinC: 29, feelsMaxC: 42, rainMm: 6.5, rainChance: 60, uvMax: 0 });
+  assert.equal(days[1].date, "2026-12-17");
 });
 test("grid cell from a pin or a known city", () => {
   assert.equal(cellFor({ lat: 6.4541, lng: 3.3947 })?.cell, "6.5,3.4");

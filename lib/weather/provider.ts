@@ -1,6 +1,6 @@
 /**
  * Weather for Joy Wellbeing (convex/wellbeingEngine.ts), behind one small interface so the provider can
- * change. Set WEATHER_PROVIDER = "openweather" (One Call 3.0 + Air Pollution; OPENWEATHER_API_KEY)
+ * change. Set WEATHER_PROVIDER = "openweather" (free plan: 5-day forecast + Air Pollution; OPENWEATHER_API_KEY)
  * or "openmeteo" (commercial plan; OPENMETEO_API_KEY — the free Open-Meteo API is non-commercial
  * only, so no key means no fetch).
  *
@@ -51,19 +51,48 @@ async function getJson(url: string): Promise<any> {
   return response.json();
 }
 
+/** One 3-hour step of OpenWeather's free 5-day forecast (/data/2.5/forecast). */
+export type ForecastStep = {
+  dt: number;
+  main?: { temp?: number; feels_like?: number; temp_min?: number; temp_max?: number };
+  pop?: number;
+  rain?: { "3h"?: number };
+};
+
+/** The 3-hour steps folded into local days: highs, lows, how hot it feels, rain total and chance. */
+export function dailyFromForecast(steps: ForecastStep[], offsetSeconds: number): WeatherDay[] {
+  const byDate = new Map<string, ForecastStep[]>();
+  for (const step of steps) {
+    if (typeof step?.dt !== "number") continue;
+    const date = localDate(step.dt, offsetSeconds);
+    byDate.set(date, [...(byDate.get(date) ?? []), step]);
+  }
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  return [...byDate.entries()].slice(0, 3).map(([date, list]) => {
+    const highs = list.map((s) => num(s.main?.temp_max) ?? num(s.main?.temp)).filter((n): n is number => n !== undefined);
+    const lows = list.map((s) => num(s.main?.temp_min) ?? num(s.main?.temp)).filter((n): n is number => n !== undefined);
+    const feels = list.map((s) => num(s.main?.feels_like)).filter((n): n is number => n !== undefined);
+    return {
+      date,
+      tMaxC: round1(highs.length ? Math.max(...highs) : 0),
+      tMinC: round1(lows.length ? Math.min(...lows) : 0),
+      feelsMaxC: round1(feels.length ? Math.max(...feels) : highs.length ? Math.max(...highs) : 0),
+      rainMm: round1(list.reduce((sum, s) => sum + (num(s.rain?.["3h"]) ?? 0), 0)),
+      rainChance: Math.round(Math.max(0, ...list.map((s) => num(s.pop) ?? 0)) * 100),
+      uvMax: 0, // not on the free plan (Joy doesn't alert on UV)
+    };
+  });
+}
+
+/**
+ * OpenWeather's FREE plan (no card needed, owner 16 Dec 2026): the 5-day / 3-hour forecast and air
+ * pollution. One Call 3.0/4.0 needs the paid "One Call by Call" subscription, so we don't use it.
+ */
 async function openWeather(lat: number, lng: number, key: string): Promise<Forecast> {
   const base = "https://api.openweathermap.org";
-  const one = await getJson(`${base}/data/3.0/onecall?lat=${lat}&lon=${lng}&exclude=minutely,hourly,alerts&units=metric&appid=${encodeURIComponent(key)}`);
-  const offset = Number(one.timezone_offset) || 0;
-  const days: WeatherDay[] = (one.daily ?? []).slice(0, 3).map((d: any) => ({
-    date: localDate(Number(d.dt), offset),
-    tMaxC: round1(d.temp?.max),
-    tMinC: round1(d.temp?.min),
-    feelsMaxC: round1(Math.max(d.feels_like?.day ?? 0, d.feels_like?.eve ?? 0, d.temp?.max ?? 0)),
-    rainMm: round1(d.rain ?? 0),
-    rainChance: Math.round((Number(d.pop) || 0) * 100),
-    uvMax: round1(d.uvi),
-  }));
+  const forecast = await getJson(`${base}/data/2.5/forecast?lat=${lat}&lon=${lng}&units=metric&appid=${encodeURIComponent(key)}`);
+  const offset = Number(forecast.city?.timezone) || 0;
+  const days = dailyFromForecast(Array.isArray(forecast.list) ? forecast.list : [], offset);
   let aqi: number | undefined;
   try {
     const air = await getJson(`${base}/data/2.5/air_pollution?lat=${lat}&lon=${lng}&appid=${encodeURIComponent(key)}`);
