@@ -116,6 +116,14 @@ def test_the_template_carries_show_and_pause_payloads():
     assert pause["parameters"][0]["payload"] == "wb:pause:send-9" and pause["index"] == "1"
 
 
+def test_invite_and_reengage_templates_get_their_own_second_button():
+    invite = tasks.wellbeing_template_message("+2348000009101", {"name": "joy_wellbeing_invite", "params": ["Ada"], "kind": "invite"}, "s-1")
+    reengage = tasks.wellbeing_template_message("+2348000009101", {"name": "joy_wellbeing_reengage", "params": ["Ada"], "kind": "reengage"}, "s-2")
+    assert invite["template"]["components"][2]["parameters"][0]["payload"] == "wb:noinvite:s-1"
+    assert reengage["template"]["components"][2]["parameters"][0]["payload"] == "wb:stop:s-2"
+    assert "kind" not in invite["template"]
+
+
 def _capture_graph(monkeypatch, settings):
     posted: list[dict] = []
 

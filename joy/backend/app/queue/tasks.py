@@ -697,14 +697,17 @@ def send_wellbeing_message(phone: str, text: str, *, buttons=None, media: dict |
 
 def wellbeing_template_message(phone: str, template: dict, send_id: str) -> dict:
     """The approved wellbeing MARKETING template, its body parameters, and the two quick replies:
-    "Show me" (payload wb:show:<send id>) and "Pause" (wb:pause:<send id>)."""
+    "Show me" (payload wb:show:<send id>) and a second button that depends on the message: "Pause
+    tips" (wb:pause) for tips and alerts, "No thanks" (wb:noinvite) for the one-time invite, and
+    "Stop tips" (wb:stop) for the "still want these?" message."""
     components: list[dict] = []
     params = [str(p) for p in template.get("params") or [] if isinstance(p, (str, int, float))]
     if params:
         components.append({"type": "body", "parameters": [
             {"type": "text", "text": _template_body_parameter(value) or "-"} for value in params
         ]})
-    for index, action in enumerate(("show", "pause")):
+    second = {"invite": "noinvite", "reengage": "stop"}.get(str(template.get("kind") or ""), "pause")
+    for index, action in enumerate(("show", second)):
         components.append({
             "type": "button", "sub_type": "quick_reply", "index": str(index),
             "parameters": [{"type": "payload", "payload": f"wb:{action}:{send_id}"}],

@@ -303,7 +303,7 @@ def deliver(item: dict, *, session: Session, client=None, now: datetime | None =
         elif item.get("allow_paid") is True and _valid_template(template):
             path = "template"
             redis_client.set(pending_key(send_id), json.dumps(item, separators=(",", ":")), ex=_WEEK)
-            wamid = (send_template or send_wellbeing_template)(phone, template, send_id)
+            wamid = (send_template or send_wellbeing_template)(phone, {**template, "kind": item.get("kind")}, send_id)
         else:
             return skipped("window_closed")
     except Exception as error:
