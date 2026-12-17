@@ -172,8 +172,76 @@ export type DetailsPatch = {
   careTeamNotes?: string
 }
 
+/** A patient added by hand (convex/adminPatients.ts createPatient) */
+export type NewPatient = {
+  firstName: string
+  lastName: string
+  phoneNumber: string
+  email?: string
+  gender?: 'male' | 'female' | 'other' | 'prefer_not_to_say'
+  ageYears?: number
+  state?: string
+  city?: string
+  area?: string
+  address?: string
+  mainComplaint?: string
+  preferredFormat?: CareFormat
+  careTeamNotes?: string
+  sharedPhone?: boolean
+}
+
+export type CreatePatientResult =
+  | { created: { patientId: Id<'users'>; patientNumber: string | null } }
+  | { existing: { patientId: Id<'users'>; name: string; patientNumber: string | null; why: 'email' | 'phone' } }
+
+export type PayMethod = 'bank_transfer' | 'cash' | 'pos'
+
+/** Sessions a patient paid Rehabify for outside the app (convex/helpers/prepaidCare.ts) */
+export type PaidSessions =
+  | { allowed: false }
+  | {
+      allowed: true
+      physios: { physioId: Id<'users'>; name: string }[]
+      services: { id: string; name: string; mode: 'virtual' | 'home'; priceKobo: number; payoutKobo: number; travelApplies: boolean }[]
+      credits: {
+        id: Id<'prepaidCare'>
+        physioName: string
+        serviceName: string
+        sessionsPaid: number
+        used: number
+        left: number
+        amountPaidKobo: number
+        method: string
+        paidAt: number
+        reference: string | null
+        note: string | null
+        status: 'active' | 'cancelled'
+        recordedBy: string
+      }[]
+    }
+
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 export const patientApi = {
+  createPatient: makeFunctionReference<'mutation', NewPatient, CreatePatientResult>('adminPatients:createPatient'),
+  prepaidSessions: makeFunctionReference<'query', { patientId: Id<'users'> }, PaidSessions | null>('adminPatients:prepaidSessions'),
+  recordPrepaidSessions: makeFunctionReference<
+    'mutation',
+    {
+      patientId: Id<'users'>
+      physiotherapistId: Id<'users'>
+      serviceId: string
+      sessions: number
+      amountNaira: number
+      method: PayMethod
+      paidOn: string
+      reference?: string
+      note?: string
+    },
+    { ok: boolean; amountLabel: string }
+  >('adminPatients:recordPrepaidSessions'),
+  cancelPrepaidSessions: makeFunctionReference<'mutation', { creditId: Id<'prepaidCare'>; reason: string }, { ok: boolean }>(
+    'adminPatients:cancelPrepaidSessions'
+  ),
   directory: makeFunctionReference<'query', Record<string, never>, { rows: DirectoryRow[]; capped: boolean }>('adminPatients:directory'),
   record: makeFunctionReference<'query', { patientId: string }, PatientRecord | null>('adminPatients:record'),
   updateDetails: makeFunctionReference<'mutation', DetailsPatch, { ok: boolean }>('adminPatients:updateDetails'),

@@ -27,6 +27,16 @@ import { bookingLine } from "./careQueue";
 import { isAccountSuspended } from "./helpers/accountSuspension";
 import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { noteCareLinkForWellbeing } from "./wellbeing";
+import type { QueryCtx } from "./_generated/server";
+import { normalizePhone } from "./helpers/partnerShared";
+import { patientsByPhone } from "./helpers/whatsappLink";
+import { ensureUserNumbers } from "./helpers/rehabifyIds";
+import { issueReceipt } from "./helpers/receipts";
+import { loadTariffs } from "./helpers/rehabifyPricing";
+import { prepaidSessionsUsed } from "./helpers/prepaidCare";
+import { isPhysioNetworkEligible } from "./physioSetup";
+import { isRehabifyCare } from "./rehabifyFollowUps";
+import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId } from "../lib/rehabify-services";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -632,5 +642,309 @@ export const pairWithPhysio = mutation({
       }
     }
     return { ok: true, physioName: personName(physio, "the physio") };
+  },
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Adding a patient by hand, and what they paid (owner, 17 Dec 2026)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const NAME_MAX = 60;
+const randomPart = () => Math.random().toString(36).slice(2, 7);
+
+/**
+ * Add a patient the care team heard from directly (a call, a walk-in, a WhatsApp to the team).
+ * Their record opens next, where the team pairs them with a physio (Their physio) and records what
+ * they paid (Paid sessions). Nothing is sent to the patient; their physio sends their link.
+ * A patient already on Rehabify with this phone number or email is returned instead, unless the
+ * number is shared (a family phone) and the admin says so.
+ */
+export const createPatient = mutation({
+  args: {
+    firstName: v.string(),
+    lastName: v.string(),
+    phoneNumber: v.string(),
+    email: v.optional(v.string()),
+    gender: v.optional(v.union(v.literal("male"), v.literal("female"), v.literal("other"), v.literal("prefer_not_to_say"))),
+    ageYears: v.optional(v.number()),
+    state: v.optional(v.string()),
+    city: v.optional(v.string()),
+    area: v.optional(v.string()),
+    address: v.optional(v.string()),
+    mainComplaint: v.optional(v.string()),
+    preferredFormat: v.optional(format),
+    careTeamNotes: v.optional(v.string()),
+    // Another patient uses this number (a family phone): add them anyway
+    sharedPhone: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx, "adminPatients:createPatient");
+    const firstName = clean(args.firstName, NAME_MAX);
+    const lastName = clean(args.lastName, NAME_MAX);
+    if (!firstName || !lastName) throw new ConvexError("Enter their first and last name.");
+    const phoneNumber = normalizePhone(args.phoneNumber);
+    if (!phoneNumber) throw new ConvexError("That phone number doesn't look right. Check it, e.g. 0803 123 4567.");
+    const email = args.email?.trim().toLowerCase() || undefined;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ConvexError("That email address doesn't look right. Check it, or leave it empty.");
+    if (args.ageYears !== undefined && (!Number.isInteger(args.ageYears) || args.ageYears < 0 || args.ageYears > 120)) {
+      throw new ConvexError("Age must be a whole number from 0 to 120.");
+    }
+
+    // Already on Rehabify? Open them instead of making a second record (shown as the admin may see them)
+    const privacy = adminPatientPrivacy(ctx);
+    const existingOf = async (patient: Doc<"users">, why: "email" | "phone") => ({
+      existing: { patientId: patient._id, name: await privacy.name(patient), patientNumber: patient.patientNumber ?? null, why },
+    });
+    if (email) {
+      const byEmail = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).first();
+      if (byEmail && byEmail.role !== "patient") throw new ConvexError("This email belongs to a staff or physio account. Use the patient's own email, or leave it empty.");
+      if (byEmail && !byEmail.deletedAt) return await existingOf(byEmail, "email");
+    }
+    const samePhone = (await patientsByPhone(ctx, phoneNumber)).filter((p) => !p.deletedAt);
+    if (samePhone.length > 0 && !args.sharedPhone) return await existingOf(samePhone[0], "phone");
+
+    const now = Date.now();
+    // A record made before the patient has a login (isPlaceholderUser); their physio's link sets one up
+    const patientId = await ctx.db.insert("users", {
+      clerkId: `rehabify_ref_admin_${now}_${randomPart()}`,
+      email,
+      firstName,
+      lastName,
+      phoneNumber,
+      role: "patient",
+      onboarded: true,
+      status: "active",
+      joinedAt: now,
+    });
+    const profileId = await ctx.db.insert("patientProfiles", {
+      userId: patientId,
+      country: "Nigeria",
+      gender: args.gender ?? "prefer_not_to_say",
+      ageYears: args.ageYears,
+      ageRecordedAt: args.ageYears !== undefined ? now : undefined,
+      state: clean(args.state, 40),
+      city: clean(args.city, 60),
+      area: clean(args.area, 80),
+      address: clean(args.address, 300),
+      mainComplaint: clean(args.mainComplaint, 300),
+      preferredFormat: args.preferredFormat,
+      careTeamNotes: clean(
+        [`Added by the Rehabify care team (${personName(admin, "Admin")})`, args.careTeamNotes?.trim()].filter(Boolean).join(": "),
+        2000
+      ),
+      careDetailsUpdatedAt: now,
+      careDetailsUpdatedBy: admin._id,
+    });
+    await ctx.db.patch(patientId, { patientProfileId: profileId });
+    const { patientNumber } = await ensureUserNumbers(ctx, patientId);
+    return { created: { patientId, patientNumber: patientNumber ?? null } };
+  },
+});
+
+const PAY_METHOD = v.union(v.literal("bank_transfer"), v.literal("cash"), v.literal("pos"));
+const PAY_METHOD_LABEL: Record<Doc<"prepaidCare">["method"], string> = { bank_transfer: "Bank transfer", cash: "Cash", pos: "Card at POS" };
+const MAX_PREPAID_SESSIONS = 30;
+const MAX_PREPAID_KOBO = 10_000_000 * 100; // ₦10m
+
+/** The physio's Rehabify services they can actually be booked for (video, or home visits where they cover an area). */
+async function physioOffersService(ctx: QueryCtx, physioId: Id<"users">, serviceId: string) {
+  if (!(await isPhysioNetworkEligible(ctx, physioId))) return false;
+  const profile = await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", physioId)).first();
+  const service = getService(serviceId);
+  if (!profile || !service) return false;
+  if (service.mode === "virtual") return profile.offersOnlineSessions !== false;
+  return Boolean(profile.offersInPersonSessions) && (profile.coveredZoneIds ?? []).length > 0;
+}
+
+/** The patient's physios who see them as Rehabify Care (sessions billed through Rehabify). */
+async function rehabifyPhysiosOf(ctx: QueryCtx, patientId: Id<"users">) {
+  const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", patientId)).take(50);
+  const ids = [...new Set(rels.filter((r) => r.status === "active" && !r.clinicId).map((r) => r.physiotherapistId))];
+  const out: { physioId: Id<"users">; name: string }[] = [];
+  for (const id of ids) {
+    if (!(await isRehabifyCare(ctx, patientId, id))) continue;
+    out.push({ physioId: id, name: personName(await ctx.db.get(id), "Physiotherapist") });
+  }
+  return out;
+}
+
+/** Paid sessions on a patient's record: what was paid, used and left, plus what the form needs. */
+export const prepaidSessions = query({
+  args: { patientId: v.id("users") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, "adminPatients:prepaidSessions");
+    const patient = await ctx.db.get(args.patientId);
+    if (!patient || patient.role !== "patient") return null;
+    // A clinic's private patient isn't Rehabify's to bill
+    if ((await adminPatientPrivacy(ctx).of(patient)).view !== "open") return { allowed: false as const };
+    const { tariffs } = await loadTariffs(ctx);
+    const services = BOOKABLE_SERVICE_IDS.filter((id) => tariffs[id].active).map((id) => ({
+      id,
+      name: getService(id)?.name ?? id,
+      mode: getService(id)?.mode ?? "virtual",
+      priceKobo: tariffs[id].priceKobo,
+      payoutKobo: tariffs[id].payoutKobo,
+      travelApplies: tariffs[id].travelApplies,
+    }));
+    const credits = await ctx.db.query("prepaidCare").withIndex("by_patient", (q) => q.eq("patientId", patient._id)).order("desc").take(50);
+    const rows = await Promise.all(
+      credits.map(async (credit) => {
+        const used = await prepaidSessionsUsed(ctx, credit);
+        return {
+          id: credit._id,
+          physioName: personName(await ctx.db.get(credit.physiotherapistId), "Physiotherapist"),
+          serviceName: getService(credit.serviceId)?.name ?? credit.serviceId,
+          sessionsPaid: credit.sessionsPaid,
+          used,
+          left: credit.status === "active" ? Math.max(0, credit.sessionsPaid - used) : 0,
+          amountPaidKobo: credit.amountPaidKobo,
+          method: PAY_METHOD_LABEL[credit.method],
+          paidAt: credit.paidAt,
+          reference: credit.reference ?? null,
+          note: credit.note ?? null,
+          status: credit.status,
+          recordedBy: personName(await ctx.db.get(credit.recordedBy), "Admin"),
+        };
+      })
+    );
+    return { allowed: true as const, physios: await rehabifyPhysiosOf(ctx, patient._id), services, credits: rows };
+  },
+});
+
+/**
+ * Record what a patient paid Rehabify outside the app, as prepaid sessions with their physio. The
+ * physio books them with no payment step and gets their usual payout after each; the patient gets
+ * a receipt for the whole amount. The amount can differ from the price list (a package price).
+ */
+export const recordPrepaidSessions = mutation({
+  args: {
+    patientId: v.id("users"),
+    physiotherapistId: v.id("users"),
+    serviceId: v.string(),
+    sessions: v.number(),
+    amountNaira: v.number(),
+    method: PAY_METHOD,
+    paidOn: v.string(), // YYYY-MM-DD, Lagos
+    reference: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx, "adminPatients:recordPrepaidSessions");
+    const patient = await ctx.db.get(args.patientId);
+    if (!patient || patient.role !== "patient" || patient.deletedAt) throw new ConvexError("Patient not found.");
+    if ((await adminPatientPrivacy(ctx).of(patient)).view !== "open") {
+      throw new ConvexError("This patient belongs to a clinic that keeps its patients private. The clinic records its own payments.");
+    }
+    const physio = await ctx.db.get(args.physiotherapistId);
+    if (!physio || physio.role !== "physiotherapist" || physio.deletedAt) throw new ConvexError("Physiotherapist not found.");
+    if (!(await rehabifyPhysiosOf(ctx, patient._id)).some((p) => p.physioId === physio._id)) {
+      throw new ConvexError(`Pair ${personName(patient, "them")} with ${personName(physio, "this physio")} first (Their physio), then record the payment.`);
+    }
+    if (!isBookableServiceId(args.serviceId)) throw new ConvexError("Choose a Rehabify service.");
+    const { tariffs } = await loadTariffs(ctx);
+    if (!tariffs[args.serviceId].active) throw new ConvexError("That service is switched off in Pricing.");
+    const service = getService(args.serviceId)!;
+    if (!(await physioOffersService(ctx, physio._id, args.serviceId))) {
+      throw new ConvexError(
+        `${personName(physio, "This physio")} doesn't offer ${service.mode === "home" ? "home visits" : "video sessions"} on Rehabify right now, so they couldn't book these. Choose another service or physio.`
+      );
+    }
+    if (!Number.isInteger(args.sessions) || args.sessions < 1 || args.sessions > MAX_PREPAID_SESSIONS) {
+      throw new ConvexError(`Sessions must be a whole number from 1 to ${MAX_PREPAID_SESSIONS}.`);
+    }
+    const amountPaidKobo = Math.round(args.amountNaira * 100);
+    if (!Number.isFinite(amountPaidKobo) || amountPaidKobo < args.sessions * 100) throw new ConvexError("Enter the amount they paid.");
+    if (amountPaidKobo > MAX_PREPAID_KOBO) throw new ConvexError("That amount looks too large. Check it.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.paidOn)) throw new ConvexError("Choose the date they paid.");
+    const paidAt = Date.parse(`${args.paidOn}T12:00:00+01:00`);
+    const now = Date.now();
+    if (!Number.isFinite(paidAt) || paidAt > now + DAY || paidAt < now - 366 * DAY) throw new ConvexError("The payment date must be within the last year.");
+
+    const creditId = await ctx.db.insert("prepaidCare", {
+      patientId: patient._id,
+      physiotherapistId: physio._id,
+      serviceId: args.serviceId,
+      sessionsPaid: args.sessions,
+      amountPaidKobo,
+      method: args.method,
+      paidAt,
+      reference: clean(args.reference, 120),
+      note: clean(args.note, 500),
+      status: "active",
+      recordedBy: admin._id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const sessionsText = `${args.sessions} ${service.shortName ?? service.name} session${args.sessions === 1 ? "" : "s"}`;
+    const naira = `₦${(amountPaidKobo / 100).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+    const patientName = personName(patient, "Patient");
+    await issueReceipt(ctx, {
+      kind: "payment",
+      payerUserId: patient._id,
+      email: reachableEmail(patient.email) ?? undefined,
+      name: patientName,
+      relatedType: "prepaid_care",
+      relatedId: creditId,
+      relationship: "rehabify_care",
+      description: `${sessionsText} with ${personName(physio, "your physiotherapist")}`,
+      lines: [{ label: `${service.name} × ${args.sessions}`, amountKobo: amountPaidKobo }],
+      reference: clean(args.reference, 120),
+      dedupeKey: `prepaid:${creditId}`,
+      paidAt,
+      paidOutside: { by: personName(admin, "Rehabify"), method: args.method },
+      alertAdmins: false,
+    });
+
+    // The physio books them: no payment step, their usual payout after each
+    const link = `/dashboard/physiotherapist/patients/${patient._id}`;
+    const body = `${patientName} has paid for ${sessionsText}. Book them from their record: they're confirmed straight away, with no payment step.`;
+    await insertNotification(ctx, {
+      userId: physio._id,
+      type: "referral_assigned",
+      priority: "high",
+      status: "pending",
+      payload: { title: "Prepaid sessions to book", body, link, data: { entityType: "patient", entityId: patient._id, actionUrl: link } },
+      createdAt: now,
+    });
+    const physioEmail = reachableEmail(physio.email);
+    if (physioEmail) {
+      await ctx.scheduler.runAfter(0, sendEmail, {
+        to: physioEmail,
+        subject: `Prepaid sessions to book: ${patientName}`,
+        greetingName: physio.firstName,
+        heading: "Prepaid sessions to book",
+        paragraphs: [
+          `${patientName} has paid Rehabify for ${sessionsText} with you.`,
+          "Book each one from their record. They're confirmed straight away, with no payment step, and you're paid your usual payout once each session is done.",
+        ],
+        buttonLabel: "Open their record",
+        buttonUrl: appLink(link),
+      });
+    }
+    return { ok: true, creditId, amountLabel: naira };
+  },
+});
+
+/** Undo a payment recorded by mistake. Only while none of its sessions has been booked. */
+export const cancelPrepaidSessions = mutation({
+  args: { creditId: v.id("prepaidCare"), reason: v.string() },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx, "adminPatients:cancelPrepaidSessions");
+    const credit = await ctx.db.get(args.creditId);
+    if (!credit || credit.status !== "active") throw new ConvexError("These sessions aren't active.");
+    const reason = clean(args.reason, 300);
+    if (!reason) throw new ConvexError("Say why you're cancelling it.");
+    const booked = await ctx.db.query("marketplaceBookings").withIndex("by_prepaid_care", (q) => q.eq("prepaidCareId", credit._id)).first();
+    if (booked) throw new ConvexError("Sessions from this payment have been booked already, so it can't be cancelled. Cancel those visits first, or record a refund in Finance.");
+    const now = Date.now();
+    await ctx.db.patch(credit._id, {
+      status: "cancelled",
+      cancelledBy: admin._id,
+      cancelledAt: now,
+      note: clean([credit.note, `Cancelled by ${personName(admin, "an admin")}: ${reason}`].filter(Boolean).join(" · "), 800),
+      updatedAt: now,
+    });
+    return { ok: true };
   },
 });

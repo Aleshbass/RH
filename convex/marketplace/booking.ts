@@ -83,6 +83,8 @@ type ServiceBookingInput = {
     holdMs: number;
     /** The physio is accepting the patient's own request (patientNotes is then the patient's note). */
     fromPatientRequest?: boolean;
+    /** From sessions the patient already paid Rehabify for (helpers/prepaidCare.ts): the admin sold them, assessed or not */
+    prepaid?: boolean;
 };
 
 /**
@@ -98,7 +100,7 @@ export async function insertServiceBooking(ctx: any, input: ServiceBookingInput)
     const address = input.patientAddress?.trim().slice(0, 500);
     if (service.mode === "home" && !address) throw new ConvexError("Please add your address for the home visit.");
 
-    if (service.requiresPriorAssessment) {
+    if (service.requiresPriorAssessment && !input.prepaid) {
         if (input.guest) throw new ConvexError("Please sign in to book treatment sessions.");
         if (!(await hasPriorAssessment(ctx, input.patient._id))) {
             throw new ConvexError(`${service.name} follows an assessment. Please book an assessment first.`);
@@ -711,8 +713,9 @@ function receiptLines(paid: number, travel: number, discount: number, serviceNam
 
 /** The receipt for what the patient paid (service, travel). Idempotent per payment reference. */
 async function issueBookingReceipt(ctx: any, booking: Doc<"marketplaceBookings">, options: CompletionOptions, paidAt: number) {
-    // Employer-paid visits: the employer gets a statement, not the patient a receipt
-    if (options.paymentMethod === "free" || options.paymentMethod === "employer" || !booking.paymentReference) return;
+    // Employer-paid visits: the employer gets a statement, not the patient a receipt. Prepaid
+    // sessions were receipted once, for the whole amount, when the payment was recorded.
+    if (options.paymentMethod === "free" || options.paymentMethod === "employer" || !booking.paymentReference || booking.prepaidCareId) return;
     const patient = (await ctx.db.get(booking.patientId)) as Doc<"users"> | null;
     const physio = booking.physiotherapistId ? ((await ctx.db.get(booking.physiotherapistId)) as Doc<"users"> | null) : null;
     const service = booking.serviceId ? getService(booking.serviceId) : undefined;

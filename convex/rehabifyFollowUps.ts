@@ -12,7 +12,8 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthenticatedUser } from "./auth";
-import { activatePaidBooking, askPhysioToRespond, insertServiceBooking } from "./marketplace/booking";
+import { activatePaidBooking, askPhysioToRespond, completeMarketplaceBookingCore, insertServiceBooking } from "./marketplace/booking";
+import { prepaidShareKobo, prepaidWithPhysio, usablePrepaid } from "./helpers/prepaidCare";
 import { findSlotClash, PHYSIO_SCHEDULED_HOLD_MS } from "./helpers/slotHolds";
 import { createRefundRequest } from "./helpers/refunds";
 import { isPhysioNetworkEligible } from "./physioSetup";
@@ -119,10 +120,18 @@ export const getCareBillingMode = query({
           : null;
     if (!pair) return null;
     const rehabify = await isRehabifyCare(ctx, pair.patientId, pair.physiotherapistId);
+    // Sessions already paid for (an admin recorded the payment): booked with no payment step
+    const left = new Map<string, number>();
+    if (rehabify) {
+      for (const row of await prepaidWithPhysio(ctx, pair.patientId, pair.physiotherapistId)) {
+        if (row.left > 0) left.set(row.credit.serviceId, (left.get(row.credit.serviceId) ?? 0) + row.left);
+      }
+    }
     return {
       mode: rehabify ? ("rehabify" as const) : ("own" as const),
       // Treatment sessions follow an assessment; until then only consultations/assessments can be booked
       assessed: rehabify ? await hasPriorAssessment(ctx, pair.patientId) : true,
+      prepaid: [...left].map(([serviceId, sessionsLeft]) => ({ serviceId, left: sessionsLeft })),
     };
   },
 });
@@ -147,6 +156,8 @@ export const scheduleRehabifyFollowUp = mutation({
     }
     const patient = (await ctx.db.get(args.patientId)) as Doc<"users"> | null;
     if (!patient) throw new ConvexError("Patient not found.");
+    // Already paid for (an admin recorded it): confirmed straight away, no payment step
+    const prepaid = await usablePrepaid(ctx, args.patientId, physio._id, args.serviceId);
 
     const result = await insertServiceBooking(ctx, {
       patient,
@@ -160,7 +171,31 @@ export const scheduleRehabifyFollowUp = mutation({
       sourceSystem: "rh_patient_dashboard",
       scheduledBy: "physiotherapist",
       holdMs: PHYSIO_SCHEDULED_HOLD_MS,
+      prepaid: Boolean(prepaid),
     });
+
+    if (prepaid) {
+      // This session's share of what they paid; the physio's payout stays their usual one
+      const shareKobo = prepaidShareKobo(prepaid.credit, prepaid.used);
+      const booking = (await ctx.db.get(result.bookingId as Id<"marketplaceBookings">)) as Doc<"marketplaceBookings"> | null;
+      const physioKobo = booking?.physiotherapistEarnings ?? 0;
+      await ctx.db.patch(result.bookingId, {
+        prepaidCareId: prepaid.credit._id,
+        serviceAmount: shareKobo,
+        totalAmount: shareKobo,
+        paystackFee: 0,
+        paystackFeeEstimateKobo: 0,
+        rehabifyEarnings: shareKobo - physioKobo,
+        platformFee: Math.max(0, shareKobo - physioKobo),
+      });
+      const done = await completeMarketplaceBookingCore(ctx, result.bookingId, {
+        paymentReference: `PREPAID-${result.bookingId}`,
+        paymentMethod: "bank_transfer",
+        paidAmountKobo: shareKobo,
+      });
+      if (!done?.success) throw new ConvexError("Couldn't confirm this prepaid session. Please try again.");
+      return { ...(await physioBookingResult(ctx, result)), prepaid: { left: Math.max(0, prepaid.left - 1) } };
+    }
 
     const service = getService(args.serviceId);
     const physioName = `${physio.firstName ?? ""} ${physio.lastName ?? ""}`.trim() || "Your physiotherapist";
@@ -630,9 +665,12 @@ export const getCancellationQuote = query({
     if (!booking) return null;
     const money = cancelMoney(booking);
     const outcome = patientCancelOutcome(money, patientCancelTier(appointment.startTime, Date.now()), Boolean(booking.freeRescheduleUsedAt));
+    // Prepaid: no money back; cancelling early gives the session back, later it's used
+    const prepaid = Boolean(booking.prepaidCareId);
     return {
       tier: outcome.tier,
-      refundKobo: outcome.refundKobo,
+      prepaid,
+      refundKobo: prepaid ? 0 : outcome.refundKobo,
       paidKobo: money.paidKobo,
       canReschedule: outcome.canReschedule,
       rescheduleBy: appointment.startTime + 14 * DAY_MS,
@@ -691,7 +729,10 @@ export async function settlePatientCancellation(ctx: MutationCtx, appointment: D
   if (!booking) return null;
   const now = Date.now();
   const outcome = patientCancelOutcome(cancelMoney(booking), patientCancelTier(appointment.startTime, now), Boolean(booking.freeRescheduleUsedAt));
-  if (outcome.refundKobo > 0 && booking.paymentReference) {
+  // A prepaid session isn't refunded: cancelled early it goes back to their sessions, later it's used
+  const prepaid = Boolean(booking.prepaidCareId);
+  if (prepaid) outcome.refundKobo = 0;
+  if (!prepaid && outcome.refundKobo > 0 && booking.paymentReference) {
     await createRefundRequest(ctx, {
       relatedType: "marketplace_booking",
       relatedId: booking._id,
@@ -711,6 +752,7 @@ export async function settlePatientCancellation(ctx: MutationCtx, appointment: D
     bookingStatus: "cancelled",
     cancellationReason: "Cancelled by the patient",
     cancellationOutcome: { tier: outcome.tier, refundKobo: outcome.refundKobo, physioPayoutKobo: outcome.physioPayoutKobo, at: now },
+    ...(prepaid && outcome.tier !== "early" ? { prepaidKept: true } : {}),
     updatedAt: now,
   });
   await queueJoyBookingCancelled(ctx, booking, { cancelledBy: "patient", refundStatus: outcome.refundKobo > 0 ? "pending" : "none" });
@@ -724,6 +766,11 @@ export async function settlePatientCancellation(ctx: MutationCtx, appointment: D
 export async function releaseCancelledVisit(ctx: MutationCtx, appointment: Doc<"appointments">) {
   const booking = await paidCareBooking(ctx, appointment._id);
   if (!booking) return false;
+  // A prepaid session goes back to the patient's sessions, for their physio to book again
+  if (booking.prepaidCareId) {
+    await ctx.db.patch(booking._id, { bookingStatus: "cancelled", cancellationReason: "Cancelled by the physiotherapist", updatedAt: Date.now() });
+    return true;
+  }
   await ctx.db.patch(booking._id, { bookingStatus: "awaiting_physio", updatedAt: Date.now() });
   const updated = await ctx.db.get(booking._id);
   if (updated) await releaseToPatient(ctx, updated, "physio_cancelled");

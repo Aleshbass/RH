@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from 'convex/react'
 import { format } from 'date-fns'
-import { Download, Search, SearchX, UserRound, Users } from '@/components/icons'
+import { Download, Search, SearchX, UserPlus, UserRound, Users } from '@/components/icons'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -14,6 +14,7 @@ import {
   FilterChips,
   PageHeader,
   Panel,
+  primaryButtonClass,
   StatTile,
   StatusBadge,
   downloadCsv,
@@ -27,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { PrivateToClinicBadge } from '@/components/admin/PrivateToClinic'
 import { SourceTags } from './PatientBits'
 import { PatientSheet } from './PatientSheet'
+import { AddPatientSheet } from './AddPatientSheet'
 import {
   FORMAT_LABEL,
   MISSING_LABEL,
@@ -145,6 +147,7 @@ export function PatientDirectory() {
   const [search, setSearch] = useState('')
   const [facets, setFacets] = useState<Facets>(EMPTY_FACETS)
   const [physioId, setPhysioId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const openId = searchParams?.get('patient') ?? null
   const setOpen = (id: string | null) => {
     const params = new URLSearchParams(searchParams?.toString())
@@ -252,6 +255,9 @@ export function PatientDirectory() {
             </Link>
             <button type="button" onClick={exportCsv} disabled={shown.length === 0} className={cn(softButtonClass, 'inline-flex h-10 items-center gap-1.5')}>
               <Download className="h-4 w-4" /> Export CSV
+            </button>
+            <button type="button" onClick={() => setAdding(true)} className={cn(primaryButtonClass, 'inline-flex h-10 items-center gap-1.5')}>
+              <UserPlus className="h-4 w-4" /> Add patient
             </button>
           </div>
         }
@@ -409,6 +415,7 @@ export function PatientDirectory() {
       )}
 
       <PatientSheet patientId={openId} onClose={() => setOpen(null)} />
+      <AddPatientSheet open={adding} onClose={() => setAdding(false)} onOpenPatient={(id) => setOpen(id)} />
       <PhysioSheet physioId={physioId} preview={null} onClose={() => setPhysioId(null)} />
     </AdminPage>
   )

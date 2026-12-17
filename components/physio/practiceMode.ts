@@ -41,7 +41,7 @@ export function usePracticeMode(): PracticeInfo {
 }
 
 /** What an independent physio's patients always are: their own, at their own prices. */
-const OWN_PATIENT: CareBillingMode = { mode: 'own', assessed: true }
+const OWN_PATIENT: CareBillingMode = { mode: 'own', assessed: true, prepaid: [] }
 
 /**
  * Whether a patient is a Rehabify Care patient (Rehabify prices, the physio sees only their

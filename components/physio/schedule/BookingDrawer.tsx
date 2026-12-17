@@ -187,6 +187,8 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
     booked?: number
     skipped?: number[]
     appointmentId?: string
+    /** Booked from sessions the patient already paid for: how many are left */
+    prepaid?: { left: number }
   } | null>(null)
   // Your own patients: any date and time, past ones too (a visit agreed by phone and never entered)
   const [manualTime, setManualTime] = useState(Boolean(options.pastDate))
@@ -202,6 +204,9 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
   const me = useQueryUntyped(scheduleApi.users.getMyUser) as { _id: string } | null | undefined
   const patients = useQueryUntyped(scheduleApi.patients.getMyPatientOptions, step === 'patient' ? {} : 'skip') as PatientOption[] | undefined
   const { isRehabify, coverage, zones, services, coveredZones, loading: servicesLoading } = useRehabifyServices(patient?.id)
+  // Sessions the patient already paid Rehabify for (recorded by the care team): no payment step
+  const prepaidTotal = isRehabify ? services.reduce((sum, option) => sum + option.prepaidLeft, 0) : 0
+  const prepaidService = isRehabify && Boolean(service && service.prepaidLeft > 0)
   // What the physio earns (payout plus their travel share once the area is known), never the patient's price
   const earnings =
     isRehabify && service
@@ -332,7 +337,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
           area: service.mode === 'home' ? visit?.area : undefined,
           patientAddress: service.mode === 'home' ? address.trim() : undefined,
           notes: notes.trim() || undefined,
-        })) as { payoutKobo: number; holdExpiresAt: number }
+        })) as { payoutKobo: number; holdExpiresAt: number; prepaid?: { left: number } }
         setResult(res)
       } else {
         const res = (await createAppointment({
@@ -408,7 +413,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
       ? { title: 'Rebook the missed visit', description: `${sessionTitle} · ${duration} min · already paid` }
       : { title: 'Choose a time', description: `${sessionTitle} · ${lengthLabel(duration)}` },
     details: { title: 'Check and book', description: 'Make sure everything looks right' },
-    done: { title: rebookOf ? 'Rebooked' : isRehabify ? 'Sent to pay' : result?.past && (result.booked ?? 1) === 1 ? 'Saved' : 'Booked in' },
+    done: { title: rebookOf ? 'Rebooked' : isRehabify && !result?.prepaid ? 'Sent to pay' : result?.past && (result.booked ?? 1) === 1 ? 'Saved' : 'Booked in' },
   }
 
   let body: ReactNode = null
@@ -538,6 +543,14 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
                 </Button>
               </div>
             ))}
+            {prepaidTotal > 0 && (
+              <div className="rounded-2xl bg-pt-green-bg p-3.5 text-sm text-pt-green-fg">
+                <p className="font-semibold">
+                  {firstName} has {prepaidTotal} prepaid session{prepaidTotal === 1 ? '' : 's'} to book
+                </p>
+                <p className="mt-0.5 opacity-90">They’ve already paid Rehabify. Booking one confirms it straight away, with nothing for them to pay.</p>
+              </div>
+            )}
             <div className="flex gap-2 rounded-2xl bg-pt-blue-bg p-3.5 text-sm text-pt-blue-fg">
               <span>
                 {patient?.name} came through Rehabify, so each session is paid at the Rehabify price.
@@ -564,7 +577,9 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
                   key={option.id}
                   icon={<IconChip icon={option.mode === 'home' ? Home : Video} tone={option.mode === 'home' ? 'sun' : 'violet'} />}
                   title={option.name}
-                  detail={`${option.durationLabel} · ${option.mode === 'home' ? 'Home visit' : 'Video call'}`}
+                  detail={`${option.durationLabel} · ${option.mode === 'home' ? 'Home visit' : 'Video call'}${
+                    option.prepaidLeft > 0 ? ` · Prepaid: ${option.prepaidLeft} left` : ''
+                  }`}
                   aside={
                     <>
                       <span className="block text-sm font-semibold tabular-nums text-pt-ink">You earn {formatKobo(option.payoutKobo)}</span>
@@ -834,11 +849,15 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
             <p className="flex items-center gap-1.5 text-sm font-semibold">
               You earn {earnings !== null ? formatKobo(earnings) : `${formatKobo(service.payoutKobo)} plus your share of travel`}
               <InfoTip>
-                {firstName} pays Rehabify’s standard price to confirm. You’re paid your payout{service.travelApplies ? ' and your share of travel' : ''} once the
-                session is done.
+                {prepaidService ? `${firstName} has already paid for this session.` : `${firstName} pays Rehabify’s standard price to confirm.`} You’re paid your
+                payout{service.travelApplies ? ' and your share of travel' : ''} once the session is done.
               </InfoTip>
             </p>
-            <p className="mt-1 text-xs opacity-80">{firstName} has 24 hours to pay. If they don’t, the time is released.</p>
+            <p className="mt-1 text-xs opacity-80">
+              {prepaidService
+                ? `Prepaid: it’s confirmed as soon as you book. ${firstName} has ${service.prepaidLeft} left.`
+                : `${firstName} has 24 hours to pay. If they don’t, the time is released.`}
+            </p>
           </div>
         )}
 
@@ -878,7 +897,7 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Booking…
             </>
-          ) : isRehabify ? (
+          ) : isRehabify && !prepaidService ? (
             `Send to ${firstName} to pay`
           ) : repeat.total > 1 ? (
             `Book ${repeat.total} sessions`
@@ -901,6 +920,8 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
         <h3 className="mt-4 text-xl font-semibold tracking-tight text-pt-ink">
           {rebookOf
             ? `${firstName}’s visit is rebooked`
+            : isRehabify && result?.prepaid
+              ? `${firstName} is booked in`
             : isRehabify
               ? `Sent to ${firstName} to pay`
               : (result?.booked ?? 1) > 1
@@ -912,6 +933,10 @@ function BookingDrawer({ options, onClose }: { options: BookingOptions; onClose:
         <p className="mx-auto mt-2 max-w-sm text-sm text-pt-muted">
           {rebookOf
             ? `${firstName} has been told in the app and by email. It’s already paid, so they don’t pay again, and you’re paid once it’s done.`
+            : isRehabify && result?.prepaid
+            ? `It’s confirmed, with nothing to pay: it came from their prepaid sessions (${result.prepaid.left} left)${
+                result.payoutKobo !== undefined ? `. You earn ${formatKobo(result.payoutKobo)} once it’s done` : ''
+              }.`
             : isRehabify && result?.holdExpiresAt
             ? `They pay to confirm${result.payoutKobo !== undefined ? `, and you earn ${formatKobo(result.payoutKobo)}` : ''}. We hold the time until ${lagosShortDate(result.holdExpiresAt)}, ${lagosTime(result.holdExpiresAt)}.`
             : result?.past && (result.booked ?? 1) === 1

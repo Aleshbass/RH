@@ -26,6 +26,8 @@ export type ScheduleService = {
   durationLabel: string
   payoutKobo: number
   travelApplies: boolean
+  /** Sessions of this service the patient already paid for (an admin recorded it): booked with no payment step */
+  prepaidLeft: number
 }
 
 export type HomeVisit = { zoneId: string; area: string }
@@ -59,8 +61,10 @@ export function useRehabifyServices(patientId: string | null | undefined) {
     const rows = payoutSchedule.services.flatMap((row) => {
       const info = getService(row.id)
       if (!row.active || !info || (row.mode === 'home' ? !offersHome : !coverage.offersOnlineSessions)) return []
-      // Treatment follows an assessment; the server refuses it until the patient has had one
-      if (info.requiresPriorAssessment && billing?.assessed === false) return []
+      // Treatment follows an assessment; the server refuses it until the patient has had one,
+      // unless they've already paid for it (the care team sold it, assessed or not)
+      const prepaidLeft = billing?.prepaid?.find((p) => p.serviceId === row.id)?.left ?? 0
+      if (info.requiresPriorAssessment && billing?.assessed === false && prepaidLeft === 0) return []
       return [
         {
           id: row.id,
@@ -70,12 +74,14 @@ export function useRehabifyServices(patientId: string | null | undefined) {
           durationLabel: row.durationLabel,
           payoutKobo: row.payoutKobo,
           travelApplies: row.travelApplies,
+          prepaidLeft,
         },
       ]
     })
+    // Prepaid services first, then treatment
     const isTreatment = (id: string) => Number(getService(id)?.kind === 'treatment')
-    return rows.sort((a, b) => isTreatment(b.id) - isTreatment(a.id))
-  }, [payoutSchedule, coverage, billing?.assessed])
+    return rows.sort((a, b) => Number(b.prepaidLeft > 0) - Number(a.prepaidLeft > 0) || isTreatment(b.id) - isTreatment(a.id))
+  }, [payoutSchedule, coverage, billing?.assessed, billing?.prepaid])
 
   const coveredZones = useMemo(() => {
     const covered = new Set<string>((coverage?.coveredZoneIds ?? []) as string[])

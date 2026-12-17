@@ -17,6 +17,7 @@ import { CARE_OUTCOME_LABEL, isCareOutcome } from '@/lib/careOutcomes'
 import { ContactButtons, SourceTags } from './PatientBits'
 import { EditDetails } from './EditDetails'
 import { SuggestedPhysios } from './SuggestedPhysios'
+import { PaidSessions } from './PaidSessions'
 import { JoyConversation } from './JoyConversation'
 import { FORMAT_LABEL, HELP_FORMAT_LABEL, MISSING_LABEL, patientApi, placeText, type PatientRecord } from './patientApi'
 
@@ -327,6 +328,11 @@ function Body({ record, onOpenPhysio }: { record: PatientRecord; onOpenPhysio: (
             <p className="mb-2 text-sm font-semibold text-rh-ink dark:text-white">{record.physios.length ? 'Pair with another physio' : 'Suggested physios'}</p>
             <SuggestedPhysios record={record} onOpenPhysio={onOpenPhysio} />
           </div>
+        </Section>
+
+        {/* What they paid Rehabify outside the app: sessions their physio books with no payment step */}
+        <Section title="Paid sessions">
+          <PaidSessions record={record} />
         </Section>
 
         {record.viewedPhysios.length > 0 && (

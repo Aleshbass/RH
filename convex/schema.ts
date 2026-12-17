@@ -4203,6 +4203,10 @@ export default defineSchema({
     // The physio accepted the patient's own request and invoiced it (rehabifyFollowUps.acceptRequestWithInvoice)
     fromPatientRequest: v.optional(v.boolean()),
     adminAttentionReason: v.optional(v.string()), // e.g. paid after the hold lapsed and the slot was taken
+    // A session from sessions the patient already paid Rehabify for (prepaidCare, recorded by an admin)
+    prepaidCareId: v.optional(v.id("prepaidCare")),
+    // Cancelled late, so the prepaid session still counts as used (an early cancellation gives it back)
+    prepaidKept: v.optional(v.boolean()),
 
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -4216,7 +4220,8 @@ export default defineSchema({
     .index("by_origin_idempotency", ["originIdempotencyKey"])
     .index("by_booking_code", ["bookingCode"])
     .index("by_appointment", ["appointmentId"])
-    .index("by_access_award", ["accessAwardId"]),
+    .index("by_access_award", ["accessAwardId"])
+    .index("by_prepaid_care", ["prepaidCareId"]),
 
   // Every Paystack refund applied (refund.processed), so repeats are ignored and partial
   // refunds add up per payment. See convex/helpers/paymentRefunds.ts.
@@ -4328,6 +4333,29 @@ export default defineSchema({
     .index("by_status", ["status"]),
 
   // An approved Rehabify Access arrangement: which services, how many sessions, with whom.
+  // Sessions a patient paid Rehabify for outside the app (bank transfer, cash, POS), recorded by an
+  // admin (owner, 17 Dec 2026). Their physio books them with no payment step; each booking takes
+  // its share of the amount, and the physio gets their usual payout (helpers/prepaidCare.ts).
+  prepaidCare: defineTable({
+    patientId: v.id("users"),
+    physiotherapistId: v.id("users"),
+    serviceId: v.string(), // lib/rehabify-services.ts BookableServiceId
+    sessionsPaid: v.number(),
+    amountPaidKobo: v.number(),
+    method: v.union(v.literal("bank_transfer"), v.literal("cash"), v.literal("pos")),
+    paidAt: v.number(),
+    reference: v.optional(v.string()),
+    note: v.optional(v.string()),
+    status: v.union(v.literal("active"), v.literal("cancelled")),
+    recordedBy: v.id("users"),
+    cancelledBy: v.optional(v.id("users")),
+    cancelledAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_patient", ["patientId"])
+    .index("by_patient_and_physio", ["patientId", "physiotherapistId"]),
+
   accessAwards: defineTable({
     applicationId: v.id("assistedCareApplications"),
     patientId: v.id("users"),

@@ -74,6 +74,8 @@ interface CancelAppointmentModalProps {
 
 type CancellationQuote = {
   tier: 'early' | 'late' | 'very_late'
+  /** From sessions they paid for up front: no refund, the session comes back or is used */
+  prepaid?: boolean
   refundKobo: number
   paidKobo: number
   canReschedule: boolean
@@ -90,6 +92,22 @@ function CancellationTerms({ appointmentId }: { appointmentId: Id<'appointments'
   const quote = useQuery(cancellationQuoteRef, { appointmentId })
   if (!quote) return null
   const naira = (kobo: number) => `₦${Math.round(kobo / 100).toLocaleString('en-NG')}`
+  if (quote.prepaid) {
+    return (
+      <div className={cn('rounded-2xl p-4 text-sm', quote.tier === 'early' ? 'bg-pt-sunken text-pt-ink' : 'bg-pt-rose-bg text-pt-rose-fg')}>
+        {quote.tier === 'early' ? (
+          <p>
+            <span className="font-semibold">You keep this session.</span> It goes back to your prepaid sessions, for your physio to book another time.
+          </p>
+        ) : (
+          <p>
+            <span className="font-semibold">This uses one of your prepaid sessions,</span> because it’s less than 24 hours away.
+            {quote.tier === 'late' && quote.canReschedule ? ' You could move it once for free instead: close this and choose Reschedule.' : ''}
+          </p>
+        )}
+      </div>
+    )
+  }
   return (
     <div className={cn('space-y-1.5 rounded-2xl p-4 text-sm', quote.tier === 'very_late' ? 'bg-pt-rose-bg text-pt-rose-fg' : 'bg-pt-sunken text-pt-ink')}>
       {quote.tier === 'early' && (
