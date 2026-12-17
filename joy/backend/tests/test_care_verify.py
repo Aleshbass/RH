@@ -47,7 +47,7 @@ class FakeRH:
     def care_verify(self, *, code, actor):
         self.calls.append((code, actor.persona, actor.sender_phone))
         if self.error:
-            raise RHIntegrationError("down")
+            raise RHIntegrationError("unavailable", "RH is down")
         return self.result
 
 

@@ -291,4 +291,4 @@ def test_booking_offers_the_email_from_the_form(db_session, mapped_patient):
     # "yes" uses the suggested address; without a booking it stops before payment
     reply = _continue_rh_payment_email(db_session, conversation, mapped_patient, "Yes")
     assert "refresh your booking details" in reply
-    assert "Reply YES to use ada@example.com" in _continue_rh_payment_email(db_session, conversation, mapped_patient, "maybe")
+    assert "Tap YES to use ada@example.com" in _continue_rh_payment_email(db_session, conversation, mapped_patient, "maybe")

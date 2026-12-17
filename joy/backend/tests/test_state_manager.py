@@ -115,9 +115,10 @@ def test_save_turn_persists_phase_language_and_messages(db_session, patient_iden
     assert again.recent_messages[1].text == "I hear you"
 
 
-def test_recent_messages_capped_at_12(db_session, patient_identity):
+def test_recent_messages_capped_at_30(db_session, patient_identity):
+    # Joy reads the last RECENT_MESSAGE_LIMIT (30) messages (d18a0a39, 15 Nov 2026)
     state = load(db_session, patient_identity)
-    for index in range(8):
+    for index in range(20):
         save_turn(
             db_session,
             state,
@@ -132,23 +133,12 @@ def test_recent_messages_capped_at_12(db_session, patient_identity):
         .select_from(Message)
         .where(Message.conversation_id == state.conversation_id)
     )
-    assert stored == 16
+    assert stored == 40
     again = load(db_session, patient_identity)
-    assert len(again.recent_messages) == 12
-    assert [message.text for message in again.recent_messages] == [
-        "user 2",
-        "joy 2",
-        "user 3",
-        "joy 3",
-        "user 4",
-        "joy 4",
-        "user 5",
-        "joy 5",
-        "user 6",
-        "joy 6",
-        "user 7",
-        "joy 7",
-    ]
+    assert len(again.recent_messages) == 30
+    texts = [message.text for message in again.recent_messages]
+    assert texts[0] == "user 5" and texts[1] == "joy 5"
+    assert texts[-2:] == ["user 19", "joy 19"]
 
 
 def test_explicit_empty_list_corrects_stored_aggravating(db_session, patient_identity):
