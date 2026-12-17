@@ -5,6 +5,7 @@
  * hospitals and clinics and employers on their own pages, other groups coming soon), how a pilot
  * works, and a demo request (#demo) that lands in Admin › Partners › Inquiries.
  */
+import Link from "next/link";
 import { useState, type ComponentType, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -75,9 +76,9 @@ export default function OrganisationsPage() {
             </div>
             <p className="mt-5 text-sm text-rh-ink/60">
               Already a partner?{" "}
-              <a href="/hmo/login" className="font-semibold text-rh-ink underline underline-offset-2">
+              <Link href="/hmo/login" className="font-semibold text-rh-ink underline underline-offset-2">
                 Partner sign in
-              </a>
+              </Link>
             </p>
           </Rise>
         </div>

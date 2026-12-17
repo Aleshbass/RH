@@ -6,6 +6,7 @@
  * questions, then the application (#apply). Copy is ours; claims marked CLAIM-TO-VALIDATE stay
  * soft until pilot data backs them.
  */
+import Link from "next/link";
 import { useEffect, type ComponentType } from "react";
 import {
   ArrowDown,
@@ -118,9 +119,9 @@ export default function HmoPage() {
                 <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
               </a>
               {CARE_DEMO_LIVE ? (
-                <a href="/care/demo" onClick={() => trackCare("demo_click")} className={secondaryButton}>
+                <Link href="/care/demo" onClick={() => trackCare("demo_click")} className={secondaryButton}>
                   Try the demo
-                </a>
+                </Link>
               ) : (
                 <a href="/organisations#demo" onClick={() => trackCare("demo_click")} className={secondaryButton}>
                   Book a demo
@@ -135,9 +136,9 @@ export default function HmoPage() {
             </div>
             <p className="mt-5 text-sm text-rh-ink/60">
               Already a partner?{" "}
-              <a href="/hmo/login" className="font-semibold text-rh-ink underline underline-offset-2">
+              <Link href="/hmo/login" className="font-semibold text-rh-ink underline underline-offset-2">
                 Partner sign in
-              </a>
+              </Link>
             </p>
           </Rise>
         </div>
