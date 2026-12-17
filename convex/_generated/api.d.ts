@@ -118,6 +118,7 @@ import type * as careAdmin from "../careAdmin.js";
 import type * as careApplications from "../careApplications.js";
 import type * as careCircle from "../careCircle.js";
 import type * as careHmo from "../careHmo.js";
+import type * as careMember from "../careMember.js";
 import type * as careMoments from "../careMoments.js";
 import type * as careOrgs from "../careOrgs.js";
 import type * as careQueue from "../careQueue.js";
@@ -607,6 +608,7 @@ declare const fullApi: ApiFromModules<{
   careApplications: typeof careApplications;
   careCircle: typeof careCircle;
   careHmo: typeof careHmo;
+  careMember: typeof careMember;
   careMoments: typeof careMoments;
   careOrgs: typeof careOrgs;
   careQueue: typeof careQueue;

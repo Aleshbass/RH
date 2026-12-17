@@ -348,5 +348,7 @@ crons.interval("wellbeing-dispatch", { minutes: 2 }, internal.wellbeingEngine.di
 crons.hourly("wellbeing-conversions", { minuteUTC: 50 }, internal.wellbeingEngine.attributeConversions, {});
 // Weather for Joy Wellbeing (wellbeingEngine.ts): forecasts per area, then heat / rain / air alerts
 crons.interval("wellbeing-weather", { hours: 3 }, internal.wellbeingEngine.refresh, {});
+// Rehabify Care: demo sessions (synthetic data) are deleted a day after they start (careMember.ts)
+crons.hourly("care-demo-purge", { minuteUTC: 17 }, internal.careMember.purgeDemoSessions, {});
 
 export default crons;

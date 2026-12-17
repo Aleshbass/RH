@@ -325,6 +325,10 @@ export const careTables = {
     sessionExpiresAt: v.number(),
     verifiedAt: v.optional(v.number()),
     verifiedMethod: v.optional(v.union(v.literal("whatsapp"), v.literal("sms"), v.literal("none"))),
+    // Set when a member resumes on a new device or browser: they verify their phone again first
+    reverifyRequired: v.optional(v.boolean()),
+    // Year of birth they gave (age checks only; never shown to the HMO)
+    birthYear: v.optional(v.number()),
     // Last careEvents.seq written for this session
     eventSeq: v.number(),
     outcome: v.optional(
@@ -347,6 +351,24 @@ export const careTables = {
     .index("by_access_link", ["accessLinkId"])
     .index("by_status_active", ["status", "lastActiveAt"])
     .index("by_demo_started", ["isDemo", "startedAt"]),
+
+  // A member proving they own a phone number (P5): "Verify with WhatsApp" (they send the code to
+  // Joy, who confirms it came from the expected number) or a 6-digit SMS code. Codes are hashed.
+  careVerifications: defineTable({
+    sessionId: v.id("careSessions"),
+    method: v.union(v.literal("whatsapp"), v.literal("sms")),
+    phoneE164: v.string(),
+    // For cohort links: the member ID they typed (matched to the roster when there is one)
+    enroleeRef: v.optional(v.string()),
+    codeHash: v.string(),
+    expiresAt: v.number(),
+    attempts: v.number(),
+    status: v.union(v.literal("pending"), v.literal("verified"), v.literal("failed"), v.literal("expired")),
+    createdAt: v.number(),
+    verifiedAt: v.optional(v.number()),
+  })
+    .index("by_session", ["sessionId", "createdAt"])
+    .index("by_code_hash", ["codeHash"]),
 
   // Append-only log of everything that happens in a session. replay(events) rebuilds the state.
   // clientEventId makes retries from a phone with a bad connection safe: a repeat is ignored.

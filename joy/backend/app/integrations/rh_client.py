@@ -447,6 +447,14 @@ class RHClient:
             idempotency_key=f"joy-invite-declined-{uuid4()}",
         )
 
+    def care_verify(self, *, code: str, actor: RHActor) -> dict[str, Any]:
+        """Rehabify Care "Verify me: CODE" (RH convex/careMember.ts): proves the sender holds the
+        phone number the member's check was started for. Returns {verified} or {verified: False, reason}."""
+        return self.operational_mutation(
+            "care_verify", actor=actor, data={"code": code},
+            idempotency_key=f"joy-care-verify-{uuid4()}",
+        )
+
     def care_summary(self, *, patient_id: str, actor: RHActor) -> dict[str, Any]:
         """Who looks after the patient, today's programme and the next visit."""
         return self.operational_query("patient_care_summary", actor=actor, data={"patient_id": patient_id})

@@ -25,6 +25,7 @@ import { careSummaryForJoy, connectWithCode, messageCurrentPhysio, requestVisitF
 import { declineInvite } from "./joyAutoInvite";
 import { enrolFromJoy, programmeActionFromJoy, programmesForJoy, screeningFormForJoy, submitScreeningFromJoy, updateWellbeingFromJoy, wellbeingStatusForJoy } from "./wellbeing";
 import { REHABIFY_PHONE } from "../lib/rehabifyContact";
+import { confirmWhatsAppCode } from "./careMember";
 
 type Operation =
   | "physio_work_summary" | "physio_update_availability" | "physio_session_note"
@@ -62,6 +63,8 @@ type Operation =
   | "patient_joy_message_sent"
   // Additive (1 Dec 2026): "not me" to Joy's own invite to a clinic's new patient (joyAutoInvite.ts)
   | "patient_invite_declined"
+  // Additive (17 Dec 2026): Rehabify Care "Verify with WhatsApp" (careMember.confirmWhatsAppCode)
+  | "care_verify"
   // Additive (11 Dec 2026): Joy Wellbeing for direct Rehabify users (wellbeing.ts)
   | "wellbeing_status" | "wellbeing_update"
   | "wellbeing_programmes" | "wellbeing_screening_form" | "wellbeing_screening_submit" | "wellbeing_enrol" | "wellbeing_programme_action";
@@ -627,6 +630,15 @@ export const executeMutation = internalMutation({
           placeholder_user_id: String(current._id), consent: "joy_connect_code",
         });
       }
+      return result;
+    }
+    if (op === "care_verify") {
+      // "Verify me: K7P3XQ" from a Rehabify Care member's link: proves they hold this WhatsApp
+      // number. Sent from the member's own phone; they need no Joy or Rehabify record. { code }
+      const phone = normalizePhone(String(data.actor?.sender_phone ?? ""));
+      if (!phone) return { verified: false, reason: "invalid" };
+      const result = await confirmWhatsAppCode(ctx, { code: String(data.code ?? ""), senderPhone: phone });
+      if (result.verified) await audit(ctx, data, op, { result: "verified" });
       return result;
     }
     if (op === "patient_invite_declined") {

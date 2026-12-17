@@ -104,6 +104,7 @@ from app.booking.paystack_client import initialize_transaction
 from app.booking.step_help import booking_step_help
 from app.conversation.check_in import check_in_turn
 from app.conversation import wellbeing as wb
+from app.conversation.care_verify import care_verify_turn
 from app.conversation.companion import companion_turn, connect_turn, in_care, repoint_patient_mapping
 from app.conversation.invites import invite_turn
 from app.exercises.questions import exercise_question_turn
@@ -2875,6 +2876,10 @@ def handle_turn(
     crisis = detect_crisis(user_text)
     if crisis:
         return _crisis_turn(session, identity, phone, user_text, crisis, wa_message_id)
+    # Rehabify Care: "Verify me: CODE" from a member's HMO link, from any number (app/conversation/care_verify.py)
+    care_verified = care_verify_turn(phone, user_text)
+    if care_verified is not None:
+        return care_verified
     # `PT` is discovery, never local physiotherapist provisioning. RH's exact
     # verified phone lookup is the only way an unknown sender enters this flow.
     # A physio answering Joy's booking request ("ACCEPT <booking ID>") may never have written to
