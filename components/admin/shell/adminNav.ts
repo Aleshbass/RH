@@ -190,6 +190,8 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Family & caregivers', href: a('/caregivers'), icon: Users, keywords: ['care circle', 'family', 'carer', 'relative', 'guardian'] },
       { title: 'Patient plans', href: a('/patient-plans'), icon: Layers, keywords: ['flex', 'flex max', 'basic', 'launch', 'recovery', 'subscription', 'free activation'] },
       { title: 'Self-guided programmes', href: a('/self-guided'), icon: Dumbbell, keywords: ['self guided', 'home programme', 'digital msk', 'back pain', 'knee pain', 'neck pain', 'sign off', 'check-in'] },
+      // Rehabify Care: rules-based pathways, versions and clinical sign-off (convex/carePathways.ts)
+      { title: 'Care pathways', href: a('/care-pathways'), icon: Stethoscope, keywords: ['rehabify care', 'pathway', 'rules engine', 'triage', 'clinical sign off', 'publish', 'hmo members'] },
       { title: 'Joy Wellbeing', href: a('/wellbeing'), icon: Sun, keywords: ['wellbeing', 'wellness', 'preventive', 'tips', 'weather', 'heat', 'campaigns', 'segments', 'content', 'programmes', 'challenges', 'screening', 'whatsapp'] },
       { title: 'MediLoan', href: a('/loans'), icon: WalletCards, keywords: ['myitura', 'finance', 'credit'] },
     ],

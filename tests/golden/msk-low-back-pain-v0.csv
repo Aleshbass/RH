@@ -1,0 +1,14 @@
+case_id,red_flags,pain_region,duration,severity,function,leg_symptoms,movement,age,safe_mode,expected_level,expected_mode,expected_reason_codes,notes
+G01,none,back_only,lt6w,4,fn_ok,none,mv_easy,35,false,AUTONOMOUS,,SELF_MANAGEABLE,Simple recent back pain
+G02,rf_cauda,,,,,,,45,false,URGENT_MEDICAL,urgent_medical,RED_FLAG:rf_cauda,Stops at the red flags
+G03,rf_trauma;rf_chest,,,,,,,50,false,URGENT_MEDICAL,urgent_medical,RED_FLAG:rf_trauma;RED_FLAG:rf_chest,Two red flags
+G04,none,below_knee,lt6w,5,fn_ok,none,mv_easy,40,false,CLINICIAN,video,LEG_PAIN_BELOW_KNEE,Leg pain below the knee
+G05,none,back_only,lt6w,4,fn_ok,leg_numb,mv_easy,33,false,CLINICIAN,video,NEURO_SYMPTOMS,Numbness in a leg
+G06,none,back_only,lt6w,9,fn_ok,none,mv_easy,29,false,CLINICIAN,video,HIGH_PAIN,Placeholder threshold (TODO_CLINICIAN)
+G07,none,back_only,gt12w,4,fn_ok,none,mv_easy,52,false,CLINICIAN,video,PERSISTENT_PAIN,Pain over 12 weeks
+G08,none,back_only,lt6w,4,fn_ok,none,mv_easy,16,false,CLINICIAN,video,AGE_OUT_OF_RANGE,Under the pathway's age range
+G09,none,back_only,lt6w,4,fn_ok,none,mv_easy,35,true,CLINICIAN,video,SELF_MANAGEABLE;SAFE_MODE,Safe mode sends everyone to a clinician
+G10,none,back_only,lt6w,4,fn_unable,none,mv_cannot,61,false,CLINICIAN,video,FUNCTION_LIMITED;MOVEMENT_LIMITED,Two clinician reasons
+G11,none,back_buttock,w6_12,7,fn_some,none,mv_pain,80,false,AUTONOMOUS,,SELF_MANAGEABLE,Oldest age in range
+G12,none,back_buttock,w6_12,7,fn_some,none,mv_pain,81,false,CLINICIAN,video,AGE_OUT_OF_RANGE,Over the pathway's age range
+G13,none,elsewhere,lt6w,2,fn_ok,none,mv_easy,30,false,CLINICIAN,video,OUTSIDE_PATHWAY,Pain somewhere else
