@@ -278,6 +278,7 @@ import type * as helpers_policyAcceptance from "../helpers/policyAcceptance.js";
 import type * as helpers_practiceInvoices from "../helpers/practiceInvoices.js";
 import type * as helpers_practiceScope from "../helpers/practiceScope.js";
 import type * as helpers_practiceZone from "../helpers/practiceZone.js";
+import type * as helpers_prepaidCare from "../helpers/prepaidCare.js";
 import type * as helpers_progressReport from "../helpers/progressReport.js";
 import type * as helpers_promoMath from "../helpers/promoMath.js";
 import type * as helpers_pushCategories from "../helpers/pushCategories.js";
@@ -759,6 +760,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/practiceInvoices": typeof helpers_practiceInvoices;
   "helpers/practiceScope": typeof helpers_practiceScope;
   "helpers/practiceZone": typeof helpers_practiceZone;
+  "helpers/prepaidCare": typeof helpers_prepaidCare;
   "helpers/progressReport": typeof helpers_progressReport;
   "helpers/promoMath": typeof helpers_promoMath;
   "helpers/pushCategories": typeof helpers_pushCategories;
