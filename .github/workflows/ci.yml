@@ -10,6 +10,11 @@ on:
   # Vercel reports each deployment to GitHub; smoke tests run after a production deploy succeeds
   deployment_status:
   workflow_dispatch:
+    inputs:
+      care_e2e:
+        description: Also run the Rehabify Care check end to end (public demo, tests/care-session.spec.ts)
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
@@ -74,6 +79,7 @@ jobs:
       - run: pnpm test
         env:
           PLAYWRIGHT_BASE_URL: https://physioaroundme.com
+          CARE_E2E: ${{ inputs.care_e2e && '1' || '' }}
       # Partner API end to end against production, sandbox key only (skipped until the secret exists)
       - name: Partner API sandbox smoke test
         if: env.PARTNER_SANDBOX_KEY != ''

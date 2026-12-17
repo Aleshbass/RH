@@ -368,8 +368,11 @@ export function requestHuman(def: PathwayDefinition, state: EngineState, mode: M
   const chosen: Mode = mode === "urgent_medical" ? "video" : mode;
   const events: EngineEvent[] = [{ type: "human_requested", at: nowIso, mode: chosen }];
   // An urgent outcome stays urgent; anything else (even a finished self-guided result) goes to a clinician
-  if (state.decision?.level === "URGENT_MEDICAL") return { state, next: { kind: "decision" as const, decision: state.decision }, events };
-  return finish(state, decision(def, state, "CLINICIAN", { mode: chosen, reasonCodes: ["MEMBER_REQUESTED_HUMAN"] }), events, nowIso);
+  const prior = state.decision;
+  if (prior?.level === "URGENT_MEDICAL") return { state, next: { kind: "decision" as const, decision: prior }, events };
+  // The clinician still sees why an earlier outcome was reached
+  const reasonCodes = [...(prior?.reasonCodes ?? []), "MEMBER_REQUESTED_HUMAN"];
+  return finish(state, decision(def, state, "CLINICIAN", { mode: chosen, reasonCodes, ruleIds: prior?.ruleIds ?? [] }), events, nowIso);
 }
 
 /** Up to three likely next nodes, for warming up their clips. Node ids only, never the conditions. */
@@ -390,9 +393,9 @@ export function replay(def: PathwayDefinition, events: EngineEvent[], rulesetChe
   const start = events.find((e): e is Extract<EngineEvent, { type: "started" }> => e.type === "started");
   let { state } = startSession(def, { age: start?.age ?? null, safeMode: start?.safeMode ?? false, rulesetChecksum, nowIso: start?.at ?? "" });
   for (const e of events) {
-    if (state.decision) break;
-    if (e.type === "answer") state = submitAnswer(def, state, e.nodeId, e.answer, e.at).state;
+    // A member can ask for a person after an outcome too; answers after an outcome change nothing
     if (e.type === "human_requested") state = requestHuman(def, state, e.mode, e.at).state;
+    else if (e.type === "answer" && !state.decision) state = submitAnswer(def, state, e.nodeId, e.answer, e.at).state;
   }
   return state;
 }

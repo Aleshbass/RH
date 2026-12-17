@@ -5,7 +5,7 @@
  * a new sign-off. The engine and format: lib/care/engine (docs/rehabify-care/06-engine.md).
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { logCareAudit } from "./helpers/careOrg";
@@ -68,30 +68,48 @@ export const adminGetVersion = query({
 });
 
 /** Adds the seed low back pain pathway as a draft (once). NOT for real members until signed off. */
+async function seedLowBackDraft(ctx: MutationCtx, adminId: Id<"users"> | undefined) {
+  const now = Date.now();
+  const def = MSK_LOW_BACK_PAIN_V0;
+  let pathway = await ctx.db.query("pathways").withIndex("by_slug", (q) => q.eq("slug", def.meta.slug)).first();
+  if (!pathway) {
+    const id = await ctx.db.insert("pathways", { slug: def.meta.slug, title: def.meta.title, description: def.meta.intendedUse, createdAt: now, createdBy: adminId });
+    pathway = (await ctx.db.get(id))!;
+  }
+  const existing = await ctx.db.query("pathwayVersions").withIndex("by_pathway", (q) => q.eq("pathwayId", pathway!._id)).collect();
+  if (existing.some((x) => x.version === def.meta.version)) return { versionId: existing.find((x) => x.version === def.meta.version)!._id, created: false };
+  const versionId = await ctx.db.insert("pathwayVersions", {
+    pathwayId: pathway._id,
+    version: def.meta.version,
+    definition: def,
+    status: "draft",
+    createdAt: now,
+    createdBy: adminId,
+  });
+  await logCareAudit(
+    ctx,
+    { actorUserId: adminId, actorKind: adminId ? "admin" : "system", action: "pathway_seeded", entity: "pathwayVersion", entityId: versionId },
+    now
+  );
+  return { versionId, created: true };
+}
+
 export const adminSeedLowBackDraft = mutation({
   args: {},
   handler: async (ctx) => {
     const admin = (await requireAdmin(ctx, "carePathways:adminSeedLowBackDraft")).user;
-    const now = Date.now();
-    const def = MSK_LOW_BACK_PAIN_V0;
-    let pathway = await ctx.db.query("pathways").withIndex("by_slug", (q) => q.eq("slug", def.meta.slug)).first();
-    if (!pathway) {
-      const id = await ctx.db.insert("pathways", { slug: def.meta.slug, title: def.meta.title, description: def.meta.intendedUse, createdAt: now, createdBy: admin._id });
-      pathway = (await ctx.db.get(id))!;
-    }
-    const existing = await ctx.db.query("pathwayVersions").withIndex("by_pathway", (q) => q.eq("pathwayId", pathway!._id)).collect();
-    if (existing.some((x) => x.version === def.meta.version)) return { versionId: existing.find((x) => x.version === def.meta.version)!._id, created: false };
-    const versionId = await ctx.db.insert("pathwayVersions", {
-      pathwayId: pathway._id,
-      version: def.meta.version,
-      definition: def,
-      status: "draft",
-      createdAt: now,
-      createdBy: admin._id,
-    });
-    await logCareAudit(ctx, { actorUserId: admin._id, actorKind: "admin", action: "pathway_seeded", entity: "pathwayVersion", entityId: versionId }, now);
-    return { versionId, created: true };
+    return seedLowBackDraft(ctx, admin._id);
   },
+});
+
+/**
+ * The same, from the CLI (npx convex run carePathways:seedLowBackDraftInternal): the public demo
+ * (/care/demo) runs on the newest pathway version, and the Playwright demo test needs one.
+ * A draft only: it can't reach real members until it's signed off and published.
+ */
+export const seedLowBackDraftInternal = internalMutation({
+  args: {},
+  handler: async (ctx) => seedLowBackDraft(ctx, undefined),
 });
 
 /** Saves an edited draft. Published and retired versions can never change. */

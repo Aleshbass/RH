@@ -1,0 +1,243 @@
+"use client";
+
+/**
+ * Joy's clip for the current question (build prompt P7). One visible player, reused for every
+ * question so the first Start tap unlocks sound for the rest of the check. Cloudflare Stream HLS:
+ * Safari plays it natively; elsewhere the light hls.js build is loaded only when a clip exists.
+ *
+ * - Captions are on by default (many members watch muted): the clip's script, which is exactly what
+ *   Joy says, shown over the video.
+ * - Data saver caps the quality (about 480p), "sound and picture" plays the lowest quality behind a
+ *   still image, and text-only shows no player at all (the parent doesn't render it).
+ * - Signals go up to the session flow: playing, ended, error, timeout (no start within 8 s),
+ *   blocked (the browser refused to play without a tap), question_time, stall.
+ * No member data is sent to the video host: the manifest URL is the clip's, shared by every member.
+ */
+import { forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode } from "react";
+import Image from "next/image";
+import { Captions, Loader2, Play, RotateCcw, Volume2, VolumeX } from "@/components/icons";
+import { JoyAvatar } from "@/components/marketing/JoyAvatar";
+import { CLIP_START_TIMEOUT_MS, type ClipPhase } from "@/lib/care/session/flow";
+import type { ClipView } from "@/lib/care/session/view";
+
+export type Saver = "standard" | "low" | "audio" | "text";
+export type PlayerSignal = "playing" | "ended" | "error" | "timeout" | "blocked" | "question_time" | "stall";
+export type GuidePlayerHandle = { play: () => void; replay: () => void };
+
+type HlsLike = { destroy: () => void; autoLevelCapping: number };
+
+type Props = {
+  clip: ClipView;
+  phase: ClipPhase;
+  saver: Saver;
+  autoplay: boolean;
+  captionsOn: boolean;
+  muted: boolean;
+  caption: string | null;
+  showQuestionAtSec: number | null;
+  onSignal: (signal: PlayerSignal, info?: { ms?: number }) => void;
+  onToggleCaptions: () => void;
+  onToggleMute: () => void;
+};
+
+const QUALITY_CAP_HEIGHT = 480;
+
+export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePlayer(
+  { clip, phase, saver, autoplay, captionsOn, muted, caption, showQuestionAtSec, onSignal, onToggleCaptions, onToggleMute },
+  ref
+) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const signal = useRef(onSignal);
+  signal.current = onSignal;
+  const autoplayRef = useRef(autoplay);
+  autoplayRef.current = autoplay;
+  const questionAt = useRef(showQuestionAtSec);
+  questionAt.current = showQuestionAtSec;
+
+  const tryPlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.play().catch((err: unknown) => {
+      const name = (err as { name?: string })?.name;
+      if (name === "NotAllowedError") signal.current("blocked");
+      else if (name !== "AbortError") signal.current("error");
+    });
+  };
+
+  useImperativeHandle(ref, () => ({
+    play: tryPlay,
+    replay: () => {
+      const video = videoRef.current;
+      if (!video) return;
+      video.currentTime = 0;
+      tryPlay();
+    },
+  }));
+
+  // Load the clip (and play it once the check has started)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    let hls: HlsLike | null = null;
+    let cancelled = false;
+    let started = false;
+    let askedQuestion = false;
+    let stallAt: number | null = null;
+    const t0 = performance.now();
+    const timer = window.setTimeout(() => {
+      if (!started && !cancelled) signal.current("timeout");
+    }, CLIP_START_TIMEOUT_MS);
+
+    const onPlaying = () => {
+      if (!started) {
+        started = true;
+        window.clearTimeout(timer);
+        signal.current("playing", { ms: performance.now() - t0 });
+      } else signal.current("playing");
+      if (stallAt !== null) {
+        signal.current("stall", { ms: performance.now() - stallAt });
+        stallAt = null;
+      }
+    };
+    const onWaiting = () => {
+      if (started) stallAt = performance.now();
+    };
+    const onEnded = () => signal.current("ended");
+    const onError = () => signal.current("error");
+    const onTime = () => {
+      const at = questionAt.current;
+      if (at !== null && !askedQuestion && video.currentTime >= at) {
+        askedQuestion = true;
+        signal.current("question_time");
+      }
+    };
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("ended", onEnded);
+    video.addEventListener("error", onError);
+    video.addEventListener("timeupdate", onTime);
+
+    const ready = () => {
+      if (!cancelled && autoplayRef.current) tryPlay();
+    };
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = clip.playbackUrl;
+      ready();
+    } else {
+      import("hls.js/light")
+        .then(({ default: Hls }) => {
+          if (cancelled) return;
+          if (!Hls.isSupported()) return signal.current("error");
+          const instance = new Hls({ capLevelToPlayerSize: true, startLevel: saver === "standard" ? -1 : 0, maxBufferLength: 12, backBufferLength: 10 });
+          hls = instance;
+          instance.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+            if (saver === "standard") return;
+            const capped = data.levels.reduce((best, l, i) => (l.height && l.height <= QUALITY_CAP_HEIGHT ? i : best), 0);
+            instance.autoLevelCapping = saver === "audio" ? 0 : capped;
+          });
+          instance.on(Hls.Events.ERROR, (_e, data) => {
+            if (data.fatal) signal.current("error");
+          });
+          instance.loadSource(clip.playbackUrl);
+          instance.attachMedia(video);
+          ready();
+        })
+        .catch(() => signal.current("error"));
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("ended", onEnded);
+      video.removeEventListener("error", onError);
+      video.removeEventListener("timeupdate", onTime);
+      hls?.destroy();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+    // A new clip URL (or quality setting) reloads; the same clip carrying over from Start does not
+  }, [clip.playbackUrl, saver]);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.muted = muted;
+  }, [muted]);
+
+  const audioOnly = saver === "audio";
+
+  return (
+    <div className="relative mx-auto overflow-hidden rounded-3xl bg-rh-ink" style={{ aspectRatio: "9 / 16", height: "min(65vh, calc((min(100vw, 460px) - 2rem) * 16 / 9))" }}>
+      <video
+        ref={videoRef}
+        playsInline
+        preload={saver === "standard" ? "metadata" : "none"}
+        poster={clip.thumbnailUrl ?? undefined}
+        aria-label="Joy, your guide, explains this step. The same words are written on the screen."
+        className={audioOnly ? "pointer-events-none absolute inset-0 h-full w-full opacity-0" : "absolute inset-0 h-full w-full object-cover"}
+      />
+      {audioOnly && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          {clip.thumbnailUrl ? (
+            <Image src={clip.thumbnailUrl} alt="" fill unoptimized className="object-cover" />
+          ) : (
+            <JoyAvatar size={120} className="ring-4 ring-white/20" />
+          )}
+        </div>
+      )}
+      {clip.placeholder && (
+        <p className="absolute left-0 right-0 top-3 mx-auto w-max rounded-full bg-amber-400 px-3 py-1 text-xs font-bold tracking-wide text-rh-ink">PLACEHOLDER CLIP</p>
+      )}
+      {phase === "loading" && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Loader2 className="h-9 w-9 animate-spin text-white/80" aria-label="Loading Joy's clip" />
+        </div>
+      )}
+      {phase === "blocked" && (
+        <button
+          type="button"
+          onClick={tryPlay}
+          className="absolute inset-0 m-auto flex h-24 w-24 items-center justify-center rounded-full bg-white text-rh-ink shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/60"
+          aria-label="Play Joy's clip"
+        >
+          <Play className="ml-1 h-10 w-10" aria-hidden />
+        </button>
+      )}
+      {captionsOn && caption && phase !== "loading" && (
+        <p className="absolute inset-x-0 bottom-16 mx-3 rounded-xl bg-black/70 px-3 py-2 text-center text-[15px] leading-snug text-white" aria-hidden>
+          {caption}
+        </p>
+      )}
+      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-3 bg-gradient-to-t from-black/60 to-transparent px-3 pb-3 pt-6">
+        <PlayerButton label="Watch again" onClick={() => {
+          const video = videoRef.current;
+          if (video) video.currentTime = 0;
+          tryPlay();
+        }}>
+          <RotateCcw className="h-5 w-5" aria-hidden />
+        </PlayerButton>
+        <PlayerButton label={captionsOn ? "Hide captions" : "Show captions"} pressed={captionsOn} onClick={onToggleCaptions}>
+          <Captions className="h-5 w-5" aria-hidden />
+        </PlayerButton>
+        <PlayerButton label={muted ? "Turn sound on" : "Turn sound off"} pressed={!muted} onClick={onToggleMute}>
+          {muted ? <VolumeX className="h-5 w-5" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
+        </PlayerButton>
+      </div>
+    </div>
+  );
+});
+
+function PlayerButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={pressed}
+      className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+    >
+      {children}
+    </button>
+  );
+}

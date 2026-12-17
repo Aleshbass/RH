@@ -24,12 +24,15 @@ export function CareFrame({
   demo = false,
   children,
   onTalk,
+  onUrgent,
 }: {
   org?: CareOrgBranding;
   demo?: boolean;
   children: ReactNode;
   /** Opens "talk to a person"; without it the link goes to the contact page */
   onTalk?: () => void;
+  /** Inside a check: shows the urgent screen and alerts a clinician; without it, the static urgent page */
+  onUrgent?: () => void;
 }) {
   return (
     <div className="min-h-screen bg-rh-canvas text-rh-ink">
@@ -43,10 +46,21 @@ export function CareFrame({
           {org?.logoUrl && <Image src={org.logoUrl} alt={org.name} width={36} height={36} unoptimized className="h-9 w-9 rounded-lg bg-white object-contain p-0.5" />}
           <span className="truncate text-sm font-semibold">{org ? `${org.name} × Rehabify` : "Rehabify Care"}</span>
         </div>
-        <Link href="/care/urgent" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-red-700 underline-offset-2 hover:underline">
-          <AlertTriangle className="h-4 w-4" aria-hidden />
-          Urgent help
-        </Link>
+        {onUrgent ? (
+          <button
+            type="button"
+            onClick={onUrgent}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-red-700 underline-offset-2 hover:underline"
+          >
+            <AlertTriangle className="h-4 w-4" aria-hidden />
+            Urgent help
+          </button>
+        ) : (
+          <Link href="/care/urgent" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-red-700 underline-offset-2 hover:underline">
+            <AlertTriangle className="h-4 w-4" aria-hidden />
+            Urgent help
+          </Link>
+        )}
       </header>
       <main className="mx-auto w-full max-w-[460px] px-4 pb-28 pt-4">{children}</main>
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-rh-ink/10 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">

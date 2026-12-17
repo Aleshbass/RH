@@ -43,11 +43,11 @@ type Ctx = QueryCtx | MutationCtx;
 
 // ── Shared ──────────────────────────────────────────────────────────────────────────────────────
 
-function maskPhone(e164: string) {
+export function maskPhone(e164: string) {
   return e164.length > 8 ? `${e164.slice(0, 7)} *** ${e164.slice(-2)}` : "***";
 }
 
-async function branding(ctx: Ctx, org: Doc<"organisations"> | null) {
+export async function branding(ctx: Ctx, org: Doc<"organisations"> | null) {
   if (!org) return null;
   return {
     name: org.name,

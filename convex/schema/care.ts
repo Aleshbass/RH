@@ -510,6 +510,8 @@ export const careTables = {
         bestTime: v.optional(v.string()),
       })
     ),
+    // A different number the member asked to be called on ("Talk to a clinician", P7)
+    contactPhoneE164: v.optional(v.string()),
     slaDueAt: v.optional(v.number()),
     resolvedAt: v.optional(v.number()),
     disposition: v.optional(
