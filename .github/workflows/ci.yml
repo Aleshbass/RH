@@ -44,6 +44,8 @@ jobs:
         run: pnpm test:money
       - name: Other unit checks (search filters)
         run: pnpm test:unit
+      - name: Convex function tests (Rehabify Care access rules, IDs, events)
+        run: pnpm test:convex
 
   smoke:
     name: Production smoke tests

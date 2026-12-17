@@ -20,6 +20,7 @@ import { joySyncTables } from "./schema/joySync";
 import { clinicBusinessTables } from "./schema/clinicBusiness";
 import { platformOpsTables } from "./schema/platformOps";
 import { wellbeingTables } from "./schema/wellbeing";
+import { careTables } from "./schema/care";
 import { measureValidator } from "./helpers/clinicalMeasures";
 import { goalMeasureValidator } from "./helpers/goalMeasures";
 import { reportSnapshotValidator } from "./helpers/progressReport";
@@ -251,7 +252,16 @@ export default defineSchema({
 
   // One row per Rehabify ID kind; `next` is the number the next person or clinic receives.
   idCounters: defineTable({
-    kind: v.union(v.literal("patient"), v.literal("staff"), v.literal("clinic"), v.literal("receipt")),
+    // organisation / application / case: Rehabify Care's RH-O, RH-APP and RH-CASE refs (schema/care.ts)
+    kind: v.union(
+      v.literal("patient"),
+      v.literal("staff"),
+      v.literal("clinic"),
+      v.literal("receipt"),
+      v.literal("organisation"),
+      v.literal("application"),
+      v.literal("case")
+    ),
     next: v.number(),
   }).index("by_kind", ["kind"]),
 
@@ -4962,6 +4972,8 @@ export default defineSchema({
   ...platformOpsTables,
   // Joy Wellbeing for direct Rehabify users (schema/wellbeing.ts)
   ...wellbeingTables,
+  // Rehabify Care: HMO organisations, member links, the video-guided pathway (schema/care.ts)
+  ...careTables,
 
   partnershipInquiries: defineTable({
     // "demo" = Book a demo on the partners page; "employer_pilot" = Request a pilot on

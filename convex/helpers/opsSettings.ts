@@ -18,6 +18,10 @@ export const OPS_KEYS = {
   demoState: "demo_state",
   /** Self-guided programmes (selfGuided.ts): offered to patients or not, and each programme's sign-off */
   selfGuided: "self_guided",
+  /** Rehabify Care kill switch: every non-urgent outcome goes to a clinician (helpers/careOrg.ts) */
+  careSafeMode: "care_safe_mode",
+  /** Rehabify Care kill switch: member routes show only the safe static page (helpers/careOrg.ts) */
+  careDisabled: "care_disabled",
 } as const;
 
 export async function getOpsSetting<T>(ctx: QueryCtx, key: string, fallback: T): Promise<T> {

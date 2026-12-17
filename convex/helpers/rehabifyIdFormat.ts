@@ -1,5 +1,7 @@
 /**
  * Permanent Rehabify IDs: RH-P-###### (patients), RH-C-###### (clinicians), RH-CL-###### (clinics).
+ * Rehabify Care adds RH-O-###### (HMO organisations), RH-APP-###### (organisation applications)
+ * and RH-CASE-###### (clinician cases).
  * Sequential from 100001 per kind. No digit means anything (clinic, place, year, condition).
  *
  * IDs are labels for finding and reporting on people, never credentials: they are guessable,
@@ -8,7 +10,7 @@
  * Pure functions only, so the browser can import this file too.
  */
 
-export type RehabifyIdKind = "patient" | "staff" | "clinic";
+export type RehabifyIdKind = "patient" | "staff" | "clinic" | "organisation" | "application" | "case";
 
 export const ID_START = 100001;
 
@@ -16,6 +18,9 @@ export const ID_PREFIX: Record<RehabifyIdKind, string> = {
   patient: "RH-P",
   staff: "RH-C",
   clinic: "RH-CL",
+  organisation: "RH-O",
+  application: "RH-APP",
+  case: "RH-CASE",
 };
 
 /** Roles that receive an RH-C staff number. */
@@ -29,7 +34,14 @@ export function formatRehabifyId(kind: RehabifyIdKind, n: number): string {
   return `${ID_PREFIX[kind]}-${n}`;
 }
 
-const PREFIX_TO_KIND: Record<string, RehabifyIdKind> = { RHP: "patient", RHC: "staff", RHCL: "clinic" };
+const PREFIX_TO_KIND: Record<string, RehabifyIdKind> = {
+  RHP: "patient",
+  RHC: "staff",
+  RHCL: "clinic",
+  RHO: "organisation",
+  RHAPP: "application",
+  RHCASE: "case",
+};
 
 /**
  * Reads an ID typed by a person: "rh-p-100001", "RHP100001" and "RH P 100001" all work.
@@ -38,7 +50,8 @@ const PREFIX_TO_KIND: Record<string, RehabifyIdKind> = { RHP: "patient", RHC: "s
 export function parseRehabifyId(input: string | undefined | null): { kind: RehabifyIdKind; value: string } | null {
   if (!input) return null;
   const compact = input.toUpperCase().replace(/[\s_-]+/g, "");
-  const match = /^(RHCL|RHP|RHC)(\d{6,})$/.exec(compact);
+  // Longest prefixes first, so RHCASE and RHCL never read as RHC
+  const match = /^(RHCASE|RHAPP|RHCL|RHP|RHC|RHO)(\d{6,})$/.exec(compact);
   if (!match) return null;
   const kind = PREFIX_TO_KIND[match[1]];
   return { kind, value: formatRehabifyId(kind, Number(match[2])) };

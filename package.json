@@ -22,6 +22,7 @@
     "test:api": "node --test \"tests/partner-api/*.test.mjs\"",
     "test:money": "tsx scripts/money.test.ts && tsx scripts/rehabify-pricing.test.ts",
     "test:unit": "tsx scripts/search-filters.test.ts && tsx scripts/self-guided.test.ts && tsx scripts/wellbeing.test.ts",
+    "test:convex": "vitest run",
     "api:postman": "node scripts/partner-api/build-postman.mjs",
     "test": "playwright test",
     "test:ui": "playwright test --ui",
@@ -126,6 +127,7 @@
     "zustand": "^5.0.5"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
     "@eslint/eslintrc": "^3",
     "@playwright/test": "^1.53.1",
     "@tailwindcss/postcss": "^4",
@@ -136,6 +138,7 @@
     "@types/three": "0.186.0",
     "@types/web-push": "3.6.4",
     "convex": "^1.31.4",
+    "convex-test": "0.0.41",
     "dotenv": "^16.6.1",
     "eslint": "^9",
     "eslint-config-next": "15.2.3",
@@ -144,7 +147,8 @@
     "serwist": "9.5.13",
     "tailwindcss": "^4",
     "tsx": "^4.20.3",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vitest": "5.1.2"
   },
   "pnpm": {
     "overrides": {

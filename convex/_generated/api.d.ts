@@ -115,6 +115,7 @@ import type * as calendar_webhook from "../calendar/webhook.js";
 import type * as cameraCoachClips from "../cameraCoachClips.js";
 import type * as careCircle from "../careCircle.js";
 import type * as careMoments from "../careMoments.js";
+import type * as careOrgs from "../careOrgs.js";
 import type * as careQueue from "../careQueue.js";
 import type * as careers from "../careers.js";
 import type * as chat from "../chat.js";
@@ -200,6 +201,7 @@ import type * as helpers_callAccess from "../helpers/callAccess.js";
 import type * as helpers_careAccess from "../helpers/careAccess.js";
 import type * as helpers_careCircleAccess from "../helpers/careCircleAccess.js";
 import type * as helpers_careMoments from "../helpers/careMoments.js";
+import type * as helpers_careOrg from "../helpers/careOrg.js";
 import type * as helpers_careSignals from "../helpers/careSignals.js";
 import type * as helpers_careTeam from "../helpers/careTeam.js";
 import type * as helpers_clinicActivity from "../helpers/clinicActivity.js";
@@ -435,6 +437,7 @@ import type * as scheduled_invitation_reminders from "../scheduled/invitation_re
 import type * as scheduled_notification_retry from "../scheduled/notification_retry.js";
 import type * as schema_blog from "../schema/blog.js";
 import type * as schema_calendar from "../schema/calendar.js";
+import type * as schema_care from "../schema/care.js";
 import type * as schema_clinicBusiness from "../schema/clinicBusiness.js";
 import type * as schema_community from "../schema/community.js";
 import type * as schema_health from "../schema/health.js";
@@ -597,6 +600,7 @@ declare const fullApi: ApiFromModules<{
   cameraCoachClips: typeof cameraCoachClips;
   careCircle: typeof careCircle;
   careMoments: typeof careMoments;
+  careOrgs: typeof careOrgs;
   careQueue: typeof careQueue;
   careers: typeof careers;
   chat: typeof chat;
@@ -682,6 +686,7 @@ declare const fullApi: ApiFromModules<{
   "helpers/careAccess": typeof helpers_careAccess;
   "helpers/careCircleAccess": typeof helpers_careCircleAccess;
   "helpers/careMoments": typeof helpers_careMoments;
+  "helpers/careOrg": typeof helpers_careOrg;
   "helpers/careSignals": typeof helpers_careSignals;
   "helpers/careTeam": typeof helpers_careTeam;
   "helpers/clinicActivity": typeof helpers_clinicActivity;
@@ -917,6 +922,7 @@ declare const fullApi: ApiFromModules<{
   "scheduled/notification_retry": typeof scheduled_notification_retry;
   "schema/blog": typeof schema_blog;
   "schema/calendar": typeof schema_calendar;
+  "schema/care": typeof schema_care;
   "schema/clinicBusiness": typeof schema_clinicBusiness;
   "schema/community": typeof schema_community;
   "schema/health": typeof schema_health;

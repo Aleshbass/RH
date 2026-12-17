@@ -97,6 +97,8 @@ Rehabify Care is the HMO-facing, video-guided, rules-based rehabilitation pathwa
   - Plain English, Nigerian spelling (organisation, enrolee).
 - **Tests**
   - Write pure logic as `tsx` tests in `scripts/*.test.ts` or `node --test` files, and add them to `test:unit` so CI runs them.
+  - Convex function tests (access rules, org isolation, tokens) go in `tests/convex/*.test.ts`, using vitest + convex-test with the shared seeding in `tests/convex/setup.ts`. Run `pnpm test:convex`; CI runs it too.
+  - convex-test is pinned to 0.0.41 because the repo is on convex 1.31. Upgrade the two together.
   - The engine follows the `lib/learn/simulation/engine.ts` pattern: pure, no I/O, time injected.
 
 ### Working style

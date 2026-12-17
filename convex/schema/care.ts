@@ -1,0 +1,583 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+/**
+ * Rehabify Care (owner's build prompts P0–P13, Dec 2026): HMO organisations, their members and
+ * member links, and the video-guided, rules-based pathway members go through.
+ * Overview: docs/rehabify-care/01-data-model.md. Invariants: CLAUDE.md › Rehabify Care.
+ *
+ * - An HMO organisation is its own table, separate from `partners` (type hmo) and from a
+ *   practice's own `clinicHmos` (owner, 17 Dec).
+ * - HMO staff roles live on orgMemberships rows, never on users.role.
+ * - careEvents is append-only: nothing ever patches or deletes an event (except the demo/retention
+ *   purges, which delete whole sessions).
+ * - Tokens (invites, member links, member sessions, follow-ups) are stored only as SHA-256 hashes.
+ */
+
+export const orgRoleV = v.union(v.literal("hmo_admin"), v.literal("hmo_staff"), v.literal("hmo_viewer"));
+
+export const orgStatusV = v.union(
+  v.literal("prospect"),
+  v.literal("active_pilot"),
+  v.literal("active"),
+  v.literal("suspended")
+);
+
+export const careLevelV = v.union(v.literal("URGENT_MEDICAL"), v.literal("CLINICIAN"), v.literal("AUTONOMOUS"));
+
+export const careModeV = v.union(
+  v.literal("video"),
+  v.literal("in_person"),
+  v.literal("home"),
+  v.literal("urgent_medical")
+);
+
+export const careSessionStatusV = v.union(
+  v.literal("started"),
+  v.literal("consented"),
+  v.literal("verified"),
+  v.literal("screening"),
+  v.literal("assessing"),
+  v.literal("completed"),
+  v.literal("escalated_human"),
+  v.literal("escalated_urgent"),
+  v.literal("abandoned")
+);
+
+export const careConsentTypeV = v.union(
+  v.literal("health_data"),
+  v.literal("share_with_clinician"),
+  v.literal("share_outcome_with_hmo"),
+  v.literal("whatsapp_followup"),
+  v.literal("terms"),
+  v.literal("dpa"),
+  v.literal("roster_attestation")
+);
+
+const organisationDetailsV = v.object({
+  name: v.string(),
+  nhiaLicenceNo: v.string(),
+  cacNo: v.string(),
+  enroleeBand: v.string(),
+  yearsBand: v.string(),
+  address: v.string(),
+  state: v.string(),
+  website: v.optional(v.string()),
+});
+
+export const careTables = {
+  // An HMO (later other organisation types) that partners with Rehabify. Created only when an
+  // admin approves an orgApplications row (P3). orgNumber is RH-O-######.
+  organisations: defineTable({
+    orgNumber: v.string(),
+    type: v.literal("hmo"),
+    name: v.string(),
+    nhiaLicenceNo: v.string(),
+    cacNo: v.string(),
+    enroleeBand: v.optional(v.string()),
+    yearsBand: v.optional(v.string()),
+    address: v.optional(v.string()),
+    state: v.optional(v.string()),
+    website: v.optional(v.string()),
+    status: orgStatusV,
+    // Kill switch for this organisation's member links: false shows members an "opening soon" page
+    careEnabled: v.boolean(),
+    // Forces every non-urgent outcome for this organisation's members to CLINICIAN
+    careSafeMode: v.optional(v.boolean()),
+    goLiveRequestedAt: v.optional(v.number()),
+    goLiveRequestedBy: v.optional(v.id("users")),
+    goLiveApprovedAt: v.optional(v.number()),
+    goLiveApprovedBy: v.optional(v.id("users")),
+    enabledPathwayIds: v.array(v.id("pathways")),
+    branding: v.optional(
+      v.object({
+        logoStorageId: v.optional(v.id("_storage")),
+        primaryColor: v.optional(v.string()),
+      })
+    ),
+    // The HMO's own emergency line, shown beside Rehabify's (lib/rehabifyContact.ts), never instead of it
+    emergencyNumber: v.optional(v.string()),
+    memberContact: v.optional(v.object({ whatsapp: v.optional(v.string()), phone: v.optional(v.string()) })),
+    // Told about urgent cases only for members who consented to share with their HMO (P4/P9)
+    escalationContact: v.optional(
+      v.object({ name: v.optional(v.string()), phone: v.optional(v.string()), email: v.optional(v.string()) })
+    ),
+    commercial: v.optional(
+      v.object({
+        pricingModel: v.string(),
+        pilotMemberCap: v.optional(v.number()),
+        startDate: v.optional(v.string()), // YYYY-MM-DD
+        endDate: v.optional(v.string()),
+        notes: v.optional(v.string()),
+      })
+    ),
+    dpaVersion: v.optional(v.string()),
+    dpaAcceptedAt: v.optional(v.number()),
+    dpaAcceptedBy: v.optional(v.id("users")),
+    // Onboarding checklist (P4): one entry per step, with who finished it
+    onboarding: v.optional(
+      v.array(
+        v.object({
+          step: v.string(),
+          status: v.union(v.literal("todo"), v.literal("done")),
+          by: v.optional(v.id("users")),
+          at: v.optional(v.number()),
+        })
+      )
+    ),
+    createdFromApplicationId: v.optional(v.id("orgApplications")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_org_number", ["orgNumber"])
+    .index("by_status", ["status"])
+    .index("by_cac", ["cacNo"]),
+
+  // The public HMO application (P2), reviewed in Admin › Partners (P3). appRef is RH-APP-######.
+  // Named orgApplications because "partner applications" already means partners rows.
+  orgApplications: defineTable({
+    appRef: v.string(),
+    status: v.union(
+      v.literal("submitted"),
+      v.literal("in_review"),
+      v.literal("info_requested"),
+      v.literal("approved"),
+      v.literal("rejected")
+    ),
+    organisation: organisationDetailsV,
+    // Upper-case, no spaces: duplicate checks (same CAC or NHIA number within 30 days)
+    cacKey: v.string(),
+    nhiaKey: v.string(),
+    contact: v.object({
+      firstName: v.string(),
+      lastName: v.string(),
+      role: v.string(),
+      email: v.string(),
+      phoneE164: v.string(),
+      whatsappE164: v.optional(v.string()),
+    }),
+    documents: v.array(
+      v.object({
+        kind: v.union(
+          v.literal("nhia_licence"),
+          v.literal("cac_certificate"),
+          v.literal("company_profile"),
+          v.literal("provider_network")
+        ),
+        storageId: v.id("_storage"),
+        filename: v.string(),
+        mime: v.string(),
+        size: v.number(),
+      })
+    ),
+    consent: v.object({
+      termsVersion: v.string(),
+      privacyVersion: v.string(),
+      acceptedAt: v.number(),
+      ipHash: v.optional(v.string()),
+    }),
+    review: v.optional(
+      v.object({
+        assignedTo: v.optional(v.id("users")),
+        checklist: v.array(
+          v.object({ key: v.string(), done: v.boolean(), by: v.optional(v.id("users")), at: v.optional(v.number()) })
+        ),
+        notes: v.array(v.object({ by: v.id("users"), at: v.number(), text: v.string() })),
+        decidedBy: v.optional(v.id("users")),
+        decidedAt: v.optional(v.number()),
+        rejectionReason: v.optional(v.string()),
+      })
+    ),
+    // Rate limiting by hashed IP (never the raw address)
+    submittedIpHash: v.optional(v.string()),
+    organisationId: v.optional(v.id("organisations")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_app_ref", ["appRef"])
+    .index("by_status_created", ["status", "createdAt"])
+    .index("by_cac_key", ["cacKey", "createdAt"])
+    .index("by_nhia_key", ["nhiaKey", "createdAt"])
+    .index("by_ip_hash", ["submittedIpHash", "createdAt"]),
+
+  // Who works for an organisation, and as what. A person can belong to several organisations,
+  // and is still a patient or physio on users.role.
+  orgMemberships: defineTable({
+    orgId: v.id("organisations"),
+    userId: v.id("users"),
+    role: orgRoleV,
+    status: v.union(v.literal("active"), v.literal("removed")),
+    invitedBy: v.optional(v.id("users")),
+    createdAt: v.number(),
+    removedAt: v.optional(v.number()),
+    removedBy: v.optional(v.id("users")),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_user", ["userId"])
+    .index("by_org_user", ["orgId", "userId"]),
+
+  // Single-use invite to join an organisation (/hmo/accept-invite?token=…). Expires in 7 days.
+  orgInvites: defineTable({
+    orgId: v.id("organisations"),
+    email: v.string(), // lower-case
+    role: orgRoleV,
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    acceptedAt: v.optional(v.number()),
+    acceptedBy: v.optional(v.id("users")),
+    revokedAt: v.optional(v.number()),
+    revokedBy: v.optional(v.id("users")),
+    invitedBy: v.optional(v.id("users")),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_org", ["orgId", "createdAt"]),
+
+  // An approved Rehabify physio an admin has allowed to work Care cases (the "care_clinician"
+  // platform role, kept as a flag row instead of a users.role value)
+  careClinicians: defineTable({
+    userId: v.id("users"),
+    active: v.boolean(),
+    addedBy: v.id("users"),
+    addedAt: v.number(),
+    removedAt: v.optional(v.number()),
+    removedBy: v.optional(v.id("users")),
+  }).index("by_user", ["userId"]),
+
+  // An HMO's member, from its roster (P4). Name and date of birth are optional (data minimisation).
+  enrolees: defineTable({
+    orgId: v.id("organisations"),
+    enroleeRef: v.string(), // the HMO's own member ID
+    phoneE164: v.string(),
+    name: v.optional(v.string()),
+    dob: v.optional(v.string()), // YYYY-MM-DD
+    planName: v.optional(v.string()),
+    validUntil: v.optional(v.string()), // YYYY-MM-DD
+    status: v.union(v.literal("active"), v.literal("inactive")),
+    patientId: v.optional(v.id("users")), // set on first verified use
+    shareOutcomesWithHmo: v.boolean(),
+    importBatchId: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_org_ref", ["orgId", "enroleeRef"])
+    .index("by_org_phone", ["orgId", "phoneE164"])
+    .index("by_patient", ["patientId"]),
+
+  // A verified link a member opens (/care/<token>): one member, a capped cohort, or a sales demo
+  accessLinks: defineTable({
+    orgId: v.id("organisations"),
+    kind: v.union(v.literal("member"), v.literal("cohort"), v.literal("demo")),
+    tokenHash: v.string(),
+    enroleeId: v.optional(v.id("enrolees")),
+    label: v.optional(v.string()),
+    maxUses: v.optional(v.number()),
+    usedCount: v.number(),
+    openCount: v.number(),
+    verifiedCount: v.number(),
+    startedCount: v.number(),
+    completedCount: v.number(),
+    expiresAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    revokedBy: v.optional(v.id("users")),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_org", ["orgId", "createdAt"])
+    .index("by_enrolee", ["enroleeId"]),
+
+  // One member's run through a pathway. Pinned to the pathway version it started on.
+  careSessions: defineTable({
+    orgId: v.optional(v.id("organisations")), // missing only for the public /care/demo
+    patientId: v.optional(v.id("users")),
+    enroleeId: v.optional(v.id("enrolees")),
+    accessLinkId: v.optional(v.id("accessLinks")),
+    pathwayVersionId: v.id("pathwayVersions"),
+    status: careSessionStatusV,
+    currentNodeId: v.optional(v.string()),
+    locale: v.string(),
+    isDemo: v.boolean(),
+    // The member's browser session (httpOnly cookie); only the hash is stored. Rotated on resume.
+    sessionTokenHash: v.string(),
+    sessionExpiresAt: v.number(),
+    verifiedAt: v.optional(v.number()),
+    verifiedMethod: v.optional(v.union(v.literal("whatsapp"), v.literal("sms"), v.literal("none"))),
+    // Last careEvents.seq written for this session
+    eventSeq: v.number(),
+    outcome: v.optional(
+      v.object({
+        level: careLevelV,
+        mode: v.optional(careModeV),
+        reasonCodes: v.array(v.string()),
+        ruleIds: v.array(v.string()),
+        rulesetChecksum: v.string(),
+        decidedAt: v.number(),
+      })
+    ),
+    startedAt: v.number(),
+    lastActiveAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_session_token_hash", ["sessionTokenHash"])
+    .index("by_org_started", ["orgId", "startedAt"])
+    .index("by_patient", ["patientId", "startedAt"])
+    .index("by_access_link", ["accessLinkId"])
+    .index("by_status_active", ["status", "lastActiveAt"])
+    .index("by_demo_started", ["isDemo", "startedAt"]),
+
+  // Append-only log of everything that happens in a session. replay(events) rebuilds the state.
+  // clientEventId makes retries from a phone with a bad connection safe: a repeat is ignored.
+  careEvents: defineTable({
+    sessionId: v.id("careSessions"),
+    seq: v.number(),
+    type: v.string(), // e.g. consent_given, verified, answer, decision, human_requested, urgent_shown
+    nodeId: v.optional(v.string()),
+    payload: v.optional(v.any()),
+    clientEventId: v.optional(v.string()),
+    actor: v.union(v.literal("member"), v.literal("system"), v.literal("clinician"), v.literal("admin")),
+    isDemo: v.boolean(),
+    at: v.number(),
+  })
+    .index("by_session_seq", ["sessionId", "seq"])
+    .index("by_session_client_event", ["sessionId", "clientEventId"]),
+
+  pathways: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    description: v.optional(v.string()),
+    latestPublishedVersionId: v.optional(v.id("pathwayVersions")),
+    createdAt: v.number(),
+    createdBy: v.optional(v.id("users")),
+  }).index("by_slug", ["slug"]),
+
+  // A pathway definition (P6 format). Frozen once published: definition and checksum never change,
+  // and publishing needs a recorded clinical sign-off.
+  pathwayVersions: defineTable({
+    pathwayId: v.id("pathways"),
+    version: v.string(), // semver
+    definition: v.any(),
+    status: v.union(v.literal("draft"), v.literal("in_review"), v.literal("published"), v.literal("retired")),
+    checksum: v.optional(v.string()),
+    signoff: v.optional(
+      v.object({
+        reviewerName: v.string(),
+        licenceBody: v.string(),
+        licenceNo: v.string(),
+        signedAt: v.number(),
+        notes: v.optional(v.string()),
+        recordedBy: v.id("users"),
+      })
+    ),
+    publishedAt: v.optional(v.number()),
+    publishedBy: v.optional(v.id("users")),
+    createdAt: v.number(),
+    createdBy: v.optional(v.id("users")),
+  })
+    .index("by_pathway", ["pathwayId", "createdAt"])
+    .index("by_pathway_status", ["pathwayId", "status"]),
+
+  // A generic, pre-rendered avatar clip for one node (P8): ElevenLabs audio → HeyGen lip-sync →
+  // Cloudflare Stream. Never carries member data. scriptHash covers script, avatar, voice, locale,
+  // aspect and engine, so an identical clip is reused instead of paid for again.
+  clips: defineTable({
+    pathwayVersionId: v.id("pathwayVersions"),
+    nodeId: v.string(),
+    locale: v.string(),
+    scriptText: v.string(),
+    scriptHash: v.string(),
+    status: v.union(
+      v.literal("needs_generation"),
+      v.literal("generating"),
+      v.literal("ready"),
+      v.literal("failed"),
+      v.literal("approved"),
+      v.literal("superseded")
+    ),
+    provider: v.string(), // heygen | did | mock
+    providerJobId: v.optional(v.string()),
+    avatarId: v.id("avatars"),
+    voiceId: v.string(),
+    aspect: v.string(), // "9:16"
+    streamUid: v.optional(v.string()), // Cloudflare Stream video id
+    playbackUrl: v.optional(v.string()), // HLS manifest
+    thumbnailUrl: v.optional(v.string()),
+    captionsReady: v.optional(v.boolean()),
+    durationSec: v.optional(v.number()),
+    costUsd: v.optional(v.number()),
+    error: v.optional(v.string()),
+    reviewerName: v.optional(v.string()),
+    approvedBy: v.optional(v.id("users")),
+    approvedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_version_node", ["pathwayVersionId", "nodeId", "locale"])
+    .index("by_script_hash", ["scriptHash"])
+    .index("by_status", ["status"])
+    .index("by_provider_job", ["provider", "providerJobId"])
+    .index("by_stream_uid", ["streamUid"]),
+
+  // The avatar a clip is made with. Generation is blocked until provenance is recorded.
+  avatars: defineTable({
+    provider: v.string(), // heygen
+    providerAvatarId: v.string(),
+    voiceProvider: v.string(), // elevenlabs
+    voiceId: v.string(),
+    personaName: v.string(), // "Joy"
+    provenance: v.union(v.literal("ai_generated_fictional"), v.literal("real_person_with_consent")),
+    consentDocStorageId: v.optional(v.id("_storage")),
+    disclosureText: v.string(),
+    sourceNotes: v.optional(v.string()), // tool, prompt, date, seed (docs/rehabify-care/04-avatar-voice-scripts.md A1)
+    active: v.boolean(),
+    createdAt: v.number(),
+    createdBy: v.optional(v.id("users")),
+  }).index("by_active", ["active"]),
+
+  // Work for a Rehabify clinician: from the engine, a member asking for a person, a follow-up
+  // rule or an urgent outcome. caseRef is RH-CASE-######.
+  careCases: defineTable({
+    caseRef: v.string(),
+    sessionId: v.optional(v.id("careSessions")),
+    orgId: v.optional(v.id("organisations")),
+    patientId: v.optional(v.id("users")),
+    trigger: v.union(
+      v.literal("engine"),
+      v.literal("member_request"),
+      v.literal("followup_rule"),
+      v.literal("urgent")
+    ),
+    mode: careModeV,
+    priority: v.union(v.literal("urgent"), v.literal("high"), v.literal("normal"), v.literal("low")),
+    status: v.union(
+      v.literal("open"),
+      v.literal("accepted"),
+      v.literal("contacted"),
+      v.literal("scheduled"),
+      v.literal("resolved"),
+      v.literal("cancelled")
+    ),
+    assignedClinicianId: v.optional(v.id("users")),
+    // Structured handover (buildClinicianSummary in P6): S/O/A/P, reason codes, rule ids
+    summary: v.optional(v.any()),
+    contactPreference: v.optional(
+      v.object({
+        channel: v.union(v.literal("whatsapp_call"), v.literal("video"), v.literal("in_person"), v.literal("home")),
+        bestTime: v.optional(v.string()),
+      })
+    ),
+    slaDueAt: v.optional(v.number()),
+    resolvedAt: v.optional(v.number()),
+    disposition: v.optional(
+      v.union(
+        v.literal("resolved"),
+        v.literal("sent_to_autonomous_plan"),
+        v.literal("referred"),
+        v.literal("unable_to_contact")
+      )
+    ),
+    isDemo: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_case_ref", ["caseRef"])
+    .index("by_status_sla", ["status", "slaDueAt"])
+    .index("by_org_created", ["orgId", "createdAt"])
+    .index("by_clinician_status", ["assignedClinicianId", "status"])
+    .index("by_session", ["sessionId"])
+    .index("by_patient", ["patientId", "createdAt"]),
+
+  // An autonomous care plan from a pathway outcome (P9). The exercises live in an exercisePrograms row.
+  carePlans: defineTable({
+    sessionId: v.id("careSessions"),
+    orgId: v.optional(v.id("organisations")),
+    patientId: v.id("users"),
+    pathwayVersionId: v.id("pathwayVersions"),
+    templateId: v.string(),
+    exerciseProgramId: v.optional(v.id("exercisePrograms")),
+    weeks: v.number(),
+    reviewDay: v.number(),
+    status: v.union(v.literal("active"), v.literal("completed"), v.literal("stopped"), v.literal("escalated")),
+    startedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_patient", ["patientId", "startedAt"])
+    .index("by_session", ["sessionId"])
+    .index("by_status", ["status"]),
+
+  // A scheduled check-in (P10): Joy sends the link on WhatsApp, the member answers at /care/followup/<token>
+  careFollowUps: defineTable({
+    planId: v.id("carePlans"),
+    patientId: v.id("users"),
+    day: v.number(),
+    nodeId: v.optional(v.string()),
+    dueAt: v.number(),
+    status: v.union(
+      v.literal("scheduled"),
+      v.literal("sent"),
+      v.literal("completed"),
+      v.literal("missed"),
+      v.literal("cancelled")
+    ),
+    tokenHash: v.optional(v.string()),
+    tokenExpiresAt: v.optional(v.number()),
+    sentAt: v.optional(v.number()),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_plan", ["planId", "day"])
+    .index("by_status_due", ["status", "dueAt"])
+    .index("by_token_hash", ["tokenHash"]),
+
+  // Consents given in Care: by members (health data, sharing, WhatsApp follow-up) and by HMO staff
+  // (terms, data processing agreement, roster attestation). Withdrawal sets withdrawnAt.
+  careConsents: defineTable({
+    type: careConsentTypeV,
+    version: v.string(),
+    patientId: v.optional(v.id("users")),
+    sessionId: v.optional(v.id("careSessions")),
+    orgId: v.optional(v.id("organisations")),
+    grantedBy: v.optional(v.id("users")), // HMO staff consents
+    grantedAt: v.number(),
+    withdrawnAt: v.optional(v.number()),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_patient_type", ["patientId", "type"])
+    .index("by_org_type", ["orgId", "type"]),
+
+  // Who did what in Care, including staff reads of clinical data (logCareAudit in helpers/careOrg.ts).
+  // Metadata is scrubbed of secrets; never health answers, tokens or phone numbers.
+  careAuditLogs: defineTable({
+    actorUserId: v.optional(v.id("users")),
+    actorKind: v.union(
+      v.literal("admin"),
+      v.literal("hmo"),
+      v.literal("clinician"),
+      v.literal("member"),
+      v.literal("system")
+    ),
+    orgId: v.optional(v.id("organisations")),
+    action: v.string(),
+    entity: v.string(),
+    entityId: v.optional(v.string()),
+    metadata: v.optional(v.any()),
+    ipHash: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index("by_org_at", ["orgId", "at"])
+    .index("by_entity", ["entity", "entityId", "at"])
+    .index("by_actor_at", ["actorUserId", "at"])
+    .index("by_at", ["at"]),
+
+  // Money spent on providers (HeyGen, ElevenLabs, Cloudflare Stream): an estimate before a job and
+  // the actual cost after, checked against VIDEO_MONTHLY_BUDGET_USD (P8)
+  careCostLedger: defineTable({
+    provider: v.string(),
+    kind: v.union(v.literal("estimate"), v.literal("actual")),
+    amountUsd: v.number(),
+    clipId: v.optional(v.id("clips")),
+    ref: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index("by_at", ["at"])
+    .index("by_provider_at", ["provider", "at"]),
+};
