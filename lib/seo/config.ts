@@ -130,6 +130,9 @@ export const PRIVATE_PATHS = [
   '/marketplace/booking-confirmation',
   '/library', // licensed exercise library
   '/partners/portal',
+  '/hmo', // Rehabify Care HMO partner portal
+  '/care/', // Rehabify Care member links and sessions (carry tokens)
+  '/organisations/hmos/thanks',
   '/server',
   '/test',
   '/*?*utm_', // tracking-parameter duplicates

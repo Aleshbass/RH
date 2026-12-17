@@ -4,7 +4,8 @@
  * (/v/<code>), invitations (/patient-invite/<code>, /staff-invite/<code>, /clinic-invite/<code>)
  * and webhook tokens (?token=...).
  */
-const PATH_SECRETS = /\/(x|v|patient-invite|staff-invite|clinic-invite)\/[^/?#\s]+/g
+// care/followup and care: Rehabify Care follow-up links and member links (/care/<token>)
+const PATH_SECRETS = /\/(x|v|patient-invite|staff-invite|clinic-invite|care\/followup|care)\/[^/?#\s]+/g
 const QUERY_SECRETS = /([?&](?:token|code|pin|key|secret|signature)=)[^&#\s]*/gi
 const SECRET_HEADERS = new Set(['authorization', 'cookie', 'x-paystack-signature', 'x-webhook-token', 'x-api-key', 'x-convex-server-secret'])
 

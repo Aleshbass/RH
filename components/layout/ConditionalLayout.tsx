@@ -38,6 +38,10 @@ export default function ConditionalLayout({ children, isSubdomainHost = false, i
     pathname.startsWith('/clinic-owner') ||
     pathname.startsWith('/patient') ||
     pathname.startsWith('/care-invite') ||
+    // Rehabify Care: the HMO portal and the member pathway have their own shells
+    pathname === '/hmo' ||
+    pathname.startsWith('/hmo/') ||
+    pathname.startsWith('/care/') ||
     pathname.startsWith('/onboarding-complete')
   // Hide global header/footer on payment routes (e.g., /payment/callback)
   const isPaymentRoute = pathname.startsWith('/payment') || pathname.startsWith('/receipt/') || pathname.startsWith('/report/')

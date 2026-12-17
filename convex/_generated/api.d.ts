@@ -113,6 +113,7 @@ import type * as calendar_sync from "../calendar/sync.js";
 import type * as calendar_types from "../calendar/types.js";
 import type * as calendar_webhook from "../calendar/webhook.js";
 import type * as cameraCoachClips from "../cameraCoachClips.js";
+import type * as careApplications from "../careApplications.js";
 import type * as careCircle from "../careCircle.js";
 import type * as careMoments from "../careMoments.js";
 import type * as careOrgs from "../careOrgs.js";
@@ -598,6 +599,7 @@ declare const fullApi: ApiFromModules<{
   "calendar/types": typeof calendar_types;
   "calendar/webhook": typeof calendar_webhook;
   cameraCoachClips: typeof cameraCoachClips;
+  careApplications: typeof careApplications;
   careCircle: typeof careCircle;
   careMoments: typeof careMoments;
   careOrgs: typeof careOrgs;

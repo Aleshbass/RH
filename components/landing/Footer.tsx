@@ -39,6 +39,9 @@ const Footer = () => {
               <li><Link href="/platform/clinics" className="text-gray-300 hover:text-white transition-colors">For Clinics</Link></li>
               <li><Link href="/platform/doctors" className="text-gray-300 hover:text-white transition-colors">For Referring Doctors</Link></li>
               <li><Link href="/platform/employers" className="text-gray-300 hover:text-white transition-colors">For Employers</Link></li>
+              <li><Link href="/organisations/hmos" className="text-gray-300 hover:text-white transition-colors">For HMOs</Link></li>
+              <li><Link href="/organisations" className="text-gray-300 hover:text-white transition-colors">For Organisations</Link></li>
+              <li><Link href="/hmo/login" className="text-gray-300 hover:text-white transition-colors">HMO Partner Sign In</Link></li>
               <li><Link href="/physio-register" className="text-gray-300 hover:text-white transition-colors">Physio Register</Link></li>
               <li><a href="https://docs.physioaroundme.com" className="text-gray-300 hover:text-white transition-colors">Integrations</a></li>
             </ul>
