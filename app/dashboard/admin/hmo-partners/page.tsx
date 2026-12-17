@@ -223,6 +223,8 @@ function ApplicationPanel({ id }: { id: Id<'orgApplications'> }) {
   const approve = useAction(careAdminRefs.approveApplication)
   const resend = useAction(careAdminRefs.resendInvite)
   const revoke = useMutation(careAdminRefs.revokeInvite)
+  const approveGoLive = useMutation(careAdminRefs.approveGoLive)
+  const setCareEnabled = useMutation(careAdminRefs.setOrgCareEnabled)
 
   const [note, setNote] = useState('')
   const [dialog, setDialog] = useState<null | 'info' | 'reject' | 'approve'>(null)
@@ -390,6 +392,37 @@ function ApplicationPanel({ id }: { id: Id<'orgApplications'> }) {
                 {app.org.commercial.startDate ? ` · ${app.org.commercial.startDate} to ${app.org.commercial.endDate ?? 'open'}` : ''}
               </p>
             )}
+            <div className="rounded-xl bg-rh-canvas p-3 dark:bg-white/[0.04]">
+              <p className="font-medium">
+                Onboarding: {app.org.onboardingDone.length} of 7 steps · agreement {app.org.dpaAccepted ? 'accepted' : 'not yet accepted'} ·{' '}
+                {app.org.pathwaysEnabled} pathway{app.org.pathwaysEnabled === 1 ? '' : 's'} on
+              </p>
+              <p className="mt-1 text-xs text-neutral-500">
+                {app.org.goLiveApprovedAt
+                  ? `Live since ${when(app.org.goLiveApprovedAt)} · member links ${app.org.careEnabled ? 'on' : 'off'}`
+                  : app.org.goLiveRequestedAt
+                    ? `Asked to go live on ${when(app.org.goLiveRequestedAt)}`
+                    : 'Has not asked to go live yet'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {!app.org.goLiveApprovedAt && app.org.goLiveRequestedAt && (
+                  <Button size="sm" className="bg-rh-lime text-rh-ink hover:bg-rh-lime-deep" onClick={() => run(() => approveGoLive({ orgId: app.org!.id }), 'Live: member links now open')}>
+                    Approve go-live
+                  </Button>
+                )}
+                {app.org.goLiveApprovedAt && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      run(() => setCareEnabled({ orgId: app.org!.id, enabled: !app.org!.careEnabled }), app.org!.careEnabled ? 'Member links switched off' : 'Member links switched on')
+                    }
+                  >
+                    {app.org.careEnabled ? 'Switch member links off' : 'Switch member links on'}
+                  </Button>
+                )}
+              </div>
+            </div>
             <ul className="divide-y">
               {app.invites.map((inv) => {
                 const expired = !inv.acceptedAt && !inv.revokedAt && inv.expiresAt < Date.now()

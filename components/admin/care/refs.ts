@@ -58,6 +58,12 @@ export type ApplicationDetail = {
     orgNumber: string;
     status: string;
     commercial: { pricingModel: string; pilotMemberCap?: number; startDate?: string; endDate?: string; notes?: string } | null;
+    careEnabled: boolean;
+    dpaAccepted: boolean;
+    goLiveRequestedAt: number | null;
+    goLiveApprovedAt: number | null;
+    pathwaysEnabled: number;
+    onboardingDone: string[];
   } | null;
   invites: { id: Id<"orgInvites">; email: string; role: string; createdAt: number; expiresAt: number; acceptedAt: number | null; revokedAt: number | null }[];
 };
@@ -97,4 +103,8 @@ export const careAdminRefs = {
   >("careAdmin:approveApplication"),
   resendInvite: makeFunctionReference<"action", { inviteId: Id<"orgInvites"> }, null>("careAdmin:resendInvite"),
   revokeInvite: makeFunctionReference<"mutation", { inviteId: Id<"orgInvites"> }, null>("careAdmin:revokeInvite"),
+  approveGoLive: makeFunctionReference<"mutation", { orgId: Id<"organisations"> }, null>("careAdmin:approveGoLive"),
+  setOrgCareEnabled: makeFunctionReference<"mutation", { orgId: Id<"organisations">; enabled: boolean; suspend?: boolean }, null>(
+    "careAdmin:setOrgCareEnabled"
+  ),
 };

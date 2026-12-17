@@ -51,6 +51,30 @@ export const sendHmoInvite = internalAction({
   },
 });
 
+const ROLE_LABEL: Record<string, string> = { hmo_admin: "an admin", hmo_staff: "a staff member", hmo_viewer: "a viewer" };
+
+/** A colleague invited to an HMO's Rehabify Care portal (link valid 7 days). */
+export const sendHmoTeamInvite = internalAction({
+  args: { to: v.string(), orgName: v.string(), inviterName: v.string(), role: v.string(), inviteUrl: v.string(), expiresAt: v.number() },
+  handler: async (_ctx, args) => {
+    const html = renderEmail({
+      eyebrow: "Rehabify Care",
+      tone: "brand",
+      title: `Join ${escapeHtml(args.orgName)} on Rehabify Care`,
+      preheader: `${args.inviterName} invited you to your organisation's Rehabify Care portal.`,
+      body: [
+        paragraph(
+          `${escapeHtml(args.inviterName)} invited you to join <strong>${escapeHtml(args.orgName)}</strong>'s Rehabify Care portal as ${ROLE_LABEL[args.role] ?? "a team member"}.`
+        ),
+        actions(button("Accept the invitation", args.inviteUrl)),
+        paragraph(`Sign in or create an account with this email address. The link works until ${emailDate(args.expiresAt)}.`, { muted: true, size: 15 }),
+      ].join(""),
+      footerNote: "You're receiving this because a colleague invited you to Rehabify Care.",
+    });
+    return await send(args.to, `You're invited to ${args.orgName} on Rehabify Care`, html, "care-hmo-team-invite");
+  },
+});
+
 export const sendApplicationInfoRequest = internalAction({
   args: { to: v.string(), firstName: v.string(), appRef: v.string(), message: v.string() },
   handler: async (_ctx, args) => {

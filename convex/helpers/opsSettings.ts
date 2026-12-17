@@ -22,6 +22,8 @@ export const OPS_KEYS = {
   careSafeMode: "care_safe_mode",
   /** Rehabify Care kill switch: member routes show only the safe static page (helpers/careOrg.ts) */
   careDisabled: "care_disabled",
+  /** Escape hatch: true lets HMO staff change member data without two-step sign-in (helpers/careOrg.ts) */
+  careHmo2faOff: "care_hmo_2fa_off",
 } as const;
 
 export async function getOpsSetting<T>(ctx: QueryCtx, key: string, fallback: T): Promise<T> {

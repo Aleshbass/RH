@@ -126,6 +126,11 @@ export const careTables = {
       )
     ),
     createdFromApplicationId: v.optional(v.id("orgApplications")),
+    // Counters kept by the portal's writes, so pages never count 20,000 rows
+    rosterCount: v.optional(v.number()),
+    // Member places handed out in links (1 per member link, maxUses per cohort link), checked
+    // against commercial.pilotMemberCap
+    linkSeats: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -244,6 +249,22 @@ export const careTables = {
     removedBy: v.optional(v.id("users")),
   }).index("by_user", ["userId"]),
 
+  // An HMO's approved provider (P4 onboarding, CSV upload): where in-person and urgent care is
+  // pointed, by state. Replaced as a whole on each upload.
+  orgProviders: defineTable({
+    orgId: v.id("organisations"),
+    name: v.string(),
+    type: v.string(),
+    state: v.string(),
+    address: v.optional(v.string()),
+    phoneE164: v.optional(v.string()),
+    services: v.array(v.string()),
+    importBatchId: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_state", ["orgId", "state"]),
+
   // An HMO's member, from its roster (P4). Name and date of birth are optional (data minimisation).
   enrolees: defineTable({
     orgId: v.id("organisations"),
@@ -285,6 +306,7 @@ export const careTables = {
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_org", ["orgId", "createdAt"])
+    .index("by_org_kind", ["orgId", "kind"])
     .index("by_enrolee", ["enroleeId"]),
 
   // One member's run through a pathway. Pinned to the pathway version it started on.

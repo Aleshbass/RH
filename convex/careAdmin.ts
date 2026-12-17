@@ -172,6 +172,12 @@ export const getApplication = query({
             orgNumber: organisation.orgNumber,
             status: organisation.status,
             commercial: organisation.commercial ?? null,
+            careEnabled: organisation.careEnabled,
+            dpaAccepted: !!organisation.dpaAcceptedAt,
+            goLiveRequestedAt: organisation.goLiveRequestedAt ?? null,
+            goLiveApprovedAt: organisation.goLiveApprovedAt ?? null,
+            pathwaysEnabled: organisation.enabledPathwayIds.length,
+            onboardingDone: (organisation.onboarding ?? []).filter((s) => s.status === "done").map((s) => s.step),
           }
         : null,
       invites: invites.map((i) => ({
@@ -536,6 +542,61 @@ export const revokeInvite = mutation({
     const now = Date.now();
     await ctx.db.patch(invite._id, { revokedAt: now, revokedBy: user._id });
     await logCareAudit(ctx, { actorUserId: user._id, actorKind: "admin", orgId: invite.orgId, action: "invite_revoked", entity: "orgInvite", entityId: invite._id }, now);
+    return null;
+  },
+});
+
+// ── Go-live and kill switch (P4) ────────────────────────────────────────────────────────────────
+
+/**
+ * Switches an organisation's member links on: only Rehabify admins can, after the HMO asked
+ * (careHmo.requestGoLive). Sets status active_pilot and careEnabled.
+ */
+export const approveGoLive = mutation({
+  args: { orgId: v.id("organisations") },
+  handler: async (ctx, { orgId }) => {
+    const user = (await requireAdmin(ctx, "careAdmin:approveGoLive")).user;
+    const org = await ctx.db.get(orgId);
+    if (!org) throw new ConvexError("Organisation not found.");
+    if (!org.goLiveRequestedAt) throw new ConvexError("The HMO hasn't asked to go live yet.");
+    if (!org.dpaAcceptedAt) throw new ConvexError("The HMO hasn't accepted the data processing agreement.");
+    if (org.enabledPathwayIds.length === 0) throw new ConvexError("The HMO has no published pathway switched on.");
+    if (org.goLiveApprovedAt && org.careEnabled) return null;
+    const now = Date.now();
+    await ctx.db.patch(org._id, {
+      goLiveApprovedAt: org.goLiveApprovedAt ?? now,
+      goLiveApprovedBy: org.goLiveApprovedBy ?? user._id,
+      careEnabled: true,
+      status: org.status === "prospect" ? "active_pilot" : org.status,
+      updatedAt: now,
+    });
+    await logCareAudit(ctx, { actorUserId: user._id, actorKind: "admin", orgId: org._id, action: "go_live_approved", entity: "organisation", entityId: org.orgNumber }, now);
+    return null;
+  },
+});
+
+/** The organisation's own kill switch: off shows its members an "opening soon" page. */
+export const setOrgCareEnabled = mutation({
+  args: { orgId: v.id("organisations"), enabled: v.boolean(), suspend: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const user = (await requireAdmin(ctx, "careAdmin:setOrgCareEnabled")).user;
+    const org = await ctx.db.get(args.orgId);
+    if (!org) throw new ConvexError("Organisation not found.");
+    if (args.enabled && !org.goLiveApprovedAt) throw new ConvexError("Approve go-live first.");
+    const now = Date.now();
+    await ctx.db.patch(org._id, {
+      careEnabled: args.enabled,
+      status: args.suspend ? "suspended" : args.enabled && org.status === "suspended" ? "active_pilot" : org.status,
+      updatedAt: now,
+    });
+    await logCareAudit(ctx, {
+      actorUserId: user._id,
+      actorKind: "admin",
+      orgId: org._id,
+      action: args.enabled ? "org_care_enabled" : args.suspend ? "org_suspended" : "org_care_disabled",
+      entity: "organisation",
+      entityId: org.orgNumber,
+    }, now);
     return null;
   },
 });

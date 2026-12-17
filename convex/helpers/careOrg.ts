@@ -49,6 +49,27 @@ export async function requireOrgAccess(ctx: Ctx, orgId: Id<"organisations">, min
   return { user, org, membership };
 }
 
+export const TWO_FACTOR_NEEDED_HMO =
+  "Turn on two-step sign-in to do this. It protects your members' data. Go to Settings › Security in the portal.";
+
+/**
+ * requireOrgAccess for anything that changes the organisation or its members' data: also needs
+ * two-step sign-in (recorded from Clerk by /api/security/two-factor-sync), unless an admin has
+ * set the care_hmo_2fa_off escape hatch.
+ */
+export async function requireOrgWriter(ctx: Ctx, orgId: Id<"organisations">, minRole: OrgRole = "hmo_staff") {
+  const access = await requireOrgAccess(ctx, orgId, minRole);
+  const off = (await getOpsSetting<boolean>(ctx, OPS_KEYS.careHmo2faOff, false)) === true;
+  if (!off) {
+    const row = await ctx.db
+      .query("adminSecurity")
+      .withIndex("by_user", (q) => q.eq("userId", access.user._id))
+      .first();
+    if (!row?.twoFactorEnabled) throw new ConvexError(TWO_FACTOR_NEEDED_HMO);
+  }
+  return access;
+}
+
 /** An approved Rehabify physio whom an admin has allowed to work Care cases. */
 export async function requireCareClinician(ctx: Ctx): Promise<Doc<"users">> {
   const user = await getAuthenticatedUser(ctx);

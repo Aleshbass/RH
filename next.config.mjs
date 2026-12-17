@@ -249,6 +249,24 @@ const nextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],
       },
+      // Rehabify Care: member links (/care/<token>) and the HMO portal carry secrets or member data.
+      // Never cached, never indexed, and no referrer leaves the page (a token can't leak to another site).
+      {
+        source: '/care/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+      {
+        source: '/hmo/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
       // Service worker (app install + push): browsers must always fetch the latest copy
       {
         source: '/sw.js',
