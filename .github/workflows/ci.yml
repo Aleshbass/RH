@@ -54,7 +54,9 @@ jobs:
       (github.event_name == 'deployment_status' &&
        github.event.deployment_status.state == 'success' &&
        github.event.deployment.environment == 'Production')
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.53 can't install Chromium
+    # ("Playwright does not support chromium on ubuntu26.04-x64"). Unpin after upgrading Playwright.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       # Optional repo secret: a sk_test_ key for the partner API smoke test below
