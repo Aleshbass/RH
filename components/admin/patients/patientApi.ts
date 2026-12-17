@@ -157,6 +157,20 @@ export type Suggestions = {
   physios: SuggestedPhysio[]
 }
 
+/** Any physio found by name, phone, email or ID, with what doesn't fit (adminPatients:searchPhysios). */
+export type FoundPhysio = {
+  userId: Id<'users'>
+  name: string
+  imageUrl: string | null
+  rehabifyId: string | null
+  location: string | null
+  specializations: string[]
+  formats: string[]
+  canPair: boolean
+  fits: string[]
+  gaps: string[]
+}
+
 export type DetailsPatch = {
   patientId: Id<'users'>
   dateOfBirth?: string
@@ -250,6 +264,11 @@ export const patientApi = {
     { patientId: Id<'users'>; format: CareFormat; specialty?: string; withinDays?: number },
     Suggestions
   >('adminPatients:suggestPhysios'),
+  searchPhysios: makeFunctionReference<
+    'query',
+    { query: string; format?: CareFormat },
+    { physios: FoundPhysio[]; more: boolean; scanned: number; capped: boolean }
+  >('adminPatients:searchPhysios'),
   pairWithPhysio: makeFunctionReference<
     'mutation',
     { patientId: Id<'users'>; physiotherapistId: Id<'users'>; note?: string },

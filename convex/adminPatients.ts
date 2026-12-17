@@ -30,11 +30,12 @@ import { noteCareLinkForWellbeing } from "./wellbeing";
 import type { QueryCtx } from "./_generated/server";
 import { normalizePhone } from "./helpers/partnerShared";
 import { patientsByPhone } from "./helpers/whatsappLink";
-import { ensureUserNumbers } from "./helpers/rehabifyIds";
+import { ensureUserNumbers, findUserByRehabifyId } from "./helpers/rehabifyIds";
+import { matchesRehabifyId, parseRehabifyId } from "./helpers/rehabifyIdFormat";
 import { issueReceipt } from "./helpers/receipts";
 import { loadTariffs } from "./helpers/rehabifyPricing";
 import { prepaidSessionsUsed } from "./helpers/prepaidCare";
-import { isPhysioNetworkEligible } from "./physioSetup";
+import { isIndependentPractice, isPhysioNetworkEligible } from "./physioSetup";
 import { isRehabifyCare } from "./rehabifyFollowUps";
 import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId } from "../lib/rehabify-services";
 
@@ -526,6 +527,114 @@ export const suggestPhysios = action({
         };
       }),
     };
+  },
+});
+
+const PHYSIO_SEARCH_SCAN = 2000;
+const PHYSIO_SEARCH_LIMIT = 12;
+
+/**
+ * Find any physio by name, phone, email or RH-C ID, so the team can pair someone the suggestions
+ * don't show (they list only the best 8 live network physios). Each result says what doesn't fit,
+ * so the team decides with eyes open; the server still refuses suspended accounts.
+ */
+export const searchPhysios = query({
+  args: { query: v.string(), format: v.optional(format) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, "adminPatients:searchPhysios");
+    const term = args.query.trim();
+    if (term.length < 2) return { physios: [], more: false, scanned: 0, capped: false };
+
+    let found: Doc<"users">[] = [];
+    let scanned = 0;
+    let capped = false;
+    const rehabifyId = parseRehabifyId(term);
+    // An account or profile ID copied from their admin record
+    const userId = ctx.db.normalizeId("users", term);
+    const profileId = ctx.db.normalizeId("physiotherapistProfiles", term);
+    if (rehabifyId) {
+      const user = await findUserByRehabifyId(ctx, rehabifyId);
+      found = user ? [user] : [];
+    } else if (userId || profileId) {
+      const ownerId = userId ?? (profileId ? (await ctx.db.get(profileId))?.userId : undefined);
+      const user = ownerId ? await ctx.db.get(ownerId) : null;
+      found = user ? [user] : [];
+    } else if (term.includes("@")) {
+      const variants = Array.from(new Set([term, term.toLowerCase()]));
+      for (const email of variants) {
+        found.push(...(await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).take(5)));
+      }
+    } else {
+      const all = await ctx.db
+        .query("users")
+        .withIndex("by_role", (q) => q.eq("role", "physiotherapist"))
+        .order("desc")
+        .take(PHYSIO_SEARCH_SCAN + 1);
+      capped = all.length > PHYSIO_SEARCH_SCAN;
+      scanned = Math.min(all.length, PHYSIO_SEARCH_SCAN);
+      const words = norm(term).split(/\s+/).filter(Boolean);
+      const digits = term.replace(/\D/g, "");
+      // Phone: match on the last 10 digits so 0803…, 234803… and +234 803… all find the same person
+      const phoneTail = digits.length >= 6 && digits.length === term.replace(/[\s()+.-]/g, "").length ? digits.slice(-10) : null;
+      found = all.slice(0, PHYSIO_SEARCH_SCAN).filter((u) => {
+        // Digits only: their phone, or the number part of their RH-C ID ("100016")
+        if (phoneTail) return (u.phoneNumber ?? "").replace(/\D/g, "").includes(phoneTail) || matchesRehabifyId(u.staffNumber, term);
+        const hay = norm([u.firstName, u.lastName, u.email].filter(Boolean).join(" "));
+        return words.every((w) => hay.includes(w)) || matchesRehabifyId(u.staffNumber, term);
+      });
+    }
+
+    const seen = new Set<string>();
+    const physios = found.filter((u) => {
+      if (seen.has(u._id) || u.role !== "physiotherapist" || u.deletedAt || u.isDemo) return false;
+      seen.add(u._id);
+      return true;
+    });
+
+    const formatWord = args.format === "home_visit" ? "home visits" : args.format === "clinic" ? "clinic visits" : "video sessions";
+    const results = [];
+    for (const physio of physios.slice(0, PHYSIO_SEARCH_LIMIT)) {
+      const profile = await ctx.db
+        .query("physiotherapistProfiles")
+        .withIndex("by_user_id", (q) => q.eq("userId", physio._id))
+        .first();
+      const approval = await ctx.db
+        .query("accountApprovalStatus")
+        .withIndex("by_user_id", (q) => q.eq("userId", physio._id))
+        .first();
+      const clinic = profile?.clinicId ? await ctx.db.get(profile.clinicId) : null;
+      const suspended = isAccountSuspended(physio);
+      const formats = profile
+        ? profile.joyServiceModes && profile.joyServiceModes.length
+          ? [...profile.joyServiceModes]
+          : [...(profile.offersOnlineSessions !== false ? ["online"] : []), ...(profile.offersInPersonSessions ? ["home_visit"] : [])]
+        : [];
+
+      const fits: string[] = [];
+      const gaps: string[] = [];
+      if (suspended) gaps.push("Account suspended");
+      if (!profile) gaps.push("Hasn't finished their profile");
+      if (approval?.status !== "approved") gaps.push(approval?.status === "declined" ? "Declined" : "Not approved yet");
+      if (clinic || profile?.clinicId) gaps.push(`Works for ${clinic?.name ?? "a clinic"}`);
+      else if (isIndependentPractice(profile ?? null)) gaps.push("Own practice only (not Rehabify network)");
+      if (profile && !profile.isAvailableOnMarketplace) gaps.push("Hidden from Find a Physio");
+      if (args.format && profile) (formats.includes(args.format) ? fits : gaps).push(formats.includes(args.format) ? `Offers ${formatWord}` : `Doesn't list ${formatWord}`);
+      if (!gaps.length) fits.unshift("Rehabify network");
+
+      results.push({
+        userId: physio._id,
+        name: personName(physio, "Physiotherapist"),
+        imageUrl: physio.imageUrl ?? null,
+        rehabifyId: physio.staffNumber ?? null,
+        location: profile?.location ?? null,
+        specializations: (profile?.specializations ?? []).slice(0, 3),
+        formats,
+        canPair: !suspended,
+        fits,
+        gaps,
+      });
+    }
+    return { physios: results, more: physios.length > PHYSIO_SEARCH_LIMIT, scanned, capped };
   },
 });
 

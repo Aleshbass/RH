@@ -160,6 +160,7 @@ export const ADMIN_FUNCTION_PAGES: Readonly<Record<string, readonly number[] | "
   "adminPatients:prepaidSessions": [20, 22, 28, 37, 38, 76],
   "adminPatients:record": [20, 22, 28, 37, 38, 76],
   "adminPatients:recordPrepaidSessions": [20, 22, 28, 37, 38, 76],
+  "adminPatients:searchPhysios": [20, 22, 28, 37, 38, 76],
   "adminPatients:updateDetails": [20, 22, 28, 37, 38, 76],
   "adminReferrals:assignPhysiotherapistToReferral": [22],
   "adminReferrals:assignReferralToClinic": [22],
