@@ -4,12 +4,8 @@
  */
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import {
-  getCareFlags,
-  logCareAudit,
-  requireOrgAccess,
-  requireRole,
-} from "./helpers/careOrg";
+import { getCareFlags, logCareAudit, requireOrgAccess } from "./helpers/careOrg";
+import { requireAdmin } from "./helpers/partnerAccess";
 import { isApproved } from "./helpers/careAccess";
 import { OPS_KEYS, getOpsSetting, setOpsSetting } from "./helpers/opsSettings";
 import { auditAdminCall } from "./helpers/adminAudit";
@@ -78,7 +74,7 @@ export const getOrganisation = query({
 export const adminCareFlags = query({
   args: {},
   handler: async (ctx) => {
-    await requireRole(ctx, "partnerships_manager", "careOrgs:adminCareFlags");
+    await requireAdmin(ctx, "careOrgs:adminCareFlags");
     return {
       careSafeMode: (await getOpsSetting<boolean>(ctx, OPS_KEYS.careSafeMode, false)) === true,
       careDisabled: (await getOpsSetting<boolean>(ctx, OPS_KEYS.careDisabled, false)) === true,
@@ -93,7 +89,7 @@ export const adminCareFlags = query({
 export const adminSetCareFlag = mutation({
   args: { flag: v.union(v.literal("care_safe_mode"), v.literal("care_disabled")), value: v.boolean() },
   handler: async (ctx, args) => {
-    const admin = await requireRole(ctx, "partnerships_manager", "careOrgs:adminSetCareFlag");
+    const admin = (await requireAdmin(ctx, "careOrgs:adminSetCareFlag")).user;
     await auditAdminCall(ctx, "careOrgs:adminSetCareFlag", args);
     const key = args.flag === "care_safe_mode" ? OPS_KEYS.careSafeMode : OPS_KEYS.careDisabled;
     await setOpsSetting(ctx, key, args.value, admin._id);
@@ -113,7 +109,7 @@ export const adminSetCareFlag = mutation({
 export const adminSetCareClinician = mutation({
   args: { userId: v.id("users"), active: v.boolean() },
   handler: async (ctx, args) => {
-    const admin = await requireRole(ctx, "partnerships_manager", "careOrgs:adminSetCareClinician");
+    const admin = (await requireAdmin(ctx, "careOrgs:adminSetCareClinician")).user;
     await auditAdminCall(ctx, "careOrgs:adminSetCareClinician", args);
     const physio = await ctx.db.get(args.userId);
     if (args.active && (!physio || physio.role !== "physiotherapist" || !(await isApproved(ctx, args.userId)))) {

@@ -149,7 +149,7 @@ async function sendEmails(appRef: string, form: ReturnType<typeof applicationSub
           ["Phone", link(safe.phone, `tel:${safe.phone}`)],
           ["Documents", String(form.documents.length)],
         ]),
-        actions(button("Review in admin", `${publicAppUrl()}/dashboard/admin/partnerships?tab=hmo`)),
+        actions(button("Review in admin", `${publicAppUrl()}/dashboard/admin/hmo-partners`)),
       ].join(""),
       signOff: false,
       safetyNote: false,

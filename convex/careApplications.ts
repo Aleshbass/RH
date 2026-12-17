@@ -202,7 +202,7 @@ export const insertApplication = internalMutation({
     await notifyAllAdmins(ctx, {
       title: "New HMO partnership application",
       body: `${args.organisation.name} applied to partner with Rehabify Care (${appRef}).`,
-      link: "/dashboard/admin/partnerships?tab=hmo",
+      link: "/dashboard/admin/hmo-partners",
       type: "system_alert",
       priority: "high",
     });

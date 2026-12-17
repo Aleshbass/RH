@@ -78,7 +78,7 @@ function sameText(a: string, b: string) {
 export async function privateFileUrl(
   ctx: StorageReader,
   storageId: Id<"_storage">,
-  options: { name?: string | null; download?: boolean } = {}
+  options: { name?: string | null; download?: boolean; ttlMs?: number } = {}
 ): Promise<string | null> {
   const site = process.env.CONVEX_SITE_URL;
   const secret = linkSecret();
@@ -90,8 +90,10 @@ export async function privateFileUrl(
     if (meta.size > MAX_SERVED_BYTES) return await ctx.storage.getUrl(storageId);
   }
 
-  // Signed for the hour (the same page keeps the same link): it works for one to two hours
-  const exp = (await signingHour(ctx.db)) + 2 * HOUR;
+  // Signed for the hour (the same page keeps the same link): it works for one to two hours.
+  // `ttlMs` asks for a short link instead, from a mutation that logs each open (Rehabify Care
+  // application documents: five minutes).
+  const exp = options.ttlMs ? Date.now() + options.ttlMs : (await signingHour(ctx.db)) + 2 * HOUR;
   const name = (options.name ?? "").replace(/[\r\n"]/g, " ").trim().slice(0, 120);
   const download = Boolean(options.download);
   const params = new URLSearchParams({ id: storageId, exp: String(exp), sig: await sign(secret, payloadOf(storageId, exp, name, download)) });
