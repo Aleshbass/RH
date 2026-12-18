@@ -49,7 +49,8 @@ async function seeded(opts: { demo?: boolean; definition?: unknown; birthYear?: 
       isDemo: !!opts.demo,
       sessionExpiresAt: now + 3_600_000,
       verifiedAt: now,
-      verifiedMethod: "whatsapp" as const,
+      // A sales demo link skips the phone check (careMember.beginSession)
+      verifiedMethod: opts.demo ? ("none" as const) : ("whatsapp" as const),
       reverifyRequired: opts.reverify ? true : undefined,
       birthYear: opts.demo ? undefined : opts.birthYear ?? 1985,
       eventSeq: 0,

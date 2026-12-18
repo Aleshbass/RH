@@ -19,7 +19,7 @@ import { requireAdmin } from "./helpers/partnerAccess";
 import { logCareAudit } from "./helpers/careOrg";
 import { pathwayDefinitionSchema, type PathwayDefinition } from "../lib/care/engine";
 import { hasLintErrors, lintScript } from "../lib/care/clips/lint";
-import { clipHash, DEFAULT_HEYGEN_ENGINE, DEFAULT_USD_PER_SECOND, estimateClip, JOY_LOOK, JOY_VOICE } from "../lib/care/clips/vendors";
+import { clipHash, DEFAULT_HEYGEN_ENGINE, estimateClip, JOY_LOOK, JOY_VOICE, usdPerSecondFor } from "../lib/care/clips/vendors";
 import { pronunciationVersion } from "../lib/care/clips/pronunciation";
 import { allChecksTicked, QA_CHECKS } from "../lib/care/clips/qa";
 import { AI_DISCLOSURE_LINE } from "../lib/care/clips/lint";
@@ -34,13 +34,14 @@ const ASPECT = "9:16";
 
 export function clipConfig() {
   const num = (s: string | undefined, d: number) => (s && Number.isFinite(Number(s)) && Number(s) > 0 ? Number(s) : d);
+  const engine = process.env.HEYGEN_ENGINE?.trim() || DEFAULT_HEYGEN_ENGINE;
   return {
     provider: (process.env.VIDEO_PROVIDER?.trim() === "heygen" ? "heygen" : "mock") as "heygen" | "mock",
     // Cloudinary until Cloudflare Stream storage is bought (owner, 18 Dec 2026)
     host: (process.env.VIDEO_HOST?.trim() === "stream" ? "stream" : "cloudinary") as "stream" | "cloudinary",
-    engine: process.env.HEYGEN_ENGINE?.trim() || DEFAULT_HEYGEN_ENGINE,
+    engine,
     capUsd: num(process.env.VIDEO_MONTHLY_BUDGET_USD, 20),
-    usdPerSecond: num(process.env.HEYGEN_USD_PER_SECOND, DEFAULT_USD_PER_SECOND),
+    usdPerSecond: num(process.env.HEYGEN_USD_PER_SECOND, usdPerSecondFor(engine)),
   };
 }
 
@@ -136,9 +137,9 @@ export const adminClipStudio = query({
       provider: cfg.provider,
       host: cfg.host,
       engine: cfg.engine,
-      budget: { monthUsd: await monthSpendUsd(ctx, now), capUsd: cfg.capUsd, confirmOverUsd: CONFIRM_OVER_USD },
+      budget: { monthUsd: await monthSpendUsd(ctx, now), capUsd: cfg.capUsd, confirmOverUsd: CONFIRM_OVER_USD, usdPerSecond: cfg.usdPerSecond },
       avatar: avatar
-        ? { id: avatar._id, personaName: avatar.personaName, provider: avatar.provider, lookId: avatar.providerAvatarId, voiceId: avatar.voiceId, provenance: avatar.provenance, disclosureText: avatar.disclosureText, sourceNotes: avatar.sourceNotes ?? null }
+        ? { id: avatar._id, personaName: avatar.personaName, provider: avatar.provider, lookId: avatar.providerAvatarId, voiceId: avatar.voiceId, provenance: avatar.provenance, disclosureText: avatar.disclosureText, sourceNotes: avatar.sourceNotes ?? null, current: avatar.providerAvatarId === JOY_LOOK.lookId, currentLookName: JOY_LOOK.name }
         : null,
       versions,
       checks: QA_CHECKS,
@@ -193,19 +194,24 @@ export const adminSaveScript = mutation({
   },
 });
 
-/** Records Joy's avatar (provenance is required before any clip is made). */
+/**
+ * Records Joy's avatar (provenance is required before any clip is made). When the chosen look
+ * changes (lib/care/clips/vendors.ts JOY_LOOK), the old record is retired and the new one recorded;
+ * clips made with the old look stop matching and are made again.
+ */
 async function registerJoyAvatar(ctx: MutationCtx, adminId: Id<"users"> | undefined) {
   const existing = await activeAvatar(ctx);
-  if (existing) return { avatarId: existing._id, created: false };
+  if (existing && existing.providerAvatarId === JOY_LOOK.lookId) return { avatarId: existing._id, created: false };
+  if (existing) await ctx.db.patch(existing._id, { active: false });
   const avatarId = await ctx.db.insert("avatars", {
     provider: JOY_LOOK.provider,
     providerAvatarId: JOY_LOOK.lookId,
     voiceProvider: "elevenlabs",
     voiceId: JOY_VOICE.id,
     personaName: "Joy",
-    provenance: "ai_generated_fictional",
+    provenance: JOY_LOOK.provenance,
     disclosureText: AI_DISCLOSURE_LINE,
-    sourceNotes: `HeyGen public AI photo avatar "${JOY_LOOK.name}" (not a real person; HeyGen's standard commercial licence for API users). Voice: ElevenLabs Adeola "Warm, Engaging and Soft". Chosen 18 Dec 2026 at the owner's request for a dark-skinned Black African guide.`,
+    sourceNotes: `HeyGen studio avatar "${JOY_LOOK.name}": a real presenter who licensed her likeness to HeyGen (HeyGen's standard commercial licence for API users), in nurse scrubs, chosen by the owner on 18 Dec 2026. The intro says Joy is an AI guide, not a clinician. Voice: ElevenLabs Adeola "Warm, Engaging and Soft" (English); YarnGPT for Yoruba, Pidgin, Igbo and Hausa.`,
     active: true,
     createdAt: Date.now(),
     createdBy: adminId,

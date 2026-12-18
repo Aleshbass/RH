@@ -4,13 +4,15 @@
  * "test" in names: the admin test-account sweep looks for them (adminCleanup.ts).
  */
 
-export type AccountKey = "owner" | "clinician" | "frontdesk" | "solo" | "patient";
+export type AccountKey = "owner" | "clinician" | "frontdesk" | "solo" | "patient" | "hmo";
 
-export const ACCOUNTS: { key: AccountKey; role: "clinic_owner" | "physiotherapist" | "clinic_staff" | "patient"; first: string; last: string; label: string; what: string }[] = [
+// The HMO admin has no platform role: HMO staff are users with an organisation membership (careDemo.ts)
+export const ACCOUNTS: { key: AccountKey; role?: "clinic_owner" | "physiotherapist" | "clinic_staff" | "patient"; first: string; last: string; label: string; what: string }[] = [
   { key: "owner", role: "clinic_owner", first: "Funmilayo", last: "Adeyemi", label: "Clinic owner", what: "Harbour Physio & Sports Clinic: diary, patients, billing, team, reports" },
   { key: "clinician", role: "physiotherapist", first: "Tunde", last: "Bakare", label: "Clinic physiotherapist", what: "A clinician at the clinic: today's visits, notes, programmes" },
   { key: "frontdesk", role: "clinic_staff", first: "Grace", last: "Okafor", label: "Front desk", what: "Bookings, payments and arrivals at the clinic" },
   { key: "solo", role: "physiotherapist", first: "Kemi", last: "Lawal", label: "Independent physiotherapist", what: "Her own practice: patients, booking page, billing, packages, HMO" },
+  { key: "hmo", first: "Ngozi", last: "Okonkwo", label: "HMO admin", what: "Crestline Health HMO's Rehabify Care portal: members, links, pathways, analytics" },
   { key: "patient", role: "patient", first: "Chidi", last: "Nwosu", label: "Patient", what: "Kemi's patient: visits, exercise programme, check-ins, shared notes, invoices" },
 ];
 

@@ -121,6 +121,7 @@ import type * as careCircle from "../careCircle.js";
 import type * as careClips from "../careClips.js";
 import type * as careClipsNode from "../careClipsNode.js";
 import type * as careClipsWebhooks from "../careClipsWebhooks.js";
+import type * as careDemo from "../careDemo.js";
 import type * as careHmo from "../careHmo.js";
 import type * as careMember from "../careMember.js";
 import type * as careMoments from "../careMoments.js";
@@ -617,6 +618,7 @@ declare const fullApi: ApiFromModules<{
   careClips: typeof careClips;
   careClipsNode: typeof careClipsNode;
   careClipsWebhooks: typeof careClipsWebhooks;
+  careDemo: typeof careDemo;
   careHmo: typeof careHmo;
   careMember: typeof careMember;
   careMoments: typeof careMoments;

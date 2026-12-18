@@ -59,8 +59,19 @@ export async function branding(ctx: Ctx, org: Doc<"organisations"> | null) {
   };
 }
 
-/** The pathway version an organisation's new sessions start on: its first enabled, published one. */
+/**
+ * The pathway version an organisation's new sessions start on: its first enabled, published one.
+ * The sales demo HMO (organisations.isDemo, careDemo.ts) runs the newest version, signed off or
+ * not, like the public demo: its members and sessions are demo rows.
+ */
 async function pathwayVersionFor(ctx: Ctx, org: Doc<"organisations">): Promise<Id<"pathwayVersions"> | null> {
+  if (org.isDemo) {
+    for (const id of org.enabledPathwayIds) {
+      const newest = await ctx.db.query("pathwayVersions").withIndex("by_pathway", (q) => q.eq("pathwayId", id)).order("desc").first();
+      if (newest) return newest._id;
+    }
+    return null;
+  }
   for (const id of org.enabledPathwayIds) {
     const p = await ctx.db.get(id);
     const version = p?.latestPublishedVersionId ? await ctx.db.get(p.latestPublishedVersionId) : null;
@@ -224,7 +235,7 @@ export const beginSession = mutation({
       pathwayVersionId,
       status: "consented",
       locale,
-      isDemo: false,
+      isDemo: org.isDemo === true,
       sessionTokenHash: args.sessionTokenHash,
       sessionExpiresAt: now + SESSION_TTL_MS,
       birthYear: args.birthYear,
@@ -383,7 +394,8 @@ export const storeVerificationInternal = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const session = await requireMemberSession(ctx, args.sessionToken, now);
-    if (session.isDemo) throw new ConvexError("Demos don't need a phone check.");
+    // The public demo skips the phone check; the demo HMO's members do it for real
+    if (session.isDemo && session.verifiedMethod === "none") throw new ConvexError("Demos don't need a phone check.");
     if (session.verifiedAt && !session.reverifyRequired) throw new ConvexError("Your number is already confirmed.");
     if (session.status !== "consented" && !session.reverifyRequired) throw new ConvexError(SESSION_ENDED);
 
@@ -545,6 +557,7 @@ async function completeVerification(
       onboarded: false,
       recordOnly: true,
       phoneNumber: verification.phoneE164,
+      ...(org.isDemo ? { isDemo: true } : {}),
     });
     await ensureUserNumbers(ctx, patientId);
   }
@@ -623,6 +636,7 @@ export const purgeDemoSessions = internalMutation({
       for (const e of await ctx.db.query("careEvents").withIndex("by_session_seq", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(e._id);
       for (const c of await ctx.db.query("careCases").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
       for (const c of await ctx.db.query("careConsents").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
+      for (const c of await ctx.db.query("careVerifications").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
       await ctx.db.delete(s._id);
     }
     return { deleted: old.length };

@@ -28,6 +28,7 @@ import {
   type SignupIntent,
 } from '@/lib/auth/signupIntent';
 import { RehabifySplash } from '@/components/brand/RehabifyLoader';
+import { hmoRefs } from '@/components/hmo/refs';
 
 type OnboardingRole = Exclude<UserRole, 'admin'>;
 
@@ -67,6 +68,8 @@ function RoleSelectionContent() {
   const updateUserRole = useMutation(api.users.updateUserRole);
   const currentUser = useQuery(api.users.getMyUser);
   const partnerData = useQuery(api.partners.getCurrentUserPartner, isSignedIn ? {} : 'skip');
+  // HMO staff (Rehabify Care) have no platform role: their organisation's portal is home
+  const hmoOrgs = useQuery(hmoRefs.myPortalOrgs, isSignedIn ? {} : 'skip');
   // Admins can pause new registrations per role (/dashboard/admin/system); the server enforces it too
   const platform = useQuery(api.platformSettings.getPublicPlatformStatus);
   const isPaused = (role: OnboardingRole) => {
@@ -145,7 +148,7 @@ function RoleSelectionContent() {
     }
 
     // Wait for the account (created just after sign-up) and everything that decides where it goes
-    if (!currentUser || platform === undefined || partnerData === undefined || remembered === undefined || !clerkUserLoaded) return;
+    if (!currentUser || platform === undefined || partnerData === undefined || hmoOrgs === undefined || remembered === undefined || !clerkUserLoaded) return;
     decidedRef.current = true;
 
     // A pending patient invitation comes first. Invites are only for new or patient accounts;
@@ -186,11 +189,17 @@ function RoleSelectionContent() {
       return;
     }
 
+    // Works for an HMO and is nothing else on Rehabify: the HMO portal
+    if (!currentUser.role && hmoOrgs && hmoOrgs.length > 0) {
+      router.replace('/hmo');
+      return;
+    }
+
     const known = remembered ?? metadataIntent;
     if (known) applyIntent(known);
     else setShowPicker(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decides once, when everything has loaded
-  }, [authLoaded, isSignedIn, currentUser, platform, partnerData, remembered, clerkUserLoaded, metadataIntent, urlIntent, router]);
+  }, [authLoaded, isSignedIn, currentUser, platform, partnerData, hmoOrgs, remembered, clerkUserLoaded, metadataIntent, urlIntent, router]);
 
   if (!showPicker || loadingIntent) {
     const settingUp = loadingIntent ? SIGNUP_INTENTS[loadingIntent].chip.toLowerCase() : null;

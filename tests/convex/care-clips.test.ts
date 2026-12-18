@@ -121,7 +121,7 @@ describe("making a real clip", () => {
     expect(r).toMatchObject({ queued: 1, reused: 0 });
 
     let clip = await clipOf(t, "intro");
-    expect(clip).toMatchObject({ status: "generating", stage: "render", providerJobId: expect.stringMatching(/^vid_/), engine: "avatar_iv" });
+    expect(clip).toMatchObject({ status: "generating", stage: "render", providerJobId: expect.stringMatching(/^vid_/), engine: "avatar_iii" });
     expect(clip.speech).toMatchObject({ ok: true, match: 1 });
     expect(clip.cues!.length).toBeGreaterThan(3);
     expect(clip.cues!.map((c) => c.t).join(" ")).toBe(clip.scriptText);
@@ -132,7 +132,7 @@ describe("making a real clip", () => {
 
     await t.action(node.pollClip, { clipId: clip._id });
     clip = await clipOf(t, "intro");
-    expect(clip).toMatchObject({ stage: "host", streamUid: UID, costUsd: 0.58 });
+    expect(clip).toMatchObject({ stage: "host", streamUid: UID, costUsd: 0.25 });
     expect((await ledger(t)).filter((l) => l.kind === "actual")).toHaveLength(1);
 
     await t.action(node.pollClip, { clipId: clip._id });
@@ -147,7 +147,7 @@ describe("making a real clip", () => {
 
     const studio = await asAdmin.query(clips.adminClipStudio, { versionId });
     expect(studio.nodes.find((n: { nodeId: string }) => n.nodeId === "intro")).toMatchObject({ upToDate: true, clip: { status: "ready" } });
-    expect(studio.budget.monthUsd).toBe(0.58);
+    expect(studio.budget.monthUsd).toBe(0.25);
 
     await expect(asAdmin.mutation(clips.adminApproveClip, { clipId: clip._id, reviewerName: "Mary", checks: ALL_CHECKS.slice(1) })).rejects.toThrow("Tick every check");
     await expect(asAdmin.mutation(clips.adminApproveClip, { clipId: clip._id, reviewerName: " ", checks: ALL_CHECKS })).rejects.toThrow("reviewer");
@@ -225,7 +225,7 @@ describe("protecting quality and money", () => {
     await makeIntro(t, asAdmin, versionId);
     const clip = await clipOf(t, "intro");
     await t.action(node.pollClip, { clipId: clip._id });
-    expect(await clipOf(t, "intro")).toMatchObject({ status: "failed", costUsd: 0.58, error: expect.stringMatching(/buy Stream storage/) });
+    expect(await clipOf(t, "intro")).toMatchObject({ status: "failed", costUsd: 0.25, error: expect.stringMatching(/buy Stream storage/) });
 
     world.copyError = null;
     const r = await asAdmin.mutation(clips.adminRetakeClip, { clipId: clip._id });
@@ -270,7 +270,7 @@ describe("protecting quality and money", () => {
     const avatar = (await asAdmin.mutation(clips.adminRegisterJoyAvatar, {})) as { created: boolean };
     expect(avatar.created).toBe(true);
     const row = await t.run((ctx) => ctx.db.query("avatars").first());
-    expect(row).toMatchObject({ provenance: "ai_generated_fictional", voiceId: "tMe86XfyOYDzkWDEk6AQ", personaName: "Joy" });
+    expect(row).toMatchObject({ provenance: "real_person_with_consent", providerAvatarId: "Judy_Nurse_Front_public", voiceId: "tMe86XfyOYDzkWDEk6AQ", personaName: "Joy" });
   });
 
   it("lints saved scripts and skips ones that need fixing", async () => {
@@ -292,7 +292,7 @@ describe("Cloudinary as the host (the default until Stream storage is bought)", 
     expect(clip.host).toBe("cloudinary");
     await t.action(node.pollClip, { clipId: clip._id });
     let now = await clipOf(t, "intro");
-    expect(now).toMatchObject({ stage: "host", hostId: `v1797559999/rehabify-care/clips/${clip._id}`, costUsd: 0.58 });
+    expect(now).toMatchObject({ stage: "host", hostId: `v1797559999/rehabify-care/clips/${clip._id}`, costUsd: 0.25 });
     const upload = calls.find((c) => c.url.includes("api.cloudinary.com"))!;
     expect(upload.body).toMatchObject({ file: world.videoUrl, public_id: `rehabify-care/clips/${clip._id}`, eager: "sp_auto/m3u8", signature: expect.stringMatching(/^[a-f0-9]{40}$/) });
     expect(hits("/stream/copy")).toBe(0);

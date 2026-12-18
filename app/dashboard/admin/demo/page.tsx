@@ -7,6 +7,8 @@ import { format, formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import { Copy, ExternalLink, Loader2, PlayCircle, RotateCcw } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { NewTag } from '@/components/common/NewTag'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AdminPage, EmptyState, PageHeader, Panel, StatusBadge } from '@/components/admin/ui'
 
@@ -20,7 +22,19 @@ type DemoStatus = {
   counts: { patients: number; visits: number; notes: number; invoices: number }
   signups: { name: string; email: string; role: string }[]
   signupLink: { url: string; expiresAt: number } | null
+  care: CareDemo | null
 }
+type CareDemo = {
+  orgName: string
+  portalUrl: string
+  memberLinks: { name: string; ref: string; url: string; presenter: boolean }[]
+  cohortUrl: string | null
+  publicDemoUrl: string
+  presenterPhone: string | null
+}
+
+/** When the Rehabify Care demo went live (the "New" tag shows for 72 hours) */
+const CARE_DEMO_SINCE = '2026-12-18T12:00:00Z'
 
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 const statusRef = makeFunctionReference<'query', Record<string, never>, DemoStatus>('demo:status')
@@ -28,6 +42,95 @@ const setUpRef = makeFunctionReference<'action', Record<string, never>, { accoun
 const resetRef = makeFunctionReference<'action', Record<string, never>, { started: boolean }>('demo:reset')
 const linkRef = makeFunctionReference<'action', { account: string }, { url: string; name: string; minutes: number }>('demo:loginLink')
 const signupLinkRef = makeFunctionReference<'mutation', Record<string, never>, { url: string; expiresAt: number }>('demo:makeSignupLink')
+const presenterPhoneRef = makeFunctionReference<'mutation', { phone: string }, { phone: string | null }>('demo:setCarePresenterPhone')
+
+const copy = (text: string, done = 'Link copied') => void navigator.clipboard.writeText(text).then(() => toast.success(done))
+
+/** Rehabify Care: the demo HMO, its member links and the presenter's number for the real phone check */
+function CareDemoPanel({ care, onOpenHmo, opening }: { care: CareDemo | null; onOpenHmo: () => void; opening: boolean }) {
+  const savePhone = useMutation(presenterPhoneRef)
+  const [phone, setPhone] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const value = phone ?? care?.presenterPhone ?? ''
+
+  if (!care) {
+    return (
+      <Panel title={<span className="inline-flex items-center gap-2">Rehabify Care (HMO) <NewTag since={CARE_DEMO_SINCE} /></span>}>
+        <p className="px-5 pb-5 text-sm text-neutral-500 sm:px-6">Press Reset now (or Set up) to build the demo HMO.</p>
+      </Panel>
+    )
+  }
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      const res = await savePhone({ phone: value })
+      setPhone(null)
+      toast.success(res.phone ? 'Saved: member 1 now uses this number' : 'Number cleared')
+    } catch (err) {
+      toast.error((err as { data?: string })?.data ?? 'Couldn’t save the number.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const row = (label: string, url: string, note?: string) => (
+    <li key={url} className="flex flex-wrap items-center gap-2 px-5 py-3 sm:px-6">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">{label}</p>
+        {note && <p className="text-xs text-neutral-500">{note}</p>}
+      </div>
+      <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => copy(url, 'Link copied: open it on a phone or in a private window')}>
+        <Copy className="h-3.5 w-3.5" /> Copy
+      </Button>
+      <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}>
+        <ExternalLink className="h-3.5 w-3.5" /> Open
+      </Button>
+    </li>
+  )
+
+  return (
+    <Panel
+      title={<span className="inline-flex items-center gap-2">Rehabify Care (HMO) <NewTag since={CARE_DEMO_SINCE} /></span>}
+      description={`${care.orgName} is a made-up HMO, live and set up, with six members. Show the HMO portal as the HMO admin, then a member's check on a phone. Each member link works once: Reset now gives fresh ones. Members run the newest pathway even before clinical sign-off (demo only); real HMOs only ever get the signed-off version.`}
+      actions={
+        <Button size="sm" className="gap-1.5" disabled={opening} onClick={onOpenHmo}>
+          {opening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />}
+          Open HMO portal
+        </Button>
+      }
+    >
+      <div className="space-y-2 px-5 pb-4 sm:px-6">
+        <p className="text-xs font-medium text-neutral-500">Your WhatsApp number (for the real &ldquo;Verify with WhatsApp&rdquo; step)</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={value}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="0803 123 4567"
+            inputMode="tel"
+            className="h-9 max-w-[220px]"
+            aria-label="Presenter WhatsApp number"
+          />
+          <Button size="sm" variant="outline" className="h-9" disabled={saving || phone === null} onClick={() => void save()}>
+            {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            Save
+          </Button>
+        </div>
+        <p className="text-xs text-neutral-500">
+          It goes on member 1 ({care.memberLinks[0]?.name ?? 'the first member'}) only, and stays for later resets. The other members have made-up numbers, so use the link
+          for member 1 when recording.
+        </p>
+      </div>
+      <ul className="divide-y divide-black/[0.05] border-t border-black/[0.05] dark:divide-white/[0.06] dark:border-white/[0.06]">
+        {care.memberLinks.map((m) =>
+          row(`${m.name} · ${m.ref}`, m.url, m.presenter ? (care.presenterPhone ? 'Uses your number: record with this one' : 'Add your number above to verify for real') : 'Made-up number: the code can’t arrive')
+        )}
+        {care.cohortUrl && row('Cohort link · Ikeja office staff', care.cohortUrl, 'Anyone on the roster can use it (asks for the member ID)')}
+        {row('Public demo (no HMO, no phone check)', care.publicDemoUrl, 'The same check for anyone, with a demo banner')}
+      </ul>
+    </Panel>
+  )
+}
 
 const GUIDE: { title: string; points: string[] }[] = [
   {
@@ -287,6 +390,10 @@ export default function AdminDemoPage() {
               ))}
             </dl>
           </Panel>
+          <CareDemoPanel care={status.care} opening={busy === 'hmo'} onOpenHmo={() => {
+            const hmo = status.accounts.find((a) => a.key === 'hmo')
+            if (hmo) void open(hmo)
+          }} />
         </>
       )}
     </AdminPage>

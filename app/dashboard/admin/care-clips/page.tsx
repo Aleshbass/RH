@@ -52,8 +52,8 @@ type Studio = {
   provider: 'heygen' | 'mock'
   host: 'cloudinary' | 'stream'
   engine: string
-  budget: { monthUsd: number; capUsd: number; confirmOverUsd: number }
-  avatar: { personaName: string; provider: string; lookId: string; voiceId: string; provenance: string; disclosureText: string; sourceNotes: string | null } | null
+  budget: { monthUsd: number; capUsd: number; confirmOverUsd: number; usdPerSecond: number }
+  avatar: { personaName: string; provider: string; lookId: string; voiceId: string; provenance: string; disclosureText: string; sourceNotes: string | null; current: boolean; currentLookName: string } | null
   versions: { id: Id<'pathwayVersions'>; label: string; status: string }[]
   checks: readonly { id: string; label: string }[]
   version: { id: Id<'pathwayVersions'>; version: string; status: string; valid: boolean } | null
@@ -178,9 +178,14 @@ export default function ClipStudioPage() {
             {studio.avatar ? (
               <>
                 <p>
-                  <span className="font-semibold">{studio.avatar.personaName}</span> · {studio.avatar.provenance === 'ai_generated_fictional' ? 'AI-generated, fictional' : 'real person, with consent'}
+                  <span className="font-semibold">{studio.avatar.personaName}</span> · {studio.avatar.provenance === 'ai_generated_fictional' ? 'AI-generated, fictional' : 'real presenter, licensed through HeyGen'}
                 </p>
                 <p className="text-neutral-600 dark:text-neutral-300">{studio.avatar.sourceNotes}</p>
+                {!studio.avatar.current && (
+                  <Button size="sm" onClick={() => registerAvatar({}).then(() => toast.success(`Joy is now ${studio.avatar?.currentLookName}`), (e) => toast.error(errorText(e)))}>
+                    Switch Joy to {studio.avatar.currentLookName}
+                  </Button>
+                )}
               </>
             ) : (
               <>
@@ -229,7 +234,7 @@ export default function ClipStudioPage() {
         title={`Make ${confirming?.count ?? 0} clip${confirming?.count === 1 ? '' : 's'}?`}
         description={
           confirming
-            ? `About ${usd(confirming.usd)} on HeyGen (measured: $0.038 a second). This month so far: ${usd(studio.budget.monthUsd)} of ${usd(studio.budget.capUsd)}. Identical clips made before are reused at no cost.`
+            ? `About ${usd(confirming.usd)} on HeyGen (about ${studio.budget.usdPerSecond.toFixed(3)} a second). This month so far: ${usd(studio.budget.monthUsd)} of ${usd(studio.budget.capUsd)}. Identical clips made before are reused at no cost.`
             : undefined
         }
         confirmLabel="Make them"

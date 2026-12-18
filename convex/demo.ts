@@ -22,6 +22,8 @@ import { getOpsSetting, OPS_KEYS, setOpsSetting } from "./helpers/opsSettings";
 import { DEMO_EMAIL_DOMAIN } from "./helpers/demo";
 import { publicAppUrl } from "./helpers/appUrl";
 import { randomString } from "./helpers/partnerShared";
+import { normalizeNigerianPhone } from "../lib/care/hmoApplication";
+import { CARE_DEMO_MEMBERS, CARE_DEMO_ORG, seedCareDemo, wipeCareDemoStep } from "./careDemo";
 import {
   ACCOUNTS,
   CLINIC,
@@ -54,6 +56,13 @@ type DemoState = {
   signupCodes?: { code: string; expiresAt: number }[];
   /** Accounts made through those links: deleted (sign-in too) by the next reset */
   signupUserIds?: Id<"users">[];
+  /** Rehabify Care demo (careDemo.ts): the HMO, its member links (demo-only tokens) and the presenter's number */
+  care?: {
+    orgId?: Id<"organisations">;
+    links?: { name: string; ref: string; token: string }[];
+    cohortToken?: string;
+    presenterPhone?: string;
+  };
 };
 
 const SIGNUP_LINK_HOURS = 3;
@@ -120,6 +129,16 @@ export const status = query({
       clinicName: clinic?.name ?? null,
       accounts,
       counts: { patients: patientIds.length, visits, notes, invoices },
+      care: state.care?.orgId
+        ? {
+            orgName: CARE_DEMO_ORG.name,
+            portalUrl: `${publicAppUrl()}/hmo/${state.care.orgId}`,
+            memberLinks: (state.care.links ?? []).map((l, i) => ({ name: l.name, ref: l.ref, url: `${publicAppUrl()}/care/${l.token}`, presenter: i === 0 })),
+            cohortUrl: state.care.cohortToken ? `${publicAppUrl()}/care/${state.care.cohortToken}` : null,
+            publicDemoUrl: `${publicAppUrl()}/care/demo`,
+            presenterPhone: state.care.presenterPhone ?? null,
+          }
+        : null,
     };
   },
 });
@@ -173,9 +192,22 @@ const signupTargetsRef = makeFunctionReference<"query", Record<string, never>, {
 const deleteLoginRef = makeFunctionReference<"action", { clerkId: string }, unknown>("users:deleteClerkLogin");
 const seedRef = makeFunctionReference<
   "mutation",
-  { clerkIds: Record<string, string> },
-  { clinicId: Id<"clinics">; userIds: Id<"users">[]; physioIds: Id<"users">[]; accountUserIds: Record<string, Id<"users">> }
+  { clerkIds: Record<string, string>; careTokens: { members: string[]; cohort: string }; presenterPhone?: string },
+  {
+    clinicId: Id<"clinics">;
+    userIds: Id<"users">[];
+    physioIds: Id<"users">[];
+    accountUserIds: Record<string, Id<"users">>;
+    care: { orgId: Id<"organisations">; links: { name: string; ref: string; token: string }[]; cohortToken: string };
+  }
 >("demo:seedWorld");
+const careWipeRef = makeFunctionReference<"mutation", { physioIds: Id<"users">[] }, { done: boolean }>("demo:wipeCareStep");
+
+/** A link token for the demo HMO's members (real randomness, made here in the action). */
+function demoToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(30));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 
 /** The Clerk user for this demo email: made if missing, found if it already exists. */
 async function clerkUserFor(email: string, first: string, last: string): Promise<string> {
@@ -209,6 +241,8 @@ async function runReset(ctx: { runQuery: any; runMutation: any; runAction: any }
     // Read before the wipe: the sign-up accounts' Clerk logins and any clinic they made
     const signups = await ctx.runQuery(signupTargetsRef, {});
     const targets = await ctx.runQuery(targetsRef, {});
+    // The demo HMO first: its rows point at the HMO admin and the demo physios
+    for (let i = 0; i < 400 && !(await ctx.runMutation(careWipeRef, { physioIds: targets.physioIds })).done; i++);
     for (const physioId of targets.physioIds) {
       for (let i = 0; i < 50 && !(await ctx.runMutation(practiceStepRef, { physioId })).done; i++);
     }
@@ -222,7 +256,8 @@ async function runReset(ctx: { runQuery: any; runMutation: any; runAction: any }
     for (const clerkId of signups.clerkIds) {
       await ctx.runAction(deleteLoginRef, { clerkId }).catch(() => undefined);
     }
-    const seeded = await ctx.runMutation(seedRef, { clerkIds: state.clerkIds as Record<string, string> });
+    const careTokens = { members: CARE_DEMO_MEMBERS.map(() => demoToken()), cohort: demoToken() };
+    const seeded = await ctx.runMutation(seedRef, { clerkIds: state.clerkIds as Record<string, string>, careTokens, presenterPhone: state.care?.presenterPhone });
     await ctx.runMutation(writeStateRef, {
       patch: {
         clinicId: seeded.clinicId,
@@ -232,6 +267,7 @@ async function runReset(ctx: { runQuery: any; runMutation: any; runAction: any }
         lastResetAt: Date.now(),
         resetting: false,
         signupUserIds: [],
+        care: { ...seeded.care, presenterPhone: state.care?.presenterPhone },
       },
     });
   } catch (err) {
@@ -314,6 +350,34 @@ export const loginLink = action({
     // In the #fragment, so the one-time token never reaches a server log
     const hash = new URLSearchParams({ t: token, n: name }).toString();
     return { url: `${publicAppUrl()}/demo/open#${hash}`, name, minutes: LINK_SECONDS / 60 };
+  },
+});
+
+/** The demo HMO, deleted a batch at a time before each reset (careDemo.ts). */
+export const wipeCareStep = internalMutation({
+  args: { physioIds: v.array(v.id("users")) },
+  handler: async (ctx, args) => wipeCareDemoStep(ctx, args.physioIds),
+});
+
+/**
+ * The presenter's own WhatsApp number on demo member 1 (Adaeze Okonkwo), so "Verify with WhatsApp"
+ * works while recording. Kept for later resets. Empty clears it.
+ */
+export const setCarePresenterPhone = mutation({
+  args: { phone: v.string() },
+  handler: async (ctx, args) => {
+    await requireFullAdmin(ctx);
+    const state = await readState(ctx);
+    const raw = args.phone.trim();
+    const phone = raw ? normalizeNigerianPhone(raw) : null;
+    if (raw && !phone) throw new ConvexError("Check the number, e.g. 0803 123 4567.");
+    await setOpsSetting(ctx, OPS_KEYS.demoState, { ...state, care: { ...(state.care ?? {}), presenterPhone: phone ?? undefined } });
+    const orgId = state.care?.orgId;
+    if (orgId) {
+      const member = await ctx.db.query("enrolees").withIndex("by_org_ref", (q) => q.eq("orgId", orgId).eq("enroleeRef", CARE_DEMO_MEMBERS[0].ref)).first();
+      if (member) await ctx.db.patch(member._id, { phoneE164: phone ?? CARE_DEMO_MEMBERS[0].phone, updatedAt: Date.now() });
+    }
+    return { phone };
   },
 });
 
@@ -539,7 +603,7 @@ async function approve(ctx: MutationCtx, userId: Id<"users">, now: number) {
 }
 
 export const seedWorld = internalMutation({
-  args: { clerkIds: v.record(v.string(), v.string()) },
+  args: { clerkIds: v.record(v.string(), v.string()), careTokens: v.object({ members: v.array(v.string()), cohort: v.string() }), presenterPhone: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const now = Date.now();
     const midnight = lagosMidnight(now);
@@ -946,15 +1010,19 @@ export const seedWorld = internalMutation({
     }
 
     userIds.push(ifeomaId);
-    const accountUserIds: Record<string, Id<"users">> = { owner: ownerId, clinician: tundeId, frontdesk: graceId, solo: kemiId };
+    // ── Rehabify Care: the HMO admin and the demo HMO (careDemo.ts) ──
+    const hmoId = await person("hmo", { hasCompletedOnboarding: true });
+    const care = await seedCareDemo(ctx, { hmoAdminId: hmoId, clinicianId: kemiId, tokens: args.careTokens, presenterPhone: args.presenterPhone, now });
+    const accountUserIds: Record<string, Id<"users">> = { owner: ownerId, clinician: tundeId, frontdesk: graceId, solo: kemiId, hmo: hmoId };
     if (chidiId) accountUserIds.patient = chidiId;
     // Accounts first, then the second clinician, then patients (status counts patients from here)
-    const patients = userIds.filter((id) => ![ownerId, tundeId, graceId, kemiId, ifeomaId].includes(id));
+    const patients = userIds.filter((id) => ![ownerId, tundeId, graceId, kemiId, ifeomaId, hmoId].includes(id));
     return {
       clinicId,
-      userIds: [ownerId, tundeId, graceId, kemiId, ifeomaId, ...patients],
+      userIds: [ownerId, tundeId, graceId, kemiId, ifeomaId, hmoId, ...patients],
       physioIds: [tundeId, ifeomaId, kemiId],
       accountUserIds,
+      care,
     };
   },
 });

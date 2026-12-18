@@ -21,12 +21,21 @@ export const JOY_VOICE = {
   settings: { stability: 0.5, similarity_boost: 0.75, speed: 1.0 },
 } as const;
 
-/** Joy's look (18 Dec 2026): HeyGen public AI photo avatar "Khady", look "Personal Development Coach 1". */
-export const JOY_LOOK = { provider: "heygen", lookId: "dfc72d386f3e47d2a3d8348afa885457", name: "Khady · Personal Development Coach 1" } as const;
+/**
+ * Joy's look (owner, 18 Dec 2026, chosen from eight real presenters): HeyGen studio avatar "Judy",
+ * look "Nurse Front": a real, dark-skinned Black presenter in blue nurse scrubs who licensed her
+ * likeness to HeyGen. The owner chose scrubs over a suit, so Joy now looks like a nurse; the intro
+ * still says, word for word, that she's an AI guide and not a physiotherapist or a doctor.
+ * The look only renders on Avatar III. (Replaced the AI photo avatar "Khady", which the owner felt
+ * didn't look Nigerian or suit a medical setting.)
+ */
+export const JOY_LOOK = { provider: "heygen", lookId: "Judy_Nurse_Front_public", name: "Judy · Nurse Front", engine: "avatar_iii", provenance: "real_person_with_consent" } as const;
 
-export const DEFAULT_HEYGEN_ENGINE = "avatar_iv";
-/** Measured 18 Dec 2026: a 15.35 s Avatar IV clip cost $0.58. */
+export const DEFAULT_HEYGEN_ENGINE = JOY_LOOK.engine;
+/** Measured 18 Dec 2026: 15.35 s cost $0.58 on Avatar IV and $0.25 on Avatar III (same at 720p and 1080p). */
+export const USD_PER_SECOND_BY_ENGINE: Record<string, number> = { avatar_iii: 0.0165, avatar_iv: 0.038, avatar_v: 0.038, "heygen-avatar-6": 0.038, "heygen-avatar-6-turbo": 0.038 };
 export const DEFAULT_USD_PER_SECOND = 0.038;
+export const usdPerSecondFor = (engine: string) => USD_PER_SECOND_BY_ENGINE[engine] ?? DEFAULT_USD_PER_SECOND;
 /** Adeola speaks about 2.1 words a second (32 words in 15.4 s). */
 export const WORDS_PER_SECOND = 2.1;
 

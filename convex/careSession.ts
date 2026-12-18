@@ -92,8 +92,9 @@ function stateOf(l: Loaded, safeModeNow: boolean): EngineState | null {
 }
 
 function ageOf(session: Doc<"careSessions">, now: number): number | null {
-  if (session.isDemo) return DEMO_AGE;
-  return session.birthYear ? new Date(now).getUTCFullYear() - session.birthYear : null;
+  // The demo HMO's members give a year of birth; the public demo doesn't ask
+  if (session.birthYear) return new Date(now).getUTCFullYear() - session.birthYear;
+  return session.isDemo ? DEMO_AGE : null;
 }
 
 function isActive(session: Doc<"careSessions">) {
@@ -192,7 +193,8 @@ async function buildView(ctx: Ctx, session: Doc<"careSessions">): Promise<CheckV
     isDemo: session.isDemo,
     locale: session.locale,
     org: await branding(ctx, org),
-    maskedPhone: enrolee && !session.isDemo ? maskPhone(enrolee.phoneE164) : null,
+    // Not for a sales demo link (no phone check); the demo HMO's members did check their number
+    maskedPhone: enrolee && session.verifiedMethod !== "none" ? maskPhone(enrolee.phoneE164) : null,
     node: node ? toNodeView(node) : null,
     clip: node ? await clipFor(ctx, session, node.id) : null,
     firstClip: !isStarted && l.def ? await clipFor(ctx, session, l.def.meta.startNodeId) : null,

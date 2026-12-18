@@ -131,6 +131,9 @@ export const careTables = {
     // Member places handed out in links (1 per member link, maxUses per cohort link), checked
     // against commercial.pilotMemberCap
     linkSeats: v.optional(v.number()),
+    // The sales demo HMO (convex/careDemo.ts): its members run the newest pathway version even as a
+    // draft, their checks are demo sessions, and the nightly demo reset deletes and rebuilds it
+    isDemo: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
