@@ -21,13 +21,20 @@ export function ClipPreview({ playbackUrl, thumbnailUrl, cues, placeholder }: { 
     let hls: HlsLike | null = null
     let cancelled = false
     setFailed(false)
-    if (el.canPlayType('application/vnd.apple.mpegurl') || !playbackUrl.endsWith('.m3u8')) {
+    // hls.js wherever Media Source exists (newer Chrome and Edge claim HLS but refuse some streams);
+    // Safari on iPhone has no MediaSource and plays HLS itself
+    const nativeHls = !!el.canPlayType('application/vnd.apple.mpegurl')
+    if (!playbackUrl.endsWith('.m3u8') || (nativeHls && typeof window.MediaSource === 'undefined')) {
       el.src = playbackUrl
     } else {
       import('hls.js/light')
         .then(({ default: Hls }) => {
           if (cancelled) return
-          if (!Hls.isSupported()) return setFailed(true)
+          if (!Hls.isSupported()) {
+            if (nativeHls) el.src = playbackUrl
+            else setFailed(true)
+            return
+          }
           const instance = new Hls()
           hls = instance
           instance.on(Hls.Events.ERROR, (_e, data) => data.fatal && setFailed(true))

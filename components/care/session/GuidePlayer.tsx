@@ -145,14 +145,21 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
     const ready = () => {
       if (!cancelled && autoplayRef.current) tryPlay();
     };
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    // hls.js wherever Media Source exists. Newer Chrome and Edge say they play HLS themselves but
+    // refuse some streams (Cloudinary's fMP4 parts gave error 4 on 18 Dec 2026); iPhones have no
+    // MediaSource and use Safari's own player, which plays them.
+    const nativeHls = !!video.canPlayType("application/vnd.apple.mpegurl");
+    const playNative = () => {
       video.src = clip.playbackUrl;
       ready();
+    };
+    if (nativeHls && typeof window.MediaSource === "undefined") {
+      playNative();
     } else {
       import("hls.js/light")
         .then(({ default: Hls }) => {
           if (cancelled) return;
-          if (!Hls.isSupported()) return signal.current("error");
+          if (!Hls.isSupported()) return nativeHls ? playNative() : signal.current("error");
           const instance = new Hls({ capLevelToPlayerSize: true, startLevel: saver === "standard" ? -1 : 0, maxBufferLength: 12, backBufferLength: 10 });
           hls = instance;
           instance.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
