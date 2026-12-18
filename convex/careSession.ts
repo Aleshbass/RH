@@ -18,8 +18,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { assertServerCaller } from "./helpers/serverSecret";
 import { appendCareEvent, getCareFlags, getMemberSessionFromToken, logCareAudit, requireMemberSession } from "./helpers/careOrg";
 import { allocateRehabifyId } from "./helpers/rehabifyIds";
-import { notifyAllAdmins } from "./helpers/adminAlerts";
-import { branding, CLINICIAN_SLA_MS, maskPhone } from "./careMember";
+import { alertNewCase, recordBillable, slaDueAtFor } from "./helpers/careCases";
+import { createCarePlan } from "./carePlans";
+import { branding, maskPhone } from "./careMember";
 import { LIBRARY } from "./exerciseLibraryContent";
 import {
   buildClinicianSummary,
@@ -107,7 +108,7 @@ async function activeSession(ctx: Ctx, token: string, now: number) {
   return session;
 }
 
-async function clipFor(ctx: Ctx, session: Doc<"careSessions">, nodeId: string): Promise<ClipView | null> {
+export async function clipFor(ctx: Ctx, session: Doc<"careSessions">, nodeId: string): Promise<ClipView | null> {
   for (const locale of [...new Set([session.locale, "en"])]) {
     const rows = await ctx.db
       .query("clips")
@@ -168,6 +169,9 @@ async function decisionView(ctx: Ctx, l: Loaded): Promise<DecisionView | null> {
     humanRequested: !!p.humanRequested,
     contact: caseRow?.contactPreference ? { channel: caseRow.contactPreference.channel, bestTime: caseRow.contactPreference.bestTime ?? null } : null,
     plan,
+    planReady: level === "AUTONOMOUS" && !!(await ctx.db.query("carePlans").withIndex("by_session", (q) => q.eq("sessionId", s._id)).first()),
+    caseStatus: caseRow?.status ?? null,
+    contactBy: caseRow && caseRow.status !== "resolved" && caseRow.status !== "cancelled" ? caseRow.slaDueAt ?? null : null,
   };
 }
 
@@ -271,13 +275,23 @@ async function applyOutcome(ctx: MutationCtx, l: Loaded, state: EngineState | nu
     const link = await ctx.db.get(s.accessLinkId);
     if (link) await ctx.db.patch(link._id, { completedCount: link.completedCount + 1 });
   }
+  if (firstOutcome) await recordBillable(ctx, { orgId: s.orgId, kind: "assessment_completed", sessionId: s._id, patientId: s.patientId, isDemo: s.isDemo }, now);
+  const org = s.orgId ? await ctx.db.get(s.orgId) : null;
+
+  // A self-guided outcome: the plan, Joy's check-ins and the WhatsApp link (carePlans.ts)
+  if (decision.level === "AUTONOMOUS" && !urgent && l.def && decision.carePlanTemplateId && state) {
+    const template = l.def.carePlanTemplates.find((t) => t.id === decision.carePlanTemplateId);
+    const painNode = l.def.nodes.find((n) => n.kind === "scale" && n.stage !== "followup");
+    const baseline = painNode ? state.answers[painNode.id] : undefined;
+    if (template) await createCarePlan(ctx, { session: (await ctx.db.get(s._id))!, def: l.def, template, baselinePain: typeof baseline === "number" ? baseline : null, now });
+  }
 
   let caseRef: string | null = null;
   if (decision.level !== "AUTONOMOUS" || urgent) {
     const summary = l.def && state ? buildClinicianSummary(l.def, { ...state, decision }) : { reasonCodes: decision.reasonCodes };
     if (opts.urgentHelp) summary.reasonCodes = [...new Set([...summary.reasonCodes, "MEMBER_URGENT_HELP"])];
     const priority: Doc<"careCases">["priority"] = urgent ? "urgent" : opts.trigger === "member_request" ? "high" : "normal";
-    const slaDueAt = now + (urgent ? URGENT_SLA_MS : CLINICIAN_SLA_MS);
+    const slaDueAt = slaDueAtFor(org, priority, now);
     const existing = (await ctx.db.query("careCases").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()).find(
       (c) => c.status !== "resolved" && c.status !== "cancelled"
     );
@@ -314,18 +328,15 @@ async function applyOutcome(ctx: MutationCtx, l: Loaded, state: EngineState | nu
         createdAt: now,
         updatedAt: now,
       });
+      await recordBillable(ctx, { orgId: s.orgId, kind: "clinician_case_opened", sessionId: s._id, patientId: s.patientId, caseRef, isDemo: s.isDemo }, now);
     }
-    if (!s.isDemo) {
-      // No names, answers or numbers in alerts (they can show on a lock screen)
-      await notifyAllAdmins(ctx, {
-        title: urgent ? "Urgent Rehabify Care case" : "New Rehabify Care case",
-        body: urgent
-          ? `${caseRef}: a member needs urgent help. Open the case and call them now.`
-          : `${caseRef}: a physiotherapist is needed${opts.trigger === "member_request" ? " (the member asked for a person)" : ""}.`,
-        link: "/dashboard/admin/care-cases",
-        priority: urgent ? "urgent" : "high",
-      });
-    }
+    // Admins (real cases) and the Care clinicians. No names, answers or numbers: alerts can show on a lock screen.
+    await alertNewCase(ctx, {
+      caseRef,
+      urgent,
+      isDemo: s.isDemo,
+      why: `a physiotherapist is needed${opts.trigger === "member_request" ? " (the member asked for a person)" : ""}.`,
+    });
   }
   await logCareAudit(
     ctx,

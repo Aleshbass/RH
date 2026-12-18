@@ -21,6 +21,7 @@ import {
   programClipIds,
   resolveShareSession,
 } from "./helpers/exerciseAccess";
+import { planForToken } from "./carePlans";
 import { assertProgramUnlocked, isProgramLocked } from "./helpers/patientPlans";
 import { awardPoints, tierOf } from "./rewards";
 
@@ -293,6 +294,8 @@ export const requestViewerGrant = mutation({
     clipIds: v.array(v.string()),
     programId: v.optional(v.id("exercisePrograms")),
     share: v.optional(v.object({ code: v.string(), session: v.string() })),
+    // A Rehabify Care member's plan link or check-in link (carePlans.ts): that plan's clips only
+    care: v.optional(v.object({ token: v.string() })),
   },
   handler: async (ctx, args) => {
     if (!/^[a-f0-9]{12}$/.test(args.version)) throw new ConvexError("This exercise library version isn't available.");
@@ -308,7 +311,15 @@ export const requestViewerGrant = mutation({
     let linkId: Id<"exerciseShareLinks"> | undefined;
     let licenceId: Id<"libraryLicences"> | undefined;
 
-    if (args.share) {
+    if (args.care) {
+      const plan = await planForToken(ctx, args.care.token, now);
+      const program = plan?.exerciseProgramId ? await ctx.db.get(plan.exerciseProgramId) : null;
+      if (!plan || !program) throw new ConvexError("This link is no longer available.");
+      access = "link";
+      subject = `care:${plan._id}`;
+      allowed = await programClipIds(ctx, program);
+      watermark = "Rehabify Care";
+    } else if (args.share) {
       const res = await resolveShareSession(ctx, args.share.code, args.share.session);
       if (!res.ok) throw new ConvexError(res.reason === "needs_pin" ? "Enter your PIN again to continue." : "This link is no longer available.");
       access = "link";

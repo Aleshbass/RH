@@ -74,3 +74,53 @@ def test_other_messages_pass_through_without_calling_rh(monkeypatch):
     monkeypatch.setattr(care_verify, "configured_rh_client", lambda: fake)
     assert care_verify_turn("+2348031234567", "I have back pain") is None
     assert fake.calls == []
+
+
+# ── STOP to Rehabify Care check-ins ─────────────────────────────────────────────────────────────
+
+class FakeStopRH:
+    def __init__(self, result=None, error=False):
+        self.result = result or {}
+        self.error = error
+        self.calls = []
+
+    def care_stop(self, *, actor):
+        self.calls.append((actor.persona, actor.sender_phone))
+        if self.error:
+            raise RHIntegrationError("unavailable", "RH is down")
+        return self.result
+
+
+@pytest.mark.parametrize("text", ["STOP", "stop", " Stop. ", "unsubscribe", "Stop messages", "stop all"])
+def test_bare_stop_is_recognised(text):
+    assert care_verify.is_bare_stop(text)
+
+
+@pytest.mark.parametrize("text", ["stop the pain please", "Can I stop the exercises?", "don't stop", "", None])
+def test_other_messages_are_not_stop(text):
+    assert not care_verify.is_bare_stop(text)
+
+
+def test_stop_with_an_active_plan_stops_check_ins(monkeypatch):
+    fake = FakeStopRH({"stopped": True, "plans": 1})
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: fake)
+    result = care_verify.care_stop_turn("+2348031234567", "STOP")
+    assert result is not None and result.reply_text == care_verify.STOPPED_REPLY
+    assert fake.calls == [("patient", "+2348031234567")]
+
+
+def test_stop_without_a_plan_carries_on_as_usual(monkeypatch):
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: FakeStopRH({"stopped": False, "plans": 0}))
+    assert care_verify.care_stop_turn("+2348031234567", "STOP") is None
+
+
+def test_stop_when_rh_is_down_carries_on_as_usual(monkeypatch):
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: FakeStopRH(error=True))
+    assert care_verify.care_stop_turn("+2348031234567", "STOP") is None
+
+
+def test_a_question_never_calls_rh(monkeypatch):
+    fake = FakeStopRH({"stopped": True})
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: fake)
+    assert care_verify.care_stop_turn("+2348031234567", "Can I stop the exercises?") is None
+    assert fake.calls == []

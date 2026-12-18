@@ -62,7 +62,7 @@ function SecurityCard() {
           </button>
         </div>
       </div>
-      <p className="mt-3 text-sm text-rh-ink/60">
+      <p className="mt-3 text-sm text-pt-faint">
         In your account settings, open Security and add an authenticator app or backup codes. Then press &quot;Check again&quot;.
       </p>
     </Card>
@@ -121,7 +121,7 @@ function ProfileCard({ disabled }: { disabled: boolean }) {
         <label className="block text-sm font-medium">
           Your emergency line (optional)
           <input className={field} value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="e.g. 0700 123 4567" />
-          <span className="mt-1 block text-xs font-normal text-rh-ink/55">Shown beside Rehabify&apos;s line ({REHABIFY_PHONE}), never instead of it.</span>
+          <span className="mt-1 block text-xs font-normal text-pt-faint">Shown beside Rehabify&apos;s line ({REHABIFY_PHONE}), never instead of it.</span>
         </label>
         <label className="block text-sm font-medium">
           Member WhatsApp (optional)
@@ -170,7 +170,7 @@ function ProvidersCard({ disabled }: { disabled: boolean }) {
 
   return (
     <Card id="providers" title="Provider network" lead="Where we point members for in-person care and urgent help, by state. Uploading replaces the list.">
-      <p className="text-sm text-rh-ink/70">
+      <p className="text-sm text-pt-muted">
         {providers === undefined ? "…" : `${providers.count} providers`}
         {providers && providers.count > 0 && ` across ${Object.keys(providers.byState).length} states`}
       </p>

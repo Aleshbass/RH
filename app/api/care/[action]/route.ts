@@ -29,6 +29,10 @@ import { cleanAnswer, CONTACT_CHANNELS, BEST_TIMES } from "@/lib/care/session/vi
  *   POST help          { channel, bestTime?, phone?, clientEventId } "Talk to a clinician"
  *   POST urgent        { clientEventId }                           "I need urgent help" inside a check
  *   POST telemetry     { items }                                   player events, no health data
+ *
+ * After the check (P9):
+ *   POST plan-link     { }                                         "Open my plan": a link to /care/plan/<token>
+ *   POST case-update   { action: cancel | note, note? }            the member cancels their request or adds a note
  */
 export const dynamic = "force-dynamic";
 
@@ -58,7 +62,11 @@ const check = {
   urgent: checkRef("mutation", "urgentHelp"),
   track: checkRef("mutation", "track"),
 };
-const CHECK_ACTIONS = new Set(["check-start", "answer", "undo", "help", "urgent", "telemetry"]);
+const after = {
+  planLink: makeFunctionReference<"mutation", Any, Any>("carePlans:linkForSession"),
+  caseUpdate: makeFunctionReference<"mutation", Any, Any>("careClinician:memberCaseUpdate"),
+};
+const CHECK_ACTIONS = new Set(["check-start", "answer", "undo", "help", "urgent", "telemetry", "plan-link", "case-update"]);
 
 const LIMITS: Record<string, RateLimitTier> = {
   open: "public_query",
@@ -74,6 +82,8 @@ const LIMITS: Record<string, RateLimitTier> = {
   help: "public_query",
   urgent: "public_query",
   telemetry: "public_query",
+  "plan-link": "public_query",
+  "case-update": "public_form",
 };
 
 const convex = () => new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!.trim());
@@ -151,6 +161,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
         const items = Array.isArray(body.items) ? body.items.slice(0, 20) : [];
         if (items.length) await convex().mutation(check.track, { serverSecret, sessionToken, items });
         return new NextResponse(null, { status: 204 });
+      }
+      case "plan-link": {
+        const token = newSessionToken();
+        await convex().mutation(after.planLink, { serverSecret, sessionToken, tokenHash: hashToken(token) });
+        return NextResponse.json({ url: `/care/plan/${token}` });
+      }
+      case "case-update": {
+        const updateAction = body.action === "cancel" ? "cancel" : "note";
+        return NextResponse.json(await convex().mutation(after.caseUpdate, { serverSecret, sessionToken, action: updateAction, note: str(body.note, 1000) || undefined }));
       }
       case "open":
         return NextResponse.json(await convex().mutation(refs.openLink, { serverSecret, token: str(body.token, 128) }));

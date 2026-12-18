@@ -40,6 +40,8 @@ const schema = z.object({
     "patient_invite_declined",
     // Additive (17 Dec 2026): Rehabify Care "Verify with WhatsApp"
     "care_verify",
+    // Additive (18 Dec 2026): STOP to Joy's Rehabify Care check-in messages
+    "care_stop",
     // Additive (11 Dec 2026): Joy Wellbeing for direct Rehabify users (convex/wellbeing.ts)
     "wellbeing_status", "wellbeing_update",
     "wellbeing_programmes", "wellbeing_screening_form", "wellbeing_screening_submit", "wellbeing_enrol", "wellbeing_programme_action",
@@ -55,7 +57,7 @@ const mutations = new Set([
   "patient_record_consents", "patient_link_request", "patient_link_confirm", "patient_update_profile",
   "patient_log_exercise", "patient_request_callback", "patient_add_cared_for", "patient_check_in", "patient_ask_physio",
   "patient_reschedule_booking", "patient_connect", "patient_message_physio", "patient_request_visit",
-  "patient_joy_message_sent", "patient_invite_declined", "care_verify", "wellbeing_update",
+  "patient_joy_message_sent", "patient_invite_declined", "care_verify", "care_stop", "wellbeing_update",
   "wellbeing_screening_submit", "wellbeing_enrol", "wellbeing_programme_action",
 ]);
 

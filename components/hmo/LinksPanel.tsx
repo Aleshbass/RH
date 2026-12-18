@@ -77,7 +77,7 @@ export function LinksPanel({ orgId, orgName, canWrite }: { orgId: Id<"organisati
     <div className="space-y-4">
       <Card title="Personal links" lead="One link per member on your roster. Each works once, for that member only, after they confirm their phone number.">
         {links === undefined ? (
-          <Loader2 className="h-5 w-5 animate-spin text-rh-ink/50" />
+          <Loader2 className="h-5 w-5 animate-spin text-pt-faint" />
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Live links" value={links.member.live.toLocaleString("en-NG")} />
@@ -155,7 +155,7 @@ export function LinksPanel({ orgId, orgName, canWrite }: { orgId: Id<"organisati
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b text-xs uppercase text-rh-ink/55">
+                <tr className="border-b text-xs uppercase text-pt-faint">
                   <th className="px-2 py-2">Link</th>
                   <th className="px-2 py-2">Used</th>
                   <th className="px-2 py-2">Opened</th>
@@ -171,7 +171,7 @@ export function LinksPanel({ orgId, orgName, canWrite }: { orgId: Id<"organisati
                   <tr key={l.id} className="border-b last:border-0">
                     <td className="px-2 py-2.5">
                       <span className="font-medium">{l.label}</span>
-                      <span className="block text-xs text-rh-ink/55">{l.kind === "demo" ? "Demo" : "Group"}</span>
+                      <span className="block text-xs text-pt-faint">{l.kind === "demo" ? "Demo" : "Group"}</span>
                     </td>
                     <td className="px-2 py-2.5">{l.maxUses ? `${l.usedCount} / ${l.maxUses}` : l.usedCount}</td>
                     <td className="px-2 py-2.5">{l.opened}</td>
@@ -207,11 +207,11 @@ function FreshLink({ url, label, orgName, onClose }: { url: string; label: strin
     QRCode.toDataURL(url, { margin: 1, width: 240 }).then(setQr, () => setQr(null));
   }, [url]);
   return (
-    <div role="status" className="mt-4 space-y-3 rounded-2xl bg-rh-canvas p-4">
+    <div role="status" className="mt-4 space-y-3 rounded-2xl bg-pt-sunken p-4">
       <p className="text-sm font-semibold">
         &ldquo;{label}&rdquo; is ready. Copy or share it now: it won&apos;t be shown again.
       </p>
-      <p className="break-all rounded-xl bg-white p-3 font-mono text-xs">{url}</p>
+      <p className="break-all rounded-xl bg-pt-surface p-3 font-mono text-xs">{url}</p>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -227,7 +227,7 @@ function FreshLink({ url, label, orgName, onClose }: { url: string; label: strin
           Done
         </button>
       </div>
-      {qr && <Image src={qr} alt={`QR code for ${label}`} width={160} height={160} unoptimized className="rounded-xl bg-white p-2" />}
+      {qr && <Image src={qr} alt={`QR code for ${label}`} width={160} height={160} unoptimized className="rounded-xl bg-pt-surface p-2" />}
     </div>
   );
 }

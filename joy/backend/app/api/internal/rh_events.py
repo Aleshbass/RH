@@ -273,6 +273,17 @@ async def receive_event(request: Request, settings: Settings = Depends(get_setti
             mark_proactive(patient.phone_e164)  # counts as today's proactive message
             append(session, kind=AuditKind.BOOKING, actor_phone="rh-service", person_id=patient.id,
                    payload={"event": "care_moment_sent", "kind": _short(data.get("kind"), 40)})
+    elif event_type == "care.message":
+        # Rehabify Care (RH convex/carePlans.ts queueJoyCareMessage): a plan link, a check-in link
+        # or "plan finished" to a member's number. RH writes the text and keeps quiet hours. Members
+        # may have no Joy record; outside the 24-hour window it goes on the general update template.
+        data = payload.get("data") or {}
+        phone = str(data.get("phone") or "")
+        text = str(data.get("text") or "")
+        if re.fullmatch(r"\+\d{8,15}", phone) and text:
+            enqueue_booking_confirmed(phone, "", text[:1500])
+            append(session, kind=AuditKind.BOOKING, actor_phone="rh-service",
+                   payload={"event": "care_message_sent", "kind": _short(data.get("kind"), 40)})
     elif event_type == "visit.payment_check":
         # After a Rehabify visit: did the patient pay the physio or clinic directly? For patients
         # who only use WhatsApp (RH helpers/visitCheckIns.ts, helpers/joyEvents.queueJoyVisitCheck).

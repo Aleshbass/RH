@@ -5,6 +5,7 @@ import {
   MessageCircle,
   MessageSquare,
   Settings,
+  Stethoscope,
   UserRound,
   Users,
   Wallet,
@@ -21,6 +22,10 @@ export type PhysioNavItem = {
   hint: string
   /** Other pages that belong to this section (it stays highlighted on them). */
   also?: string[]
+  /** A "New" tag for 72 hours from this time (lib/newFeature.ts) */
+  newSince?: string
+  /** Only for Rehabify Care clinicians (careClinician.amCareClinician) */
+  careClinicianOnly?: boolean
 }
 
 export type PhysioNavGroup = { label?: string; items: PhysioNavItem[] }
@@ -43,6 +48,14 @@ export const NAV = {
     href: path('community'),
     icon: MessageCircle,
     hint: 'Case of the Week, questions and CPD with other physios',
+  },
+  careCases: {
+    title: 'Care cases',
+    href: path('care-cases'),
+    icon: Stethoscope,
+    hint: 'Rehabify Care: HMO members who need a physiotherapist',
+    newSince: '2026-12-18T15:00:00Z',
+    careClinicianOnly: true,
   },
   library: {
     title: 'Library',
@@ -75,7 +88,7 @@ export const NAV = {
 /** Sidebar order: the day's work, the practice, learning and standing, then settings. */
 export const PHYSIO_NAV: PhysioNavGroup[] = [
   { items: [NAV.today, NAV.schedule, NAV.patients, NAV.messages] },
-  { label: 'Practice', items: [NAV.library, NAV.money] },
+  { label: 'Practice', items: [NAV.careCases, NAV.library, NAV.money] },
   { label: 'Learn', items: [NAV.community, NAV.me] },
   { items: [NAV.settings] },
 ]

@@ -42,6 +42,12 @@ export type DecisionView = {
   /** "Talk to a person" answer: how and when we'll be in touch */
   contact: { channel: ContactChannel; bestTime: string | null } | null;
   plan: { weeks: number; exercises: { name: string; sets: number; reps: number | null; holdSec: number | null; perDay: number }[] } | null;
+  /** The self-guided plan was made (P9): "Open my plan" opens /care/plan/<token> */
+  planReady: boolean;
+  /** The case's progress, for the member's status ("what happens next") */
+  caseStatus: "open" | "accepted" | "contacted" | "scheduled" | "resolved" | "cancelled" | null;
+  /** When to expect contact at the latest (the case's response time) */
+  contactBy: number | null;
 };
 
 export type OrgBrandingView = {

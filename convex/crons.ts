@@ -352,5 +352,11 @@ crons.interval("wellbeing-weather", { hours: 3 }, internal.wellbeingEngine.refre
 crons.hourly("care-demo-purge", { minuteUTC: 17 }, internal.careMember.purgeDemoSessions, {});
 // Rehabify Care: Joy's clips being made (render, host) are checked every two minutes (careClipsNode.ts)
 crons.interval("care-clips-poll", { minutes: 2 }, internal.careClipsNode.pollDue, {});
+// Rehabify Care: Joy's plan check-ins (careFollowUps.ts) sent when due, missed ones marked
+crons.interval("care-followups-tick", { minutes: 15 }, internal.careFollowUps.tick, {});
+// Rehabify Care: cases nobody picked up by their response time alert the admins (careClinician.ts)
+crons.interval("care-sla-sweep", { minutes: 10 }, internal.careClinician.slaSweep, {});
+// Rehabify Care: yesterday's and today's HMO analytics totals (careAnalytics.ts)
+crons.interval("care-metrics-rollup", { hours: 1 }, internal.careAnalytics.rollupRecent, {});
 
 export default crons;

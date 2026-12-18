@@ -28,11 +28,11 @@ export default function HmoAgreementPage() {
         {org.dpaAccepted ? (
           <p className="text-[15px] font-semibold">Accepted for {org.name} (version {org.dpaVersion}).</p>
         ) : org.myRole !== "hmo_admin" ? (
-          <p className="text-[15px] text-rh-ink/70">Ask your organisation&apos;s admin to accept these.</p>
+          <p className="text-[15px] text-pt-muted">Ask your organisation&apos;s admin to accept these.</p>
         ) : (
           <div className="space-y-4">
             <label className="flex cursor-pointer items-start gap-3">
-              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-5 w-5 accent-rh-ink" />
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-5 w-5 accent-pt-ink" />
               <span className="text-[15px] leading-relaxed">
                 I accept the Rehabify Care Partner Terms and the Data Processing Agreement on behalf of {org.name}, and I&apos;m authorised to do so.
               </span>
@@ -65,13 +65,13 @@ export default function HmoAgreementPage() {
 function Doc({ doc }: { doc: LegalDocument }) {
   return (
     <Card title={doc.title} lead={`${doc.effectiveDate} · version ${doc.version}`}>
-      <div className="prose prose-sm max-w-none space-y-3 text-[15px] leading-relaxed text-rh-ink/80">
+      <div className="prose prose-sm max-w-none space-y-3 text-[15px] leading-relaxed text-pt-muted">
         {doc.intro.map((b, i) => (
           <Block key={`i${i}`} block={b} />
         ))}
         {doc.sections.map((s) => (
           <div key={s.title} className="space-y-2">
-            <h3 className="text-base font-bold text-rh-ink">{s.title}</h3>
+            <h3 className="text-base font-bold text-pt-ink">{s.title}</h3>
             {s.blocks.map((b, i) => (
               <Block key={i} block={b} />
             ))}

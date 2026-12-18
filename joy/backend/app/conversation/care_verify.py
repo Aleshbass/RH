@@ -26,11 +26,37 @@ NOT_MATCHED_REPLY = (
 )
 UNAVAILABLE_REPLY = "I couldn't confirm that just now. Please wait a minute and send the same message again."
 
+# STOP to Rehabify Care check-in messages (RH convex/careFollowUps.ts stopCareMessages): a bare STOP
+# from a number with an active Care plan. Anything else (or a number with no plan) carries on as
+# usual, so Joy Wellbeing's own STOP still works.
+_BARE_STOP_RE = re.compile(r"^\s*(?:stop|unsubscribe|stop messages|stop all|stop it)\s*[.!]?\s*$", re.IGNORECASE)
+STOPPED_REPLY = (
+    "Done. I won't send you any more Rehabify Care check-ins. Your exercise plan is still at your link, "
+    "and you can open it any time. If anything gets worse, open it and tap \"Talk to a clinician\"."
+)
+
 
 def care_verify_code(text: str | None) -> str | None:
     """The code in a "Verify me: CODE" message, upper-cased, or None."""
     match = VERIFY_RE.match(text or "")
     return match.group(1).upper() if match else None
+
+
+def is_bare_stop(text: str | None) -> bool:
+    return bool(_BARE_STOP_RE.match(text or ""))
+
+
+def care_stop_turn(phone: str, user_text: str) -> TurnResult | None:
+    """Joy's reply to STOP from a member with an active Care plan, or None (carry on as usual)."""
+    if not is_bare_stop(user_text):
+        return None
+    try:
+        result = configured_rh_client().care_stop(actor=RHActor(persona="patient", sender_phone=phone))
+    except RHIntegrationError:
+        return None
+    if not result.get("stopped"):
+        return None
+    return TurnResult(reply_text=STOPPED_REPLY, language="en", phase=PatientPhase.FIRST_CONTACT)
 
 
 def care_verify_turn(phone: str, user_text: str) -> TurnResult | None:

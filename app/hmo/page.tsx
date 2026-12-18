@@ -24,20 +24,20 @@ export default function HmoPortalHome() {
 
   if (!isLoaded || !isSignedIn || orgs === undefined || orgs === null || orgs.length === 1) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-rh-canvas">
-        <Loader2 className="h-6 w-6 animate-spin text-rh-ink/50" aria-label="Loading" />
+      <main className="flex min-h-screen items-center justify-center bg-pt-sunken">
+        <Loader2 className="h-6 w-6 animate-spin text-pt-faint" aria-label="Loading" />
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-rh-canvas px-4 text-rh-ink">
-      <div className="w-full max-w-md rounded-[2rem] bg-white p-8 ring-1 ring-inset ring-rh-ink/[0.06]">
-        <p className="text-sm font-semibold text-rh-ink/60">Rehabify Care</p>
+    <main className="flex min-h-screen items-center justify-center bg-pt-sunken px-4 text-pt-ink">
+      <div className="w-full max-w-md rounded-[2rem] bg-pt-surface p-8 ring-1 ring-inset ring-pt-line">
+        <p className="text-sm font-semibold text-pt-faint">Rehabify Care</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">HMO partner portal</h1>
         {orgs.length === 0 ? (
           <>
-            <p className="mt-3 text-[15px] leading-relaxed text-rh-ink/70">
+            <p className="mt-3 text-[15px] leading-relaxed text-pt-muted">
               Your account isn&apos;t part of an HMO yet. Open the invitation email your organisation or Rehabify sent you, and sign in with
               the same email address.
             </p>
@@ -49,9 +49,9 @@ export default function HmoPortalHome() {
           <ul className="mt-5 space-y-2">
             {orgs.map((o) => (
               <li key={o.orgId}>
-                <Link href={`/hmo/${o.orgId}`} className="flex items-center justify-between rounded-2xl bg-rh-canvas px-4 py-3 font-semibold hover:bg-rh-ink/[0.06]">
+                <Link href={`/hmo/${o.orgId}`} className="flex items-center justify-between rounded-2xl bg-pt-sunken px-4 py-3 font-semibold hover:bg-pt-hover">
                   {o.name}
-                  <span className="text-xs font-medium text-rh-ink/60">{ROLE_LABEL[o.role]}</span>
+                  <span className="text-xs font-medium text-pt-faint">{ROLE_LABEL[o.role]}</span>
                 </Link>
               </li>
             ))}

@@ -66,28 +66,28 @@ export default function HmoTeamPage() {
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Send invitation
             </button>
-            <p className="text-xs text-rh-ink/55 sm:col-span-3">{ROLE_HELP[role]}.</p>
+            <p className="text-xs text-pt-faint sm:col-span-3">{ROLE_HELP[role]}.</p>
           </form>
         </Card>
       )}
 
       <Card title="People">
         {team === undefined ? (
-          <Loader2 className="h-5 w-5 animate-spin text-rh-ink/50" />
+          <Loader2 className="h-5 w-5 animate-spin text-pt-faint" />
         ) : (
           <ul className="divide-y">
             {team.members.map((m) => (
               <li key={m.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
                   <span className="font-semibold">{m.name}</span>
-                  <span className="block text-xs text-rh-ink/55">
+                  <span className="block text-xs text-pt-faint">
                     {m.email ?? ""} · {m.twoFactor ? "two-step sign-in on" : "two-step sign-in off"}
                   </span>
                 </span>
                 {isAdmin ? (
                   <select
                     aria-label={`Role for ${m.name}`}
-                    className="rounded-lg border-0 bg-rh-canvas px-3 py-1.5 text-sm ring-1 ring-inset ring-rh-ink/10"
+                    className="rounded-lg border-0 bg-pt-sunken px-3 py-1.5 text-sm ring-1 ring-inset ring-pt-line"
                     value={m.role}
                     onChange={(e) =>
                       setRole({ orgId: org.orgId, userId: m.userId, role: e.target.value as OrgRole | "remove" }).then(
@@ -104,7 +104,7 @@ export default function HmoTeamPage() {
                     <option value="remove">Remove from team</option>
                   </select>
                 ) : (
-                  <span className="text-sm text-rh-ink/70">{ROLE_LABEL[m.role]}</span>
+                  <span className="text-sm text-pt-muted">{ROLE_LABEL[m.role]}</span>
                 )}
               </li>
             ))}
@@ -112,7 +112,7 @@ export default function HmoTeamPage() {
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span>
                   <span className="font-medium">{i.email}</span>
-                  <span className="block text-xs text-rh-ink/55">
+                  <span className="block text-xs text-pt-faint">
                     Invited as {ROLE_LABEL[i.role].toLowerCase()} · until {new Date(i.expiresAt).toLocaleDateString("en-NG")}
                   </span>
                 </span>

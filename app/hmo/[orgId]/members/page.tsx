@@ -22,7 +22,7 @@ export default function HmoMembersPage() {
   return (
     <div className="space-y-4">
       <PageTitle title="Members and links" lead={`${org.rosterCount.toLocaleString("en-NG")} members on your roster.`} />
-      {!org.dpaAccepted && <p className="text-sm text-rh-ink/70">Members can be added once your admin accepts the data processing agreement.</p>}
+      {!org.dpaAccepted && <p className="text-sm text-pt-muted">Members can be added once your admin accepts the data processing agreement.</p>}
 
       <LinksPanel orgId={org.orgId} orgName={org.name} canWrite={canWrite} />
 
@@ -33,18 +33,18 @@ export default function HmoMembersPage() {
       <Card title="Members" lead="Search by exact member ID.">
         <label className="relative block max-w-sm">
           <span className="sr-only">Member ID</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-rh-ink/40" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-pt-faint" />
           <input className={`${field} pl-9`} placeholder="Member ID" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         {list === undefined ? (
-          <Loader2 className="mt-4 h-5 w-5 animate-spin text-rh-ink/50" />
+          <Loader2 className="mt-4 h-5 w-5 animate-spin text-pt-faint" />
         ) : list.rows.length === 0 ? (
-          <p className="mt-4 text-sm text-rh-ink/60">{search ? "No member with that ID." : "No members yet."}</p>
+          <p className="mt-4 text-sm text-pt-faint">{search ? "No member with that ID." : "No members yet."}</p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b text-xs uppercase text-rh-ink/55">
+                <tr className="border-b text-xs uppercase text-pt-faint">
                   <th className="px-2 py-2">Member ID</th>
                   <th className="px-2 py-2">Plan</th>
                   <th className="px-2 py-2">Link</th>
@@ -67,7 +67,7 @@ export default function HmoMembersPage() {
               </tbody>
             </table>
             {!search && org.rosterCount > list.rows.length && (
-              <p className="mt-2 text-xs text-rh-ink/55">Showing the first {list.rows.length}. Search by member ID to find anyone else.</p>
+              <p className="mt-2 text-xs text-pt-faint">Showing the first {list.rows.length}. Search by member ID to find anyone else.</p>
             )}
           </div>
         )}

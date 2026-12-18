@@ -31,6 +31,7 @@ import { LearnCard, LearnNavRow } from '@/components/learn/LearnCard'
 import { useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
 import { cn } from '@/lib/utils'
+import { NewTag } from '@/components/common/NewTag'
 import {
   LIMITED_NAV,
   MOBILE_TABS,
@@ -40,6 +41,7 @@ import {
   isActiveItem,
   isActiveTab,
   sectionTabsFor,
+  type PhysioNavGroup,
   type PhysioNavItem,
 } from '@/components/physio/shell/navItems'
 
@@ -95,12 +97,21 @@ export function PortalBrand({ className }: { className?: string }) {
   return <PhysioBrand className={className} />
 }
 
-/** Menu groups for this physio: Money only when a clinic member's role includes Billing. */
-function useNavGroups(limited: boolean) {
+const careClinicianRef = makeFunctionReference<'query', Record<string, never>, boolean>('careClinician:amCareClinician')
+
+/**
+ * Menu groups for this physio: Money only when a clinic member's role includes Billing, and Care
+ * cases only for Rehabify Care clinicians.
+ */
+function useNavGroups(limited: boolean): PhysioNavGroup[] {
   const clinic = useClinicMode()
+  const careClinician = useQuery(careClinicianRef, limited ? 'skip' : {})
   const groups = limited ? LIMITED_NAV : PHYSIO_NAV
-  if (!clinic.active || clinic.canUse('billing')) return groups
-  return groups.map((group) => ({ ...group, items: group.items.filter((item) => item.href !== NAV.money.href) }))
+  const hideMoney = clinic.active && !clinic.canUse('billing')
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !(hideMoney && item.href === NAV.money.href) && !(item.careClinicianOnly && careClinician !== true)),
+  }))
 }
 
 function useAccount() {
@@ -139,6 +150,7 @@ function NavLink({ item, active, badge, onNavigate }: { item: PhysioNavItem; act
     >
       <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-pt-accent' : 'text-pt-faint group-hover:text-pt-ink')} />
       <span className="truncate">{item.title}</span>
+      {item.newSince && <NewTag since={item.newSince} />}
       <Badge count={badge} />
     </Link>
   )
@@ -314,7 +326,7 @@ export function PhysioMobileNav({ limited = false, unreadMessages }: { limited?:
   const tabHrefs = new Set(tabs.map((tab) => tab.href))
   const moreActive = !tabs.some((tab) => isActiveItem(pathname, tab))
   const navGroups = useNavGroups(false)
-  const groups = limited ? [{ items: [NAV.settings] }] : navGroups
+  const groups: PhysioNavGroup[] = limited ? [{ items: [NAV.settings] }] : navGroups
 
   return (
     <>

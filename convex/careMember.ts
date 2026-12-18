@@ -24,6 +24,8 @@ import {
   resolveAccessLink,
   SESSION_ENDED,
 } from "./helpers/careOrg";
+import { recordBillable } from "./helpers/careCases";
+import { wipeSession } from "./careDemo";
 import { allocateRehabifyId, ensureUserNumbers } from "./helpers/rehabifyIds";
 import { sha256Hex } from "./helpers/exerciseCrypto";
 import { joyWhatsAppNumber } from "./helpers/partnerShared";
@@ -560,6 +562,8 @@ async function completeVerification(
       ...(org.isDemo ? { isDemo: true } : {}),
     });
     await ensureUserNumbers(ctx, patientId);
+    // Billed to the HMO once per member (P11)
+    await recordBillable(ctx, { orgId: org._id, kind: "member_activated", sessionId: session._id, patientId, isDemo: session.isDemo }, now);
   }
   const shareOutcome = !!(await ctx.db
     .query("careConsents")
@@ -632,13 +636,8 @@ export const purgeDemoSessions = internalMutation({
       .query("careSessions")
       .withIndex("by_demo_started", (q) => q.eq("isDemo", true).lt("startedAt", cutoff))
       .take(50);
-    for (const s of old) {
-      for (const e of await ctx.db.query("careEvents").withIndex("by_session_seq", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(e._id);
-      for (const c of await ctx.db.query("careCases").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
-      for (const c of await ctx.db.query("careConsents").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
-      for (const c of await ctx.db.query("careVerifications").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
-      await ctx.db.delete(s._id);
-    }
+    // Everything attached: events, cases and notes, consents, phone checks, plans, check-ins, links
+    for (const s of old) await wipeSession(ctx, s);
     return { deleted: old.length };
   },
 });

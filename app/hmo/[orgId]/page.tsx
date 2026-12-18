@@ -43,8 +43,8 @@ export default function HmoOverviewPage() {
       <Card title="Set up your pilot" lead={`${done} of ${org.onboarding.length} steps done.`}>
         <ol className="space-y-2">
           {!org.dpaAccepted && (
-            <li className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rh-peach p-4">
-              <span className="flex items-center gap-3 font-semibold text-[#7a4508]">
+            <li className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pt-amber-bg p-4">
+              <span className="flex items-center gap-3 font-semibold text-pt-amber-fg">
                 <Circle className="h-5 w-5" aria-hidden />
                 Accept the partner terms and data processing agreement
               </span>
@@ -56,18 +56,18 @@ export default function HmoOverviewPage() {
             </li>
           )}
           {org.onboarding.map((s, i) => (
-            <li key={s.step} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rh-canvas p-4">
+            <li key={s.step} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pt-sunken p-4">
               <span className="flex items-center gap-3">
                 {s.done ? (
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rh-lime">
-                    <Check className="h-3.5 w-3.5 text-rh-ink" aria-hidden />
+                    <Check className="h-3.5 w-3.5 text-pt-ink" aria-hidden />
                   </span>
                 ) : (
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs font-bold text-rh-ink/60 ring-1 ring-inset ring-rh-ink/15">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pt-surface text-xs font-bold text-pt-faint ring-1 ring-inset ring-pt-line-strong">
                     {i + 1}
                   </span>
                 )}
-                <span className={s.done ? "text-rh-ink/60 line-through decoration-rh-ink/30" : "font-medium"}>{s.label}</span>
+                <span className={s.done ? "text-pt-faint line-through decoration-pt-faint" : "font-medium"}>{s.label}</span>
                 <span className="sr-only">{s.done ? "(done)" : "(to do)"}</span>
               </span>
 
@@ -85,7 +85,7 @@ export default function HmoOverviewPage() {
                 org.goLiveApprovedAt ? (
                   <span className="text-sm font-semibold">Live</span>
                 ) : org.goLiveRequestedAt ? (
-                  <span className="text-sm text-rh-ink/60">Requested. Rehabify will confirm.</span>
+                  <span className="text-sm text-pt-faint">Requested. Rehabify will confirm.</span>
                 ) : isAdmin ? (
                   <button
                     type="button"
@@ -117,7 +117,7 @@ export default function HmoOverviewPage() {
       </Card>
 
       <Card title="Until you go live">
-        <p className="text-[15px] leading-relaxed text-rh-ink/70">
+        <p className="text-[15px] leading-relaxed text-pt-muted">
           You can import members and create links now. Members who open a link before go-live see an &quot;opening soon&quot; page, and nothing
           starts until Rehabify approves your go-live.
         </p>

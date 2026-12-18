@@ -134,6 +134,11 @@ export const careTables = {
     // The sales demo HMO (convex/careDemo.ts): its members run the newest pathway version even as a
     // draft, their checks are demo sessions, and the nightly demo reset deletes and rebuilds it
     isDemo: v.optional(v.boolean()),
+    // A test organisation (admin-set, audited): real sessions, cases and alerts, but its members run
+    // the newest pathway version before clinical sign-off. Never for an HMO's real members.
+    isTest: v.optional(v.boolean()),
+    // Hours to first contact, per case priority (P9). Missing = Rehabify's defaults.
+    slaHours: v.optional(v.object({ urgent: v.optional(v.number()), high: v.optional(v.number()), normal: v.optional(v.number()), low: v.optional(v.number()) })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -549,6 +554,16 @@ export const careTables = {
         v.literal("unable_to_contact")
       )
     ),
+    // Console (P9): who did what when, and the clinician's closing note
+    acceptedAt: v.optional(v.number()),
+    contactedAt: v.optional(v.number()),
+    scheduledFor: v.optional(v.number()),
+    resolutionNote: v.optional(v.string()),
+    // The care plan a follow-up case came from, or the one made by "release to a self-guided plan"
+    planId: v.optional(v.id("carePlans")),
+    // SLA breach alert sent to admins (once)
+    breachAlertedAt: v.optional(v.number()),
+    memberCancelledAt: v.optional(v.number()),
     isDemo: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -558,7 +573,17 @@ export const careTables = {
     .index("by_org_created", ["orgId", "createdAt"])
     .index("by_clinician_status", ["assignedClinicianId", "status"])
     .index("by_session", ["sessionId"])
-    .index("by_patient", ["patientId", "createdAt"]),
+    .index("by_patient", ["patientId", "createdAt"])
+    .index("by_plan", ["planId"]),
+
+  // Notes on a case: the clinician's working notes and the member's own ("add a note"), never shown to HMOs
+  careCaseNotes: defineTable({
+    caseId: v.id("careCases"),
+    author: v.union(v.literal("clinician"), v.literal("member"), v.literal("admin"), v.literal("system")),
+    authorId: v.optional(v.id("users")),
+    text: v.string(),
+    createdAt: v.number(),
+  }).index("by_case", ["caseId", "createdAt"]),
 
   // An autonomous care plan from a pathway outcome (P9). The exercises live in an exercisePrograms row.
   carePlans: defineTable({
@@ -573,10 +598,39 @@ export const careTables = {
     status: v.union(v.literal("active"), v.literal("completed"), v.literal("stopped"), v.literal("escalated")),
     startedAt: v.number(),
     completedAt: v.optional(v.number()),
+    title: v.optional(v.string()),
+    isDemo: v.optional(v.boolean()),
+    // When Joy sent the plan link on WhatsApp (carePlanLinks)
+    linkSentAt: v.optional(v.number()),
+    // Joy's WhatsApp check-ins (P10): the member's consent at the check, and STOP
+    whatsappOptIn: v.optional(v.boolean()),
+    optedOutAt: v.optional(v.number()),
+    missedCheckIns: v.optional(v.number()),
+    // Outcome measures for analytics (P11): pain 0-10 at the start, latest and at discharge
+    baselinePain: v.optional(v.number()),
+    latestPain: v.optional(v.number()),
+    endPain: v.optional(v.number()),
+    // Daily pain from the plan page (one per Lagos day, newest wins), at most one entry a day
+    painLog: v.optional(v.array(v.object({ day: v.string(), pain: v.number() }))),
+    satisfaction: v.optional(v.number()), // 1-5 at discharge
+    stoppedReason: v.optional(v.string()),
   })
     .index("by_patient", ["patientId", "startedAt"])
     .index("by_session", ["sessionId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_org_started", ["orgId", "startedAt"]),
+
+  // A member's link to their plan (/care/plan/<token>): sent by Joy, or made when they open it from
+  // the result screen. Only the hash is stored; it ends with the plan (plus two weeks).
+  carePlanLinks: defineTable({
+    planId: v.id("carePlans"),
+    tokenHash: v.string(),
+    via: v.union(v.literal("whatsapp"), v.literal("session")),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_plan", ["planId"]),
 
   // A scheduled check-in (P10): Joy sends the link on WhatsApp, the member answers at /care/followup/<token>
   careFollowUps: defineTable({
@@ -596,6 +650,15 @@ export const careTables = {
     tokenExpiresAt: v.optional(v.number()),
     sentAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
+    // The check-in's answers (nodeId -> answer) and what the follow-up rules decided
+    answers: v.optional(v.any()),
+    pain: v.optional(v.number()),
+    level: v.optional(v.union(v.literal("ok"), v.literal("CLINICIAN"), v.literal("URGENT_MEDICAL"))),
+    reasonCodes: v.optional(v.array(v.string())),
+    caseId: v.optional(v.id("careCases")),
+    // The last day of the plan: also asks how satisfied they are, and closes the plan
+    final: v.optional(v.boolean()),
+    isDemo: v.optional(v.boolean()),
   })
     .index("by_plan", ["planId", "day"])
     .index("by_status_due", ["status", "dueAt"])
@@ -643,6 +706,30 @@ export const careTables = {
 
   // Money spent on providers (HeyGen, ElevenLabs, Cloudflare Stream): an estimate before a job and
   // the actual cost after, checked against VIDEO_MONTHLY_BUDGET_USD (P8)
+  // Daily totals per organisation for HMO analytics (P11), made by a cron from the raw rows. Pages
+  // read these, never the raw events. Small groups are hidden when shown, not here.
+  orgMetricsDaily: defineTable({
+    orgId: v.id("organisations"),
+    day: v.string(), // YYYY-MM-DD, Lagos time
+    metrics: v.any(),
+    isSynthetic: v.optional(v.boolean()), // the demo HMO's made-up history
+    computedAt: v.number(),
+  }).index("by_org_day", ["orgId", "day"]),
+
+  // What an HMO is billed for (P11): one row per billable thing, with RH IDs only. Kept apart from
+  // payouts and clinic fees.
+  careBillableEvents: defineTable({
+    orgId: v.id("organisations"),
+    kind: v.union(v.literal("member_activated"), v.literal("assessment_completed"), v.literal("clinician_case_opened")),
+    patientRhId: v.optional(v.string()),
+    caseRef: v.optional(v.string()),
+    sessionId: v.optional(v.id("careSessions")),
+    isDemo: v.boolean(),
+    at: v.number(),
+  })
+    .index("by_org_at", ["orgId", "at"])
+    .index("by_session_kind", ["sessionId", "kind"]),
+
   careCostLedger: defineTable({
     provider: v.string(),
     kind: v.union(v.literal("estimate"), v.literal("actual")),

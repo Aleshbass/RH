@@ -66,12 +66,12 @@ export function RosterImport({ orgId, canWrite }: { orgId: Id<"organisations">; 
   };
 
   if (!canWrite) {
-    return <p className="text-sm text-rh-ink/60">Viewers can&apos;t import members. Ask an admin or staff member.</p>;
+    return <p className="text-sm text-pt-faint">Viewers can&apos;t import members. Ask an admin or staff member.</p>;
   }
 
   return (
     <div className="space-y-4">
-      <p className="text-sm leading-relaxed text-rh-ink/70">
+      <p className="text-sm leading-relaxed text-pt-muted">
         A CSV with at least each member&apos;s <strong>member ID</strong> and <strong>phone number</strong>. Name, date of birth, plan and cover end
         date are optional; share only what you need to. Up to {ROSTER_MAX_ROWS.toLocaleString("en-NG")} rows per file. Re-importing a member ID
         updates that member.
@@ -84,7 +84,7 @@ export function RosterImport({ orgId, canWrite }: { orgId: Id<"organisations">; 
       </label>
 
       {rows && prepared && (
-        <div className="space-y-4 rounded-2xl bg-rh-canvas p-4">
+        <div className="space-y-4 rounded-2xl bg-pt-sunken p-4">
           <p className="text-sm font-semibold">
             {fileName}: {(rows.length - 1).toLocaleString("en-NG")} rows
           </p>
@@ -137,11 +137,11 @@ export function RosterImport({ orgId, canWrite }: { orgId: Id<"organisations">; 
               </p>
 
               {prepared.valid.length > 0 && (
-                <div className="overflow-x-auto rounded-xl bg-white">
+                <div className="overflow-x-auto rounded-xl bg-pt-surface">
                   <table className="w-full text-left text-sm">
                     <caption className="sr-only">First five members to import</caption>
                     <thead>
-                      <tr className="border-b text-xs uppercase text-rh-ink/55">
+                      <tr className="border-b text-xs uppercase text-pt-faint">
                         <th className="px-3 py-2">Member ID</th>
                         <th className="px-3 py-2">Phone</th>
                         <th className="px-3 py-2">Plan</th>
@@ -163,7 +163,7 @@ export function RosterImport({ orgId, canWrite }: { orgId: Id<"organisations">; 
               )}
 
               <label className="flex cursor-pointer items-start gap-3 text-[15px]">
-                <input type="checkbox" className="mt-1 h-5 w-5 accent-rh-ink" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
+                <input type="checkbox" className="mt-1 h-5 w-5 accent-pt-ink" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
                 <span>I confirm my organisation is authorised to share this member data with Rehabify for its members&apos; care.</span>
               </label>
 
@@ -179,7 +179,7 @@ export function RosterImport({ orgId, canWrite }: { orgId: Id<"organisations">; 
       )}
 
       {result && (
-        <p role="status" className="rounded-xl bg-rh-canvas p-3 text-sm">
+        <p role="status" className="rounded-xl bg-pt-sunken p-3 text-sm">
           Done: {result.inserted.toLocaleString("en-NG")} new, {result.updated.toLocaleString("en-NG")} updated
           {result.rejected ? `, ${result.rejected.toLocaleString("en-NG")} rejected by the server checks` : ""}.
         </p>

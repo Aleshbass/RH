@@ -259,6 +259,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Refunds', href: a('/refunds'), icon: RotateCcw, badgeKey: 'refunds', keywords: ['refund', 'cancellation', 'paystack', 'money back'] },
       { title: 'Marketplace revenue', href: a('/marketplace-analytics'), icon: LineChart, keywords: ['earnings', 'packages', 'analytics'] },
       { title: 'Accounting', href: a('/accounting'), newSince: LAST_WEEK_TAGGED_AT, icon: ReceiptText, keywords: ['vat', 'tax', 'journal', 'ledger', 'settlement', 'reconcile', 'export', 'accountant', 'firs'] },
+      { title: 'HMO billing', href: a('/hmo-billing'), icon: Landmark, newSince: '2026-12-18T15:00:00Z', keywords: ['rehabify care', 'hmo', 'usage', 'invoice draft', 'pilot cap', 'billable', 'members activated'] },
       { title: 'Revenue settings', href: a('/partnerships?tab=revenue'), icon: Percent, keywords: ['split', 'commission'] },
       // Decides which bank account Rehabify's revenue is paid to: full admins only
       { title: 'Money routing', href: a('/money-routing'), icon: ArrowLeftRight, fullOnly: true, keywords: ['paystack', 'subaccount', 'settlement', 'balance', 'bank account', 'split', 'payouts'] },

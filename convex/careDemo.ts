@@ -19,6 +19,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { hashCareToken } from "./helpers/careOrg";
 import { MSK_LOW_BACK_PAIN_V0 } from "../lib/care/pathways/mskLowBackPainV0";
 import { HMO_DPA_VERSION, HMO_TERMS_VERSION } from "../lib/care/legalVersions";
+import { dayKey, emptyMetrics, type DayMetrics } from "./careAnalytics";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -166,12 +167,68 @@ export async function seedCareDemo(
     createdAt: now - 2 * DAY,
   });
 
+  await seedSyntheticMetrics(ctx, orgId, now);
+
   // Kemi works Rehabify Care cases in the demo
   const existing = await ctx.db.query("careClinicians").withIndex("by_user", (q) => q.eq("userId", opts.clinicianId)).first();
   if (existing) await ctx.db.patch(existing._id, { active: true, removedAt: undefined, removedBy: undefined });
   else await ctx.db.insert("careClinicians", { userId: opts.clinicianId, active: true, addedBy: opts.adminForAudit ?? opts.hmoAdminId, addedAt: now });
 
   return { orgId, links, cohortToken: opts.tokens.cohort };
+}
+
+/** A small seeded random generator, so the demo's history is the same every reset. */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 60 days of made-up analytics for the demo HMO (orgMetricsDaily, isSynthetic), so the portal's
+ * Analytics page has a realistic history to show. Today's figures come from the demo's real runs.
+ */
+async function seedSyntheticMetrics(ctx: MutationCtx, orgId: Id<"organisations">, now: number) {
+  const rand = seeded(20261218);
+  const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+  for (let back = 60; back >= 1; back--) {
+    const day = dayKey(now - back * DAY);
+    const weekday = new Date(now - back * DAY).getUTCDay();
+    const m: DayMetrics = emptyMetrics();
+    const ramp = Math.min(1, (61 - back) / 20); // the pilot grows over the first three weeks
+    m.linksCreated = back === 60 ? 1 + 6 : back % 14 === 0 ? between(20, 40) : 0;
+    m.opened = Math.round((weekday === 0 || weekday === 6 ? between(3, 8) : between(9, 18)) * ramp) + 1;
+    m.verified = Math.max(0, m.opened - between(0, 2));
+    m.started = Math.max(0, m.verified - between(0, 1));
+    m.completed = Math.max(0, m.started - between(0, 2));
+    for (let i = 0; i < m.completed; i++) m.minutesToComplete.push(between(6, 14));
+    const urgent = rand() < 0.35 ? 1 : 0;
+    const clinician = Math.round(m.completed * (0.32 + rand() * 0.1));
+    m.outcomes = { URGENT_MEDICAL: Math.min(urgent, m.completed), CLINICIAN: Math.max(0, Math.min(clinician, m.completed - urgent)), AUTONOMOUS: 0 };
+    m.outcomes.AUTONOMOUS = Math.max(0, m.completed - m.outcomes.CLINICIAN - m.outcomes.URGENT_MEDICAL);
+    m.humanRequests = rand() < 0.5 ? 1 : 0;
+    m.casesOpened = m.outcomes.CLINICIAN + m.outcomes.URGENT_MEDICAL + m.humanRequests;
+    for (let i = 0; i < m.casesOpened; i++) m.hoursToContact.push(Math.round((0.5 + rand() * 7) * 10) / 10);
+    m.plansStarted = m.outcomes.AUTONOMOUS;
+    m.planDays = Math.round(between(20, 45) * ramp);
+    m.adherenceDays = Math.round(m.planDays * (0.62 + rand() * 0.18));
+    if (back <= 58) {
+      m.checkInsDone = Math.round(between(4, 10) * ramp);
+      m.checkInsMissed = between(0, 2);
+    }
+    if (back <= 46) for (let i = 0; i < between(1, 4); i++) m.painChange14.push(-between(1, 4));
+    if (back <= 32) for (let i = 0; i < between(0, 3); i++) m.painChange28.push(-between(2, 5));
+    if (back <= 46) for (let i = 0; i < between(1, 3); i++) m.satisfaction.push(rand() < 0.7 ? 5 : 4);
+    m.plansCompleted = back <= 46 ? between(0, 3) : 0;
+    const dropped = m.opened - m.completed;
+    if (dropped > 0) m.dropOff = { red_flags: Math.ceil(dropped / 2), pain_region: Math.floor(dropped / 3), movement_bend: Math.max(0, dropped - Math.ceil(dropped / 2) - Math.floor(dropped / 3)) };
+    await ctx.db.insert("orgMetricsDaily", { orgId, day, metrics: m, isSynthetic: true, computedAt: now });
+  }
 }
 
 /**
@@ -188,7 +245,7 @@ export async function wipeCareDemoStep(ctx: MutationCtx, demoPhysioIds: Id<"user
       await wipeSession(ctx, session);
       return { done: false };
     }
-    const batch = async <T extends { _id: Id<"careSessions"> | Id<"accessLinks"> | Id<"orgProviders"> | Id<"orgMemberships"> | Id<"orgInvites"> | Id<"careConsents"> | Id<"careCases"> | Id<"careAuditLogs"> }>(rows: T[]) => {
+    const batch = async <T extends { _id: Id<"careSessions"> | Id<"accessLinks"> | Id<"orgProviders"> | Id<"orgMemberships"> | Id<"orgInvites"> | Id<"careConsents"> | Id<"careCases"> | Id<"careAuditLogs"> | Id<"orgMetricsDaily"> | Id<"careBillableEvents"> }>(rows: T[]) => {
       for (const r of rows) await ctx.db.delete(r._id);
       return rows.length;
     };
@@ -208,6 +265,8 @@ export async function wipeCareDemoStep(ctx: MutationCtx, demoPhysioIds: Id<"user
     n += await batch(await ctx.db.query("careConsents").withIndex("by_org_type", (q) => q.eq("orgId", orgId)).take(100));
     n += await batch(await ctx.db.query("careCases").withIndex("by_org_created", (q) => q.eq("orgId", orgId)).take(100));
     n += await batch(await ctx.db.query("careAuditLogs").withIndex("by_org_at", (q) => q.eq("orgId", orgId)).take(200));
+    n += await batch(await ctx.db.query("orgMetricsDaily").withIndex("by_org_day", (q) => q.eq("orgId", orgId)).take(200));
+    n += await batch(await ctx.db.query("careBillableEvents").withIndex("by_org_at", (q) => q.eq("orgId", orgId)).take(200));
     if (n) return { done: false };
     await ctx.db.delete(orgId);
   }
@@ -217,13 +276,22 @@ export async function wipeCareDemoStep(ctx: MutationCtx, demoPhysioIds: Id<"user
   return { done: true };
 }
 
-async function wipeSession(ctx: MutationCtx, s: Doc<"careSessions">) {
+export async function wipeSession(ctx: MutationCtx, s: Doc<"careSessions">) {
   for (const e of await ctx.db.query("careEvents").withIndex("by_session_seq", (q) => q.eq("sessionId", s._id)).take(500)) await ctx.db.delete(e._id);
   for (const v of await ctx.db.query("careVerifications").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(v._id);
   for (const c of await ctx.db.query("careConsents").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
-  for (const c of await ctx.db.query("careCases").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) await ctx.db.delete(c._id);
+  for (const c of await ctx.db.query("careCases").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) {
+    for (const note of await ctx.db.query("careCaseNotes").withIndex("by_case", (q) => q.eq("caseId", c._id)).collect()) await ctx.db.delete(note._id);
+    await ctx.db.delete(c._id);
+  }
   for (const p of await ctx.db.query("carePlans").withIndex("by_session", (q) => q.eq("sessionId", s._id)).collect()) {
     for (const f of await ctx.db.query("careFollowUps").withIndex("by_plan", (q) => q.eq("planId", p._id)).collect()) await ctx.db.delete(f._id);
+    for (const l of await ctx.db.query("carePlanLinks").withIndex("by_plan", (q) => q.eq("planId", p._id)).collect()) await ctx.db.delete(l._id);
+    if (p.exerciseProgramId) {
+      const programId = p.exerciseProgramId;
+      for (const log of await ctx.db.query("exerciseProgramLogs").withIndex("by_program", (q) => q.eq("programId", programId)).collect()) await ctx.db.delete(log._id);
+      await ctx.db.delete(programId);
+    }
     await ctx.db.delete(p._id);
   }
   const remaining = await ctx.db.query("careEvents").withIndex("by_session_seq", (q) => q.eq("sessionId", s._id)).first();

@@ -26,6 +26,7 @@ import { declineInvite } from "./joyAutoInvite";
 import { enrolFromJoy, programmeActionFromJoy, programmesForJoy, screeningFormForJoy, submitScreeningFromJoy, updateWellbeingFromJoy, wellbeingStatusForJoy } from "./wellbeing";
 import { REHABIFY_PHONE } from "../lib/rehabifyContact";
 import { confirmWhatsAppCode } from "./careMember";
+import { stopCareMessages } from "./careFollowUps";
 
 type Operation =
   | "physio_work_summary" | "physio_update_availability" | "physio_session_note"
@@ -65,6 +66,8 @@ type Operation =
   | "patient_invite_declined"
   // Additive (17 Dec 2026): Rehabify Care "Verify with WhatsApp" (careMember.confirmWhatsAppCode)
   | "care_verify"
+  // Additive (18 Dec 2026): STOP to Rehabify Care check-ins (careFollowUps.stopCareMessages)
+  | "care_stop"
   // Additive (11 Dec 2026): Joy Wellbeing for direct Rehabify users (wellbeing.ts)
   | "wellbeing_status" | "wellbeing_update"
   | "wellbeing_programmes" | "wellbeing_screening_form" | "wellbeing_screening_submit" | "wellbeing_enrol" | "wellbeing_programme_action";
@@ -630,6 +633,15 @@ export const executeMutation = internalMutation({
           placeholder_user_id: String(current._id), consent: "joy_connect_code",
         });
       }
+      return result;
+    }
+    if (op === "care_stop") {
+      // STOP from a Rehabify Care member's number: Joy's check-in messages stop for their active
+      // plans (the plans carry on). { } Sent from the member's own phone; no record needed.
+      const phone = normalizePhone(String(data.actor?.sender_phone ?? ""));
+      if (!phone) return { stopped: false, reason: "invalid" };
+      const result = await stopCareMessages(ctx, phone);
+      if (result.stopped) await audit(ctx, data, op, { result: "stopped", plans: result.plans });
       return result;
     }
     if (op === "care_verify") {
