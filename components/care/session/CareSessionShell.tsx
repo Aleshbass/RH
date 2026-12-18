@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { Loader2, Play } from "@/components/icons";
-import { JoyAvatar } from "@/components/marketing/JoyAvatar";
+import { JoyFace } from "@/components/care/JoyFace";
 import { CareFrame, careApi, careBtn, careBtnSecondary } from "@/components/care/CareFrame";
 import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
 import { flowReducer, initialFlow, newClientEventId, shouldPrefetch, type PendingAnswer } from "@/lib/care/session/flow";
@@ -361,7 +361,7 @@ export function CareSessionShell() {
 
         {!showUrgent && !decision && view && !view.started && !startedHere && (
           <section className="space-y-4 pt-6 text-center">
-            <JoyAvatar size={112} className="mx-auto ring-4 ring-white" />
+            <JoyFace size={112} className="mx-auto ring-4 ring-white" />
             <h1 className="text-[28px] font-bold tracking-tight">You&apos;re all set</h1>
             <p className="text-[17px] leading-relaxed text-rh-ink/70">
               Joy will guide you through short questions. Captions are on, and you can switch to text only at any time.
@@ -420,7 +420,7 @@ export function CareSessionShell() {
         {inCheck && node && !videoVisible && (
           <section className="rounded-3xl bg-white p-5 ring-1 ring-rh-ink/10" aria-label="Joy's words">
             <div className="flex items-start gap-3">
-              <JoyAvatar size={48} />
+              <JoyFace size={48} />
               <div className="flex-1">
                 <p className="text-sm font-semibold text-rh-ink/60">Joy · AI guide</p>
                 <p className="mt-1 text-[17px] leading-relaxed">{script ?? node.prompt}</p>

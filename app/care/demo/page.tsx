@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "@/components/icons";
-import { JoyAvatar } from "@/components/marketing/JoyAvatar";
+import { JoyFace } from "@/components/care/JoyFace";
 import { CareFrame, careApi, careBtn } from "@/components/care/CareFrame";
 
 /**
@@ -17,7 +17,7 @@ export default function CareDemoPage() {
   return (
     <CareFrame demo>
       <section className="space-y-6 pt-4 text-center">
-        <JoyAvatar size={112} className="mx-auto ring-4 ring-white" />
+        <JoyFace size={112} className="mx-auto ring-4 ring-white" />
         <div>
           <h1 className="text-[30px] font-bold leading-tight tracking-tight">Try the member journey</h1>
           <p className="mt-3 text-[17px] leading-relaxed text-rh-ink/70">

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Check, Loader2, MessageSquare, WhatsApp } from "@/components/icons";
-import { JoyAvatar } from "@/components/marketing/JoyAvatar";
+import { JoyFace } from "@/components/care/JoyFace";
 import { CareFrame, careApi, careBtn, careBtnSecondary, careField, type CareOrgBranding } from "@/components/care/CareFrame";
 import { MEMBER_CONSENTS, MEMBER_NOTICE, type MemberConsentKey } from "@/lib/care/memberNotice";
 import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
@@ -124,7 +124,7 @@ export default function CareEntryPage() {
 
       {step === "landing" && (
         <section className="space-y-6 pt-4 text-center">
-          <JoyAvatar size={112} className="mx-auto ring-4 ring-white" />
+          <JoyFace size={112} className="mx-auto ring-4 ring-white" />
           <div>
             <h1 ref={headingRef} tabIndex={-1} className="text-[30px] font-bold leading-tight tracking-tight focus:outline-none">
               {link?.state === "resume" ? "Welcome back" : "Start your rehabilitation check"}
@@ -212,7 +212,7 @@ export default function CareEntryPage() {
 
       {step === "escalated" && (
         <section className="space-y-4 pt-4 text-center">
-          <JoyAvatar size={88} className="mx-auto" />
+          <JoyFace size={88} className="mx-auto" />
           <h1 ref={headingRef} tabIndex={-1} className="text-[26px] font-bold tracking-tight focus:outline-none">
             A physiotherapist will contact you
           </h1>

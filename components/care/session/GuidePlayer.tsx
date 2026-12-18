@@ -16,7 +16,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { Captions, Loader2, Play, RotateCcw, Volume2, VolumeX } from "@/components/icons";
-import { JoyAvatar } from "@/components/marketing/JoyAvatar";
+import { JoyFace } from "@/components/care/JoyFace";
 import { CLIP_START_TIMEOUT_MS, type ClipPhase } from "@/lib/care/session/flow";
 import type { ClipView } from "@/lib/care/session/view";
 import { cueAt } from "@/lib/care/clips/captions";
@@ -218,7 +218,7 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
           {clip.thumbnailUrl ? (
             <Image src={clip.thumbnailUrl} alt="" fill unoptimized className="object-cover" />
           ) : (
-            <JoyAvatar size={120} className="ring-4 ring-white/20" />
+            <JoyFace size={120} className="ring-4 ring-white/20" />
           )}
         </div>
       )}

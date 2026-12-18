@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from "react";
 import { CheckCircle2, Dumbbell, Phone } from "@/components/icons";
-import { JoyAvatar } from "@/components/marketing/JoyAvatar";
+import { JoyFace } from "@/components/care/JoyFace";
 import { careBtnSecondary } from "@/components/care/CareFrame";
 import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
 import type { DecisionView } from "@/lib/care/session/view";
@@ -27,7 +27,7 @@ export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo
   if (decision.level === "AUTONOMOUS" && decision.plan) {
     return (
       <section className="space-y-5 pt-2" aria-labelledby="care-outcome-heading">
-        <JoyAvatar size={72} />
+        <JoyFace size={72} />
         <h1 id="care-outcome-heading" ref={heading} tabIndex={-1} className="text-[26px] font-bold leading-tight focus:outline-none">
           Your exercise plan
         </h1>
@@ -57,7 +57,7 @@ export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo
 
   return (
     <section className="space-y-5 pt-2 text-center" aria-labelledby="care-outcome-heading">
-      <JoyAvatar size={88} className="mx-auto" />
+      <JoyFace size={88} className="mx-auto" />
       <h1 id="care-outcome-heading" ref={heading} tabIndex={-1} className="text-[26px] font-bold leading-tight focus:outline-none">
         {decision.humanRequested ? "A physiotherapist will contact you" : "A physiotherapist will look at this with you"}
       </h1>
