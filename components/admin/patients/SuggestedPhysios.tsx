@@ -102,6 +102,7 @@ export function SuggestedPhysios({ record, onOpenPhysio }: { record: PatientReco
         />
       )}
 
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">Or let Rehabify suggest the best fits for this patient:</p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Select value={format} onValueChange={(v) => setFormat(v as CareFormat)}>
           <SelectTrigger className={cn(inputClass, 'h-10 sm:w-[150px]')} aria-label="Format">
@@ -113,21 +114,23 @@ export function SuggestedPhysios({ record, onOpenPhysio }: { record: PatientReco
             <SelectItem value="clinic">Clinic visit</SelectItem>
           </SelectContent>
         </Select>
-        <Input
-          list="ps-specialties"
-          value={specialty}
-          onChange={(e) => setSpecialty(e.target.value)}
-          placeholder="Specialty (optional)"
-          className={cn(inputClass, 'sm:flex-1')}
-        />
-        <datalist id="ps-specialties">
-          {SPECIALTIES.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
+        {/* A dropdown, not a text box, so the only place to type a name is the physio search above */}
+        <Select value={specialty || 'any'} onValueChange={(v) => setSpecialty(v === 'any' ? '' : v)}>
+          <SelectTrigger className={cn(inputClass, 'h-10 sm:flex-1')} aria-label="Specialty">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="any">Any specialty</SelectItem>
+            {SPECIALTIES.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button onClick={() => void find()} disabled={loading} className={cn(primaryButtonClass, 'h-10')}>
-          {loading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Search className="mr-1.5 h-4 w-4" />}
-          {result ? 'Search again' : 'Find physios'}
+          {loading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Stethoscope className="mr-1.5 h-4 w-4" />}
+          {result ? 'Suggest again' : 'Suggest best fits'}
         </Button>
       </div>
       {format === 'home_visit' && !record.area && (
