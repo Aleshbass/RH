@@ -112,12 +112,16 @@ async function clipFor(ctx: Ctx, session: Doc<"careSessions">, nodeId: string): 
       .query("clips")
       .withIndex("by_version_node", (q) => q.eq("pathwayVersionId", session.pathwayVersionId).eq("nodeId", nodeId).eq("locale", locale))
       .collect();
-    const clip = rows.filter((c) => c.status === "approved" && c.playbackUrl).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    if (clip?.playbackUrl) return { playbackUrl: clip.playbackUrl, thumbnailUrl: clip.thumbnailUrl ?? null, durationSec: clip.durationSec ?? null, placeholder: false };
+    // Members only ever see approved clips; a demo may also show a finished clip awaiting review
+    const usable = (c: Doc<"clips">) => !!c.playbackUrl && (c.status === "approved" || (session.isDemo && c.status === "ready"));
+    const clip = rows.filter(usable).sort((a, b) => Number(b.status === "approved") - Number(a.status === "approved") || b.updatedAt - a.updatedAt)[0];
+    if (clip?.playbackUrl) {
+      return { playbackUrl: clip.playbackUrl, thumbnailUrl: clip.thumbnailUrl ?? null, durationSec: clip.durationSec ?? null, placeholder: !!clip.isPlaceholder, cues: clip.cues?.length ? clip.cues : null };
+    }
   }
   // Development only: a stand-in clip for demo sessions until real clips exist (P8). Never set on production.
   const placeholder = process.env.CARE_PLACEHOLDER_PLAYBACK_URL;
-  if (session.isDemo && placeholder?.startsWith("https://")) return { playbackUrl: placeholder, thumbnailUrl: null, durationSec: null, placeholder: true };
+  if (session.isDemo && placeholder?.startsWith("https://")) return { playbackUrl: placeholder, thumbnailUrl: null, durationSec: null, placeholder: true, cues: null };
   return null;
 }
 

@@ -350,5 +350,7 @@ crons.hourly("wellbeing-conversions", { minuteUTC: 50 }, internal.wellbeingEngin
 crons.interval("wellbeing-weather", { hours: 3 }, internal.wellbeingEngine.refresh, {});
 // Rehabify Care: demo sessions (synthetic data) are deleted a day after they start (careMember.ts)
 crons.hourly("care-demo-purge", { minuteUTC: 17 }, internal.careMember.purgeDemoSessions, {});
+// Rehabify Care: Joy's clips being made (render, host) are checked every two minutes (careClipsNode.ts)
+crons.interval("care-clips-poll", { minutes: 2 }, internal.careClipsNode.pollDue, {});
 
 export default crons;

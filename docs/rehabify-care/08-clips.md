@@ -1,0 +1,96 @@
+# Rehabify Care: Joy's clips and Clip Studio (build prompt P8)
+
+Every pathway question with a script gets a short video of Joy saying it. Clips are generic: the same for every member, made once, approved by a person, and never carrying member data.
+
+## Joy
+
+- **Face:** HeyGen public **AI photo avatar "Khady"**, look *Personal Development Coach 1* (`dfc72d386f3e47d2a3d8348afa885457`).
+  - She's a dark-skinned Black African woman in a warm, non-clinical room. The owner asked for this on 18 Dec 2026.
+  - The avatar is AI-generated, not a filmed person, so Joy's provenance is `ai_generated_fictional`.
+  - Clip Studio's "Record Joy's avatar" stores this, and nothing can be made without it.
+- **Voice:** ElevenLabs **Adeola "Warm, Engaging and Soft"** (`tMe86XfyOYDzkWDEk6AQ`, Nigerian). This is the same voice as Joy's WhatsApp voice notes.
+  - HeyGen never voices Joy. It lip-syncs our audio.
+  - Model `eleven_multilingual_v2`, stability 0.5, similarity 0.75, speed 1.0.
+- **Frame:** 9:16 at 1080p with `fit: "cover"`. The landscape look is cropped to her face and shoulders. Without `cover`, HeyGen letterboxes it with white bars.
+
+## How a clip is made
+
+| Step | Where | What happens |
+|---|---|---|
+| Ask | Clip Studio, `careClips.adminGenerate` | Lint check, then a hash. The same hash means the existing clip is reused for free. Budget and estimate checks run, a ledger estimate is written, and the job is queued. |
+| Voice | `careClipsNode.processClip` | ElevenLabs speaks the script, with respellings from `lib/care/clips/pronunciation.ts`. Character timings become timed captions. Speech-to-text checks the audio said the script word for word (95% of words or more). A failed check gets a second take, and if that fails too it stops before paying HeyGen. |
+| Render | HeyGen v3 `POST /v3/videos` | Our audio and Khady's look, rendered at 9:16 with cover and 1080p. The request has an idempotency key. |
+| Host | Cloudflare Stream `copy` | Once HeyGen finishes, the cost is recorded. Stream then copies the MP4 in; only `*.heygen.ai` and `*.heygen.com` over https are allowed. The WebVTT captions are uploaded. |
+| Review | Clip Studio | The clip is watched at phone size with its captions. Approving needs a named reviewer and every A5 check ticked. Rejecting needs a reason. |
+| Publish | Care pathways | A version can't publish until every scripted question has an approved clip for its current script. |
+
+**Speeding up checks:**
+- A poller (`care-clips-poll`) checks every 2 minutes.
+- Webhooks make it quicker:
+  - `POST /care/heygen-webhook`: header `signature`, an HMAC of the raw body.
+  - `POST /care/stream-webhook`: header `Webhook-Signature`, `time=…,sig1=…`, refused after 5 minutes.
+- Unsigned calls are refused.
+
+**When something fails:**
+- Passing problems (timeouts, 5xx, 429) are retried after 2, 4, 8 and 16 minutes, then the clip fails with a plain reason.
+- If HeyGen rendered but the host failed (for example, no Stream storage), **Try again** resumes hosting without paying HeyGen again.
+- **New take** makes a fresh render of a rejected clip.
+
+## What members see
+
+- Members get approved clips only. Demos also show finished clips that are still waiting for review.
+- The player (`GuidePlayer`) shows **timed captions**: the phrase Joy is saying now, updated every frame. Captions are on by default.
+- With no clip, or a failed clip, the text card still works (P7).
+
+## Settings (Convex env)
+
+| Name | Default | What |
+|---|---|---|
+| `VIDEO_PROVIDER` | `mock` | `heygen` makes real clips. `mock` makes stand-in clips (development) with no outside calls. They can't be approved. |
+| `HEYGEN_API_KEY`, `ELEVENLABS_API_KEY` | none | Vendor keys. |
+| `CLOUDFLARE_STREAM_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_CUSTOMER_DOMAIN` | none | Stream hosting. |
+| `HEYGEN_ENGINE` | `avatar_iv` | Any engine the look supports: `avatar_iv`, `avatar_v`, `heygen-avatar-6`, `heygen-avatar-6-turbo` or `avatar_iii`. |
+| `HEYGEN_USD_PER_SECOND` | `0.038` | Measured 18 Dec 2026: a 15.35-second Avatar IV clip cost $0.58, the same at 720p and 1080p. |
+| `VIDEO_MONTHLY_BUDGET_USD` | `20` | Generation stops at this monthly cap. Batches over $5 need the estimate confirmed. |
+| `HEYGEN_WEBHOOK_SECRET`, `CLOUDFLARE_STREAM_WEBHOOK_SECRET` | none | Webhook signing secrets. Without them, webhooks are refused and the poller does the work. |
+| `CLOUDFLARE_STREAM_ALLOWED_ORIGINS` | none | Optional. Restricts where clips can play. |
+
+## Costs
+
+| Item | Cost |
+|---|---|
+| HeyGen | About **$0.038 a second**, so about $2.28 a minute. The seed low-back pathway (10 clips) is about **$3.90**. |
+| ElevenLabs | Inside the Creator plan (about 1,500 characters per pathway). Speech-to-text costs a few cents. |
+| Cloudflare Stream | $5 per 1,000 minutes stored (prepaid) and $1 per 1,000 minutes watched. **The $0 plan has no storage.** Buy storage minutes before clips can be hosted. |
+
+## Tests
+
+- `tests/care/clips.test.ts` covers the pure parts:
+  - linter rules
+  - captions and WebVTT
+  - the speech check
+  - the pronunciation list
+  - both webhook signatures
+  - the HeyGen-only source allowlist
+  - the hash
+  - the estimate
+  - recorded vendor replies
+- `tests/convex/care-clips.test.ts` covers the pipeline against a fake ElevenLabs, HeyGen and Stream:
+  - the full path to approval
+  - reuse at no cost
+  - superseding a changed script
+  - wrong words stopping before HeyGen
+  - retries and the 5-try limit
+  - the source allowlist
+  - resuming free after the host was full
+  - a render failure followed by a new take
+  - the confirm and budget checks
+  - avatar provenance
+  - stand-in clips
+  - both webhooks
+
+## Not done yet
+
+- Only one video provider (HeyGen). A second one, such as D-ID, would slot in beside the HeyGen calls in `lib/care/clips/vendors.ts` if it's ever needed.
+- No outcome clips ("Thank you, a physiotherapist will…"). The outcome screens use the engine's text.
+- Other languages (A6).

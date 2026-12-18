@@ -1,0 +1,266 @@
+/**
+ * The three services that make Joy's clips (build prompt P8), behind small functions so the
+ * pipeline (convex/careClipsNode.ts) stays readable and tests can pass recorded responses:
+ *
+ *   approved script → ElevenLabs (Adeola's voice + word timings) → HeyGen (Khady lip-syncs the audio,
+ *   9:16, "cover") → Cloudflare Stream (hosting, HLS, thumbnails, captions)
+ *
+ * Only generic, approved script text and its audio ever reach these services (invariant 5).
+ * `fetch` is passed in; keys are passed in and never logged. Docs read 18 Dec 2026 (HeyGen v3 only:
+ * v1/v2 were retired on 31 Oct 2026).
+ */
+import type { Alignment } from "./captions";
+
+export type Fetch = typeof fetch;
+
+/** Joy's voice (owner, 12 Nov 2026): ElevenLabs Adeola "Warm, Engaging and Soft". Never t2zuPB… */
+export const JOY_VOICE = {
+  id: "tMe86XfyOYDzkWDEk6AQ",
+  model: "eleven_multilingual_v2",
+  settings: { stability: 0.5, similarity_boost: 0.75, speed: 1.0 },
+} as const;
+
+/** Joy's look (18 Dec 2026): HeyGen public AI photo avatar "Khady", look "Personal Development Coach 1". */
+export const JOY_LOOK = { provider: "heygen", lookId: "dfc72d386f3e47d2a3d8348afa885457", name: "Khady · Personal Development Coach 1" } as const;
+
+export const DEFAULT_HEYGEN_ENGINE = "avatar_iv";
+/** Measured 18 Dec 2026: a 15.35 s Avatar IV clip cost $0.58. */
+export const DEFAULT_USD_PER_SECOND = 0.038;
+/** Adeola speaks about 2.1 words a second (32 words in 15.4 s). */
+export const WORDS_PER_SECOND = 2.1;
+
+export class VendorError extends Error {
+  constructor(
+    public vendor: "elevenlabs" | "heygen" | "stream",
+    message: string,
+    public retryable: boolean
+  ) {
+    super(`${vendor}: ${message}`);
+  }
+}
+
+async function failure(vendor: VendorError["vendor"], res: Response, what: string): Promise<never> {
+  const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+  throw new VendorError(vendor, `${what} failed (${res.status}) ${body}`, res.status === 429 || res.status >= 500);
+}
+
+// ── ElevenLabs ──────────────────────────────────────────────────────────────────────────────────
+
+/** Speaks the text in Joy's voice; returns the mp3 and character timings (for captions). */
+export async function elevenSpeak(f: Fetch, key: string, text: string): Promise<{ mp3: Uint8Array; alignment: Alignment; seconds: number }> {
+  const res = await f(`https://api.elevenlabs.io/v1/text-to-speech/${JOY_VOICE.id}/with-timestamps?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({ text, model_id: JOY_VOICE.model, voice_settings: JOY_VOICE.settings }),
+  });
+  if (!res.ok) await failure("elevenlabs", res, "Speech");
+  const j = (await res.json()) as { audio_base64?: string; alignment?: Alignment };
+  if (!j.audio_base64 || !j.alignment) throw new VendorError("elevenlabs", "Speech came back without audio or timings.", true);
+  const mp3 = Uint8Array.from(atob(j.audio_base64), (c) => c.charCodeAt(0));
+  const ends = j.alignment.character_end_times_seconds;
+  return { mp3, alignment: j.alignment, seconds: ends[ends.length - 1] ?? 0 };
+}
+
+/** Transcribes the audio (for the automatic "said exactly the script" check). */
+export async function elevenTranscribe(f: Fetch, key: string, mp3: Uint8Array): Promise<string> {
+  const form = new FormData();
+  form.append("model_id", "scribe_v1");
+  form.append("language_code", "en");
+  form.append("file", new Blob([mp3 as Uint8Array<ArrayBuffer>], { type: "audio/mpeg" }), "clip.mp3");
+  const res = await f("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": key }, body: form });
+  if (!res.ok) await failure("elevenlabs", res, "Transcription");
+  return String(((await res.json()) as { text?: string }).text ?? "");
+}
+
+// ── HeyGen (v3) ─────────────────────────────────────────────────────────────────────────────────
+
+const HEYGEN = "https://api.heygen.com";
+
+export async function heygenUploadAudio(f: Fetch, key: string, mp3: Uint8Array): Promise<string> {
+  const form = new FormData();
+  form.append("file", new Blob([mp3 as Uint8Array<ArrayBuffer>], { type: "audio/mpeg" }), "joy.mp3");
+  const res = await f(`${HEYGEN}/v3/assets`, { method: "POST", headers: { "X-Api-Key": key }, body: form });
+  if (!res.ok) await failure("heygen", res, "Audio upload");
+  const j = (await res.json()) as { data?: { asset_id?: string }; asset_id?: string };
+  const id = j.data?.asset_id ?? j.asset_id;
+  if (!id) throw new VendorError("heygen", "Audio upload returned no asset id.", true);
+  return id;
+}
+
+/**
+ * Starts the lip-sync render: our audio, Joy's look, portrait and filling the frame ("cover", so a
+ * landscape look is cropped to her face instead of letterboxed). The idempotency key makes a retry
+ * of the same request safe (HeyGen replays it for a day).
+ */
+export async function heygenCreateVideo(
+  f: Fetch,
+  key: string,
+  opts: { lookId: string; audioAssetId: string; engine: string; title: string; idempotencyKey: string; callbackId: string }
+): Promise<string> {
+  const res = await f(`${HEYGEN}/v3/videos`, {
+    method: "POST",
+    headers: { "X-Api-Key": key, "Content-Type": "application/json", "Idempotency-Key": opts.idempotencyKey.slice(0, 255) },
+    body: JSON.stringify({
+      type: "avatar",
+      avatar_id: opts.lookId,
+      engine: { type: opts.engine },
+      audio_asset_id: opts.audioAssetId,
+      aspect_ratio: "9:16",
+      fit: "cover",
+      resolution: "1080p",
+      title: opts.title.slice(0, 120),
+      callback_id: opts.callbackId,
+    }),
+  });
+  if (!res.ok) await failure("heygen", res, "Render request");
+  const id = ((await res.json()) as { data?: { video_id?: string } }).data?.video_id;
+  if (!id) throw new VendorError("heygen", "Render request returned no video id.", true);
+  return id;
+}
+
+export type RenderStatus = { state: "working" | "done" | "failed"; videoUrl?: string; durationSec?: number; error?: string };
+
+export async function heygenGetVideo(f: Fetch, key: string, videoId: string): Promise<RenderStatus> {
+  const res = await f(`${HEYGEN}/v3/videos/${encodeURIComponent(videoId)}`, { headers: { "X-Api-Key": key } });
+  if (!res.ok) await failure("heygen", res, "Render status");
+  const d = ((await res.json()) as { data?: { status?: string; video_url?: string; duration?: number; failure_message?: string; failure_code?: string } }).data ?? {};
+  if (d.status === "completed" && d.video_url) return { state: "done", videoUrl: d.video_url, durationSec: d.duration };
+  if (d.status === "failed") return { state: "failed", error: d.failure_message ?? d.failure_code ?? "HeyGen couldn't render this clip." };
+  return { state: "working" };
+}
+
+export async function heygenWallet(f: Fetch, key: string): Promise<number | null> {
+  const res = await f(`${HEYGEN}/v3/users/me`, { headers: { "X-Api-Key": key } });
+  if (!res.ok) return null;
+  const v = ((await res.json()) as { data?: { wallet?: { remaining_balance?: number } } }).data?.wallet?.remaining_balance;
+  return typeof v === "number" ? v : null;
+}
+
+// ── Cloudflare Stream ───────────────────────────────────────────────────────────────────────────
+
+const cf = (account: string, path: string) => `https://api.cloudflare.com/client/v4/accounts/${account}/stream${path}`;
+
+/**
+ * Only HeyGen's own file hosts may be fetched into Stream (the URL comes back from an outside
+ * service, so it's checked before Cloudflare is told to download it).
+ */
+export function isAllowedVideoSource(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && !u.username && !u.password && (u.port === "" || u.port === "443") && /(^|\.)heygen\.(ai|com)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export async function streamCopy(f: Fetch, token: string, account: string, url: string, name: string, allowedOrigins: string[] = []): Promise<string> {
+  if (!isAllowedVideoSource(url)) throw new VendorError("stream", "The video address isn't from HeyGen, so it wasn't fetched.", false);
+  const res = await f(cf(account, "/copy"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ url, meta: { name }, requireSignedURLs: false, ...(allowedOrigins.length ? { allowedOrigins } : {}) }),
+  });
+  const j = (await res.json().catch(() => ({}))) as { success?: boolean; result?: { uid?: string }; errors?: { code?: number; message?: string }[] };
+  if (!res.ok || !j.success || !j.result?.uid) {
+    const err = j.errors?.[0];
+    // 10011: no storage bought on the Stream plan
+    const msg = err?.code === 10011 ? "Cloudflare Stream has no storage left: buy Stream storage minutes in the Cloudflare dashboard." : err?.message ?? `HTTP ${res.status}`;
+    throw new VendorError("stream", msg, res.status >= 500 || res.status === 429);
+  }
+  return j.result.uid;
+}
+
+export type StreamStatus = { state: "working" | "ready" | "failed"; durationSec?: number; error?: string };
+
+export async function streamGet(f: Fetch, token: string, account: string, uid: string): Promise<StreamStatus> {
+  const res = await f(cf(account, `/${encodeURIComponent(uid)}`), { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) await failure("stream", res, "Video status");
+  const r = ((await res.json()) as { result?: { readyToStream?: boolean; duration?: number; status?: { state?: string; errorReasonText?: string } } }).result ?? {};
+  if (r.status?.state === "error") return { state: "failed", error: r.status.errorReasonText ?? "Cloudflare couldn't process the video." };
+  if (r.readyToStream) return { state: "ready", durationSec: typeof r.duration === "number" && r.duration > 0 ? r.duration : undefined };
+  return { state: "working" };
+}
+
+/** Adds the caption track to the video (shown by players that read HLS subtitles). */
+export async function streamUploadCaptions(f: Fetch, token: string, account: string, uid: string, language: string, vtt: string): Promise<void> {
+  const form = new FormData();
+  form.append("file", new Blob([vtt], { type: "text/vtt" }), `${language}.vtt`);
+  const res = await f(cf(account, `/${encodeURIComponent(uid)}/captions/${encodeURIComponent(language)}`), {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (!res.ok) await failure("stream", res, "Captions upload");
+}
+
+export function streamUrls(customerDomain: string, uid: string) {
+  const host = customerDomain.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  return {
+    playbackUrl: `https://${host}/${uid}/manifest/video.m3u8`,
+    // A frame a second in: Joy is looking at the camera, mouth closed
+    thumbnailUrl: `https://${host}/${uid}/thumbnails/thumbnail.jpg?time=1s&height=640`,
+  };
+}
+
+// ── Webhook signatures ──────────────────────────────────────────────────────────────────────────
+
+const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function hmacHex(secret: string, data: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return toHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+}
+
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** HeyGen: header `signature` = hex HMAC-SHA256 of the raw body with the endpoint's secret. */
+export async function verifyHeygenSignature(rawBody: string, signature: string | null, secret: string | undefined): Promise<boolean> {
+  if (!secret || !signature) return false;
+  return sameText((await hmacHex(secret, rawBody)).toLowerCase(), signature.trim().toLowerCase());
+}
+
+/**
+ * Cloudflare Stream: header `Webhook-Signature: time=<unix>,sig1=<hex>`, where sig1 is HMAC-SHA256
+ * of "<time>.<raw body>". Older than five minutes is refused (replays).
+ */
+export async function verifyStreamSignature(rawBody: string, header: string | null, secret: string | undefined, nowSec: number): Promise<boolean> {
+  if (!secret || !header) return false;
+  const parts = Object.fromEntries(header.split(",").map((p) => p.trim().split("=", 2) as [string, string]));
+  const time = Number(parts.time);
+  if (!parts.sig1 || !Number.isFinite(time) || Math.abs(nowSec - time) > 300) return false;
+  return sameText(await hmacHex(secret, `${parts.time}.${rawBody}`), parts.sig1.toLowerCase());
+}
+
+// ── Hash and cost ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What makes two clips the same: an identical script, look, voice, voice settings, locale, frame,
+ * engine and pronunciation list. A clip with the same hash is reused instead of paid for again.
+ */
+export async function clipHash(parts: { script: string; lookId: string; voiceId: string; locale: string; aspect: string; engine: string; pronunciation: string }): Promise<string> {
+  const canonical = JSON.stringify([
+    parts.script.trim().replace(/\s+/g, " "),
+    parts.lookId,
+    parts.voiceId,
+    JOY_VOICE.model,
+    JOY_VOICE.settings,
+    parts.locale,
+    parts.aspect,
+    parts.engine,
+    parts.pronunciation,
+    "cover-1080p",
+  ]);
+  return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+}
+
+/** Estimated seconds and dollars for a script (shown before every batch). */
+export function estimateClip(script: string, usdPerSecond = DEFAULT_USD_PER_SECOND): { seconds: number; usd: number } {
+  const words = script.trim().split(/\s+/).filter(Boolean).length;
+  const seconds = Math.max(3, words / WORDS_PER_SECOND + 0.8);
+  return { seconds: Math.round(seconds * 10) / 10, usd: Math.round(seconds * usdPerSecond * 100) / 100 };
+}

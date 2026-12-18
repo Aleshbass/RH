@@ -11,6 +11,18 @@ const signoff = { reviewerName: "Test Physio", licenceBody: "MRTB", licenceNo: "
 /** The seed with every TODO_CLINICIAN marker "reviewed" (only for testing the publish flow). */
 const reviewedJson = () => JSON.stringify(MSK_LOW_BACK_PAIN_V0).replace(/TODO_CLINICIAN[^"]*/g, "Reviewed in test");
 
+/** Joy's clips, approved, for every scripted question of a version (as Clip Studio would leave them). */
+async function approveAllClips(t: ReturnType<typeof newTest>, versionId: Id<"pathwayVersions">) {
+  await t.run(async (ctx) => {
+    const version = await ctx.db.get(versionId);
+    const def = version!.definition as typeof MSK_LOW_BACK_PAIN_V0;
+    const avatarId = await ctx.db.insert("avatars", { provider: "heygen", providerAvatarId: "look", voiceProvider: "elevenlabs", voiceId: "voice", personaName: "Joy", provenance: "ai_generated_fictional", disclosureText: "AI", active: true, createdAt: 0 });
+    for (const n of def.nodes.filter((x) => x.script)) {
+      await ctx.db.insert("clips", { pathwayVersionId: versionId, nodeId: n.id, locale: "en", scriptText: n.script!, scriptHash: `h-${n.id}`, status: "approved", provider: "heygen", avatarId, voiceId: "voice", aspect: "9:16", playbackUrl: "https://example.test/x.m3u8", createdAt: 0, updatedAt: 0 });
+    }
+  });
+}
+
 async function setup() {
   const t = newTest();
   await seedUser(t, "clerk_admin", { role: "admin" });
@@ -51,6 +63,9 @@ describe("care pathways", () => {
     await expect(asAdmin.mutation(pathways.adminPublish, { versionId, signoff: { ...signoff, licenceNo: " " } })).rejects.toThrow("licence number");
     await expect(asAdmin.mutation(pathways.adminPublish, { versionId, signoff: { ...signoff, signedOn: "yesterday" } })).rejects.toThrow("sign-off date");
 
+    // Joy's clips must be approved first
+    await expect(asAdmin.mutation(pathways.adminPublish, { versionId, signoff })).rejects.toThrow("Approve Joy's clip");
+    await approveAllClips(t, versionId);
     const { checksum } = await asAdmin.mutation(pathways.adminPublish, { versionId, signoff });
     expect(checksum).toBe(await pathwayChecksum(JSON.parse(reviewedJson())));
     const published = await t.run((ctx) => ctx.db.get(versionId));
@@ -63,6 +78,7 @@ describe("care pathways", () => {
 
     const next = await asAdmin.mutation(pathways.adminNewVersion, { fromVersionId: versionId });
     expect(next.version).toBe("0.1.1");
+    await approveAllClips(t, next.versionId);
     await asAdmin.mutation(pathways.adminPublish, { versionId: next.versionId, signoff });
     expect((await t.run((ctx) => ctx.db.get(versionId)))?.status).toBe("retired");
     expect((await t.run((ctx) => ctx.db.get(published!.pathwayId)))?.latestPublishedVersionId).toBe(next.versionId);

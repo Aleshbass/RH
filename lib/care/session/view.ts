@@ -28,6 +28,8 @@ export type ClipView = {
   durationSec: number | null;
   /** A stand-in clip outside production (shows the PLACEHOLDER CLIP ribbon) */
   placeholder: boolean;
+  /** Timed captions (seconds): the phrase Joy is saying now; null = show the whole script */
+  cues: { s: number; e: number; t: string }[] | null;
 };
 
 export type DecisionView = {

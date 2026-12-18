@@ -436,8 +436,11 @@ export const careTables = {
       v.literal("ready"),
       v.literal("failed"),
       v.literal("approved"),
+      v.literal("rejected"),
       v.literal("superseded")
     ),
+    // While generating: voice (ElevenLabs) → render (HeyGen) → host (Cloudflare Stream)
+    stage: v.optional(v.union(v.literal("voice"), v.literal("render"), v.literal("host"))),
     provider: v.string(), // heygen | did | mock
     providerJobId: v.optional(v.string()),
     avatarId: v.id("avatars"),
@@ -447,6 +450,20 @@ export const careTables = {
     playbackUrl: v.optional(v.string()), // HLS manifest
     thumbnailUrl: v.optional(v.string()),
     captionsReady: v.optional(v.boolean()),
+    // Timed captions from the voice's word timings: start, end (seconds) and text
+    cues: v.optional(v.array(v.object({ s: v.number(), e: v.number(), t: v.string() }))),
+    // The automatic check that the audio says exactly the script (speech-to-text)
+    speech: v.optional(v.object({ match: v.number(), missed: v.array(v.string()), extra: v.array(v.string()), ok: v.boolean(), heard: v.string() })),
+    engine: v.optional(v.string()),
+    // A stand-in clip (mock provider, development only)
+    isPlaceholder: v.optional(v.boolean()),
+    attempts: v.optional(v.number()),
+    nextCheckAt: v.optional(v.number()),
+    // Reused: an identical clip (same hash) already made for another version
+    reusedFromClipId: v.optional(v.id("clips")),
+    requestedBy: v.optional(v.id("users")),
+    qaChecks: v.optional(v.array(v.string())),
+    rejectReason: v.optional(v.string()),
     durationSec: v.optional(v.number()),
     costUsd: v.optional(v.number()),
     error: v.optional(v.string()),
@@ -459,6 +476,7 @@ export const careTables = {
     .index("by_version_node", ["pathwayVersionId", "nodeId", "locale"])
     .index("by_script_hash", ["scriptHash"])
     .index("by_status", ["status"])
+    .index("by_status_next", ["status", "nextCheckAt"])
     .index("by_provider_job", ["provider", "providerJobId"])
     .index("by_stream_uid", ["streamUid"]),
 

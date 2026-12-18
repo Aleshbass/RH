@@ -33,6 +33,24 @@ async function versionOrThrow(ctx: QueryCtx, versionId: Id<"pathwayVersions">) {
   return version;
 }
 
+/** Questions with a script whose current clip isn't approved (or was made for an older script). */
+async function clipsNotApproved(ctx: QueryCtx, version: Doc<"pathwayVersions">): Promise<string[]> {
+  const parsed = pathwayDefinitionSchema.safeParse(version.definition);
+  if (!parsed.success) return ["(the pathway doesn't match the format)"];
+  const def = parsed.data;
+  const missing: string[] = [];
+  for (const n of def.nodes) {
+    if (!n.script) continue;
+    const clips = await ctx.db
+      .query("clips")
+      .withIndex("by_version_node", (q) => q.eq("pathwayVersionId", version._id).eq("nodeId", n.id).eq("locale", def.meta.defaultLocale))
+      .collect();
+    const ok = clips.some((c) => c.status === "approved" && !c.isPlaceholder && c.scriptText.trim() === n.script!.trim());
+    if (!ok) missing.push(n.id);
+  }
+  return missing;
+}
+
 const versionSummary = (v: Doc<"pathwayVersions">) => ({
   id: v._id,
   version: v.version,
@@ -177,7 +195,9 @@ export const adminPublish = mutation({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s.signedOn) || Number.isNaN(signedAt) || signedAt > Date.now() + 86_400_000) throw new ConvexError("Enter the sign-off date, e.g. 2027-01-15.");
     const result = validatePathway(version.definition, { forPublish: true, exerciseIds: exerciseIds() });
     if (!result.ok) throw new ConvexError(`Fix these first: ${result.errors.slice(0, 5).join(" ")}`);
-    // TODO(P8): also require every clip for this version to be approved in Clip Studio
+    // Every question Joy speaks needs its clip approved in Clip Studio, for the script as it is now
+    const unapproved = await clipsNotApproved(ctx, version);
+    if (unapproved.length) throw new ConvexError(`Approve Joy's clip for every question first (Clip Studio): ${unapproved.slice(0, 6).join(", ")}${unapproved.length > 6 ? "…" : ""}.`);
     const checksum = await pathwayChecksum(version.definition);
     const now = Date.now();
     await ctx.db.patch(version._id, {

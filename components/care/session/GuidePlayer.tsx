@@ -13,12 +13,13 @@
  *   blocked (the browser refused to play without a tap), question_time, stall.
  * No member data is sent to the video host: the manifest URL is the clip's, shared by every member.
  */
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { Captions, Loader2, Play, RotateCcw, Volume2, VolumeX } from "@/components/icons";
 import { JoyAvatar } from "@/components/marketing/JoyAvatar";
 import { CLIP_START_TIMEOUT_MS, type ClipPhase } from "@/lib/care/session/flow";
 import type { ClipView } from "@/lib/care/session/view";
+import { cueAt } from "@/lib/care/clips/captions";
 
 export type Saver = "standard" | "low" | "audio" | "text";
 export type PlayerSignal = "playing" | "ended" | "error" | "timeout" | "blocked" | "question_time" | "stall";
@@ -53,6 +54,8 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
   autoplayRef.current = autoplay;
   const questionAt = useRef(showQuestionAtSec);
   questionAt.current = showQuestionAtSec;
+  // Timed captions: the phrase Joy is saying right now
+  const [cueText, setCueText] = useState<string | null>(null);
 
   const tryPlay = () => {
     const video = videoRef.current;
@@ -104,18 +107,40 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
     };
     const onEnded = () => signal.current("ended");
     const onError = () => signal.current("error");
+    const cues = clip.cues;
+    let raf = 0;
+    let lastCue: string | null = null;
+    setCueText(null);
+    const showCue = () => {
+      const text = cues ? (cueAt(cues, video.currentTime)?.t ?? null) : null;
+      if (text !== lastCue) {
+        lastCue = text;
+        setCueText(text);
+      }
+    };
+    // Every frame while playing, so the words change with Joy's voice (timeupdate is only ~4 a second)
+    const tick = () => {
+      showCue();
+      if (!video.paused && !video.ended) raf = requestAnimationFrame(tick);
+    };
     const onTime = () => {
+      showCue();
       const at = questionAt.current;
       if (at !== null && !askedQuestion && video.currentTime >= at) {
         askedQuestion = true;
         signal.current("question_time");
       }
     };
+    const onPlayCues = () => {
+      cancelAnimationFrame(raf);
+      if (cues) raf = requestAnimationFrame(tick);
+    };
     video.addEventListener("playing", onPlaying);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("ended", onEnded);
     video.addEventListener("error", onError);
     video.addEventListener("timeupdate", onTime);
+    video.addEventListener("playing", onPlayCues);
 
     const ready = () => {
       if (!cancelled && autoplayRef.current) tryPlay();
@@ -153,12 +178,16 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onError);
       video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("playing", onPlayCues);
+      cancelAnimationFrame(raf);
       hls?.destroy();
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
-    // A new clip URL (or quality setting) reloads; the same clip carrying over from Start does not
+    // A new clip URL (or quality setting) reloads; the same clip carrying over from Start does not,
+    // and one URL always has the same captions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clip.playbackUrl, saver]);
 
   useEffect(() => {
@@ -204,9 +233,12 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
           <Play className="ml-1 h-10 w-10" aria-hidden />
         </button>
       )}
-      {captionsOn && caption && phase !== "loading" && (
-        <p className="absolute inset-x-0 bottom-16 mx-3 rounded-xl bg-black/70 px-3 py-2 text-center text-[15px] leading-snug text-white" aria-hidden>
-          {caption}
+      {captionsOn && phase !== "loading" && (clip.cues?.length ? cueText : caption) && (
+        <p
+          className="absolute inset-x-0 bottom-16 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-xl bg-black/75 px-3 py-2 text-center text-[17px] font-semibold leading-snug text-white"
+          aria-hidden
+        >
+          {clip.cues?.length ? cueText : caption}
         </p>
       )}
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-3 bg-gradient-to-t from-black/60 to-transparent px-3 pb-3 pt-6">

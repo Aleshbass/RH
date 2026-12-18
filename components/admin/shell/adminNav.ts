@@ -1,6 +1,7 @@
 import { LAST_WEEK_TAGGED_AT } from '@/lib/newFeature'
 import {
   Activity,
+  Video,
   School,
   ArrowLeftRight,
   Award,
@@ -195,6 +196,8 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Self-guided programmes', href: a('/self-guided'), newSince: LAST_WEEK_TAGGED_AT, icon: Dumbbell, keywords: ['self guided', 'home programme', 'digital msk', 'back pain', 'knee pain', 'neck pain', 'sign off', 'check-in'] },
       // Rehabify Care: rules-based pathways, versions and clinical sign-off (convex/carePathways.ts)
       { title: 'Care pathways', href: a('/care-pathways'), icon: Stethoscope, newSince: '2026-12-17T12:00:00Z', keywords: ['rehabify care', 'pathway', 'rules engine', 'triage', 'clinical sign off', 'publish', 'hmo members'] },
+      // Rehabify Care: Joy's video for each question (convex/careClips.ts)
+      { title: 'Clip Studio', href: a('/care-clips'), icon: Video, newSince: '2026-12-18T01:40:00Z', keywords: ['rehabify care', 'joy', 'avatar', 'video', 'heygen', 'elevenlabs', 'clips', 'approve', 'script'] },
       // Rehabify Care: cases members' checks open (urgent, clinician outcomes, talk to a person) (convex/careCasesAdmin.ts)
       { title: 'Care cases', href: a('/care-cases'), icon: ShieldAlert, newSince: '2026-12-18T00:03:00Z', keywords: ['rehabify care', 'cases', 'rh-case', 'urgent', 'escalation', 'talk to a clinician', 'hmo members'] },
       { title: 'Joy Wellbeing', href: a('/wellbeing'), icon: Sun, newSince: '2026-12-16T07:55:00Z', keywords: ['wellbeing', 'wellness', 'preventive', 'tips', 'weather', 'heat', 'campaigns', 'segments', 'content', 'programmes', 'challenges', 'screening', 'whatsapp'] },

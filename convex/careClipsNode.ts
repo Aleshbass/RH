@@ -1,0 +1,235 @@
+"use node";
+/**
+ * Makes Joy's clips (Rehabify Care, build prompt P8). State lives in convex/careClips.ts.
+ *
+ *  processClip  voice: ElevenLabs speaks the script in Adeola's voice (with word timings → captions);
+ *               speech-to-text checks it said exactly the script (one more take if not); the audio
+ *               goes to HeyGen, which starts the lip-sync render (Khady, 9:16, cover, 1080p).
+ *  pollClip     render: when HeyGen is done, its cost is recorded and Cloudflare Stream copies the
+ *               video in (HeyGen hosts only); host: when Stream is ready, captions are added and
+ *               the clip is ready for review.
+ *  pollDue      every two minutes: checks clips whose next look is due (webhooks only speed this up).
+ *
+ * VIDEO_PROVIDER=mock (the default) makes stand-in clips with no outside calls: development only.
+ */
+import { v } from "convex/values";
+import { makeFunctionReference } from "convex/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import {
+  DEFAULT_HEYGEN_ENGINE,
+  elevenSpeak,
+  elevenTranscribe,
+  heygenCreateVideo,
+  heygenGetVideo,
+  heygenUploadAudio,
+  streamCopy,
+  streamGet,
+  streamUploadCaptions,
+  streamUrls,
+  VendorError,
+} from "../lib/care/clips/vendors";
+import { cuesFromWords, timeScriptWords, toWebVtt, wordsFromAlignment, type Cue } from "../lib/care/clips/captions";
+import { checkSpeech, type SpeechCheck } from "../lib/care/clips/speechCheck";
+import { textForSpeech } from "../lib/care/clips/pronunciation";
+
+type Any = Record<string, unknown>;
+const q = <A extends Any, R>(name: string) => makeFunctionReference<"query", A, R>(`careClips:${name}`);
+const m = <A extends Any, R>(name: string) => makeFunctionReference<"mutation", A, R>(`careClips:${name}`);
+
+type ClipRow = {
+  _id: Id<"clips">;
+  status: string;
+  stage?: "voice" | "render" | "host";
+  provider: string;
+  engine?: string;
+  nodeId: string;
+  scriptText: string;
+  providerJobId?: string;
+  streamUid?: string;
+  durationSec?: number;
+  costUsd?: number;
+  cues?: Cue[];
+  locale: string;
+};
+const refs = {
+  work: q<{ clipId: Id<"clips"> }, { clip: ClipRow; lookId: string } | null>("getClipForWork"),
+  due: q<{ now: number }, Id<"clips">[]>("dueClips"),
+  byJob: q<{ provider: string; jobId: string }, Id<"clips"> | null>("clipByProviderJob"),
+  byUid: q<{ uid: string }, Id<"clips"> | null>("clipByStreamUid"),
+  rendering: m<{ clipId: Id<"clips">; providerJobId: string; cues: Cue[]; speech?: SpeechCheck & { heard: string }; audioSeconds: number }, boolean>("markRendering"),
+  renderDone: m<{ clipId: Id<"clips">; renderSeconds?: number }, boolean>("markRenderDone"),
+  hosting: m<{ clipId: Id<"clips">; streamUid: string }, boolean>("markHosting"),
+  ready: m<{ clipId: Id<"clips">; playbackUrl: string; thumbnailUrl?: string; durationSec?: number; captionsReady?: boolean; isPlaceholder?: boolean; cues?: Cue[] }, boolean>("markReady"),
+  waiting: m<{ clipId: Id<"clips">; inMs: number }, null>("markWaiting"),
+  problem: m<{ clipId: Id<"clips">; error: string; retryable: boolean }, { failed: boolean }>("markProblem"),
+};
+const processClipRef = makeFunctionReference<"action", { clipId: Id<"clips"> }, null>("careClipsNode:processClip");
+
+/** A public test stream for stand-in clips (development only), unless one is configured. */
+const MOCK_HLS = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
+
+function env(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new VendorError(name.startsWith("ELEVEN") ? "elevenlabs" : name.startsWith("HEYGEN") ? "heygen" : "stream", `${name} isn't set on this deployment.`, false);
+  return value;
+}
+
+async function reportProblem(ctx: ActionCtx, clipId: Id<"clips">, e: unknown) {
+  const retryable = e instanceof VendorError ? e.retryable : true;
+  const message = e instanceof Error ? e.message : "Something went wrong.";
+  // Never log keys or URLs with signatures; vendor messages are already trimmed
+  console.error("care clip problem", clipId, message.slice(0, 200));
+  await ctx.runMutation(refs.problem, { clipId, error: message, retryable });
+}
+
+/** Even timings for stand-in clips (no voice to time them from). */
+function evenCues(script: string): Cue[] {
+  return cuesFromWords(timeScriptWords(script, [], Math.max(3, script.split(/\s+/).length / 2.1)));
+}
+
+// ── Voice ───────────────────────────────────────────────────────────────────────────────────────
+
+export const processClip = internalAction({
+  args: { clipId: v.id("clips") },
+  handler: async (ctx, { clipId }) => {
+    const work = await ctx.runQuery(refs.work, { clipId });
+    if (!work || work.clip.status !== "generating" || work.clip.stage !== "voice") return null;
+    const { clip, lookId } = work;
+
+    if (clip.provider === "mock") {
+      await ctx.runMutation(refs.ready, {
+        clipId,
+        playbackUrl: process.env.CARE_PLACEHOLDER_PLAYBACK_URL?.startsWith("https://") ? process.env.CARE_PLACEHOLDER_PLAYBACK_URL : MOCK_HLS,
+        isPlaceholder: true,
+        cues: evenCues(clip.scriptText),
+      });
+      return null;
+    }
+
+    try {
+      const elevenKey = env("ELEVENLABS_API_KEY");
+      const heygenKey = env("HEYGEN_API_KEY");
+      // Up to two takes: a second take fixes most dropped or slurred words
+      let best: { take: Awaited<ReturnType<typeof elevenSpeak>>; check?: SpeechCheck & { heard: string } } | null = null;
+      for (let take = 0; take < 2; take++) {
+        const audio = await elevenSpeak(fetch, elevenKey, textForSpeech(clip.scriptText));
+        let check: (SpeechCheck & { heard: string }) | undefined;
+        try {
+          const heard = await elevenTranscribe(fetch, elevenKey, audio.mp3);
+          check = { ...checkSpeech(clip.scriptText, heard), heard: heard.slice(0, 500) };
+        } catch {
+          check = undefined; // the check is a help, not a gate, when the transcriber is down
+        }
+        if (!best || (check && (!best.check || check.match > best.check.match))) best = { take: audio, check };
+        if (!check || check.ok) break;
+      }
+      if (!best) throw new VendorError("elevenlabs", "No audio was made.", true);
+      if (best.check && !best.check.ok) {
+        // Don't pay for a video of the wrong words
+        throw new VendorError(
+          "elevenlabs",
+          `The voice didn't say the script exactly (${Math.round(best.check.match * 100)}% matched; missed: ${best.check.missed.slice(0, 5).join(", ") || "none"}). Reword it or add the word to the pronunciation list, then make it again.`,
+          false
+        );
+      }
+      const words = wordsFromAlignment(best.take.alignment);
+      const cues = cuesFromWords(timeScriptWords(clip.scriptText, words, best.take.seconds));
+      const assetId = await heygenUploadAudio(fetch, heygenKey, best.take.mp3);
+      const jobId = await heygenCreateVideo(fetch, heygenKey, {
+        lookId,
+        audioAssetId: assetId,
+        engine: clip.engine ?? DEFAULT_HEYGEN_ENGINE,
+        title: `Rehabify Care · ${clip.nodeId}`,
+        idempotencyKey: `rh-care-${clipId}-${assetId}`,
+        callbackId: clipId,
+      });
+      await ctx.runMutation(refs.rendering, { clipId, providerJobId: jobId, cues, speech: best.check, audioSeconds: best.take.seconds });
+    } catch (e) {
+      await reportProblem(ctx, clipId, e);
+    }
+    return null;
+  },
+});
+
+// ── Render and host ─────────────────────────────────────────────────────────────────────────────
+
+async function advance(ctx: ActionCtx, clipId: Id<"clips">) {
+  const work = await ctx.runQuery(refs.work, { clipId });
+  if (!work || work.clip.status !== "generating") return;
+  const { clip } = work;
+  try {
+    if (clip.stage === "voice") {
+      // The voice step never reported back (the action died): count it as a try and run it again
+      const r = await ctx.runMutation(refs.problem, { clipId, error: "The voice step didn't finish; trying again.", retryable: true });
+      if (!r.failed) await ctx.scheduler.runAfter(0, processClipRef, { clipId });
+      return;
+    }
+    if (clip.provider === "mock") return;
+    const heygenKey = env("HEYGEN_API_KEY");
+    const token = env("CLOUDFLARE_STREAM_API_TOKEN");
+    const account = env("CLOUDFLARE_ACCOUNT_ID");
+
+    if (clip.stage === "render") {
+      if (!clip.providerJobId) throw new VendorError("heygen", "The render was never started.", false);
+      const st = await heygenGetVideo(fetch, heygenKey, clip.providerJobId);
+      if (st.state === "working") return void (await ctx.runMutation(refs.waiting, { clipId, inMs: 60_000 }));
+      if (st.state === "failed") throw new VendorError("heygen", st.error ?? "HeyGen couldn't render this clip.", false);
+      await ctx.runMutation(refs.renderDone, { clipId, renderSeconds: st.durationSec });
+      const origins = (process.env.CLOUDFLARE_STREAM_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      const uid = await streamCopy(fetch, token, account, st.videoUrl!, `rehabify-care-${clip.nodeId}-${clipId}`, origins);
+      await ctx.runMutation(refs.hosting, { clipId, streamUid: uid });
+      return;
+    }
+
+    if (clip.stage === "host") {
+      if (!clip.streamUid) throw new VendorError("stream", "The video was never copied in.", false);
+      const st = await streamGet(fetch, token, account, clip.streamUid);
+      if (st.state === "working") return void (await ctx.runMutation(refs.waiting, { clipId, inMs: 20_000 }));
+      if (st.state === "failed") throw new VendorError("stream", st.error ?? "Cloudflare couldn't process the video.", false);
+      let captionsReady = false;
+      if (clip.cues?.length) {
+        try {
+          await streamUploadCaptions(fetch, token, account, clip.streamUid, clip.locale || "en", toWebVtt(clip.cues));
+          captionsReady = true;
+        } catch {
+          captionsReady = false; // the player shows our own timed captions either way
+        }
+      }
+      const urls = streamUrls(env("CLOUDFLARE_STREAM_CUSTOMER_DOMAIN"), clip.streamUid);
+      await ctx.runMutation(refs.ready, { clipId, playbackUrl: urls.playbackUrl, thumbnailUrl: urls.thumbnailUrl, durationSec: st.durationSec, captionsReady });
+    }
+  } catch (e) {
+    await reportProblem(ctx, clipId, e);
+  }
+}
+
+export const pollClip = internalAction({
+  args: { clipId: v.id("clips") },
+  handler: async (ctx, { clipId }) => {
+    await advance(ctx, clipId);
+    return null;
+  },
+});
+
+/** Every two minutes: the clips whose next look is due. */
+export const pollDue = internalAction({
+  args: {},
+  handler: async (ctx) => {
+    const ids = await ctx.runQuery(refs.due, { now: Date.now() });
+    for (const id of ids) await advance(ctx, id);
+    return null;
+  },
+});
+
+/** From a webhook: look at this clip now. */
+export const pokeByJob = internalAction({
+  args: { provider: v.string(), jobId: v.optional(v.string()), streamUid: v.optional(v.string()), clipId: v.optional(v.string()) },
+  handler: async (ctx, a) => {
+    let id: Id<"clips"> | null = null;
+    if (a.streamUid) id = await ctx.runQuery(refs.byUid, { uid: a.streamUid });
+    else if (a.jobId) id = await ctx.runQuery(refs.byJob, { provider: a.provider, jobId: a.jobId });
+    if (id) await advance(ctx, id);
+    return null;
+  },
+});

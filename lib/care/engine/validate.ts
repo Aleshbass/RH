@@ -3,6 +3,7 @@
  * act on, and the checksum that freezes a published version.
  */
 import { pathwayDefinitionSchema, type Expr, type PathwayDefinition } from "./schema";
+import { lintScript } from "../clips/lint";
 import { evaluateDecisionPoint, startSession, type EngineState } from "./engine";
 
 export const MAX_SCRIPT_WORDS = 40;
@@ -111,10 +112,16 @@ export function validatePathway(input: unknown, opts: { forPublish?: boolean; ex
     }
   }
 
-  // Scripts: 40 words or fewer, no placeholders
+  // Scripts: 40 words or fewer, no placeholders; to publish, the full clip-script rules (P8 linter)
   for (const n of def.nodes) {
     if (n.script && wordCount(n.script) > MAX_SCRIPT_WORDS) errors.push(`Node "${n.id}": the script is ${wordCount(n.script)} words (40 at most).`);
     if (/\{\{|\}\}|\{[a-z_]+\}/i.test(`${n.prompt} ${n.script ?? ""}`)) errors.push(`Node "${n.id}" still has a placeholder like {name}.`);
+    if (opts.forPublish && n.script) {
+      for (const issue of lintScript(n.script, { isIntro: n.id === def.meta.startNodeId })) {
+        if (issue.level === "error") errors.push(`Node "${n.id}" script: ${issue.message}`);
+        else warnings.push(`Node "${n.id}" script: ${issue.message}`);
+      }
+    }
   }
 
   // Coverage: every combination of answers reaches some rule at the final point

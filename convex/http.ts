@@ -11,6 +11,7 @@ import { resendWebhook } from "./emailEvents";
 import { clickLink, openPixel, unsubscribeLink } from "./emailLinks";
 import { quotaHit as emailQuotaHit } from "./emailQuota";
 import { getFile as privateFile } from "./fileLinks";
+import { heygenWebhook, streamWebhook } from "./careClipsWebhooks";
 import {
   videoKey,
   videoMaster,
@@ -113,6 +114,10 @@ http.route({ path: "/learn/video/worker/fail", method: "POST", handler: workerFa
 // Audio tracks for lesson transcripts (Dec 2026)
 http.route({ path: "/learn/video/worker/claim-audio", method: "POST", handler: workerClaimAudio });
 http.route({ path: "/learn/video/worker/audio-done", method: "POST", handler: workerAudioDone });
+
+// Rehabify Care: Joy's clips (careClipsWebhooks.ts): "look at this clip now", signed by each vendor
+http.route({ path: "/care/heygen-webhook", method: "POST", handler: heygenWebhook });
+http.route({ path: "/care/stream-webhook", method: "POST", handler: streamWebhook });
 
 export default http;
 
