@@ -39,7 +39,7 @@ async function wipeAll(t: TestConvex, physioIds: string[]) {
 }
 
 describe("the demo HMO", () => {
-  it("is built live, set up and marked as a demo, with the presenter's number on member 1", async () => {
+  it("is built live, set up and marked as a demo, with the presenter's number on every member", async () => {
     const { t, care, hmoAdminId, clinicianId } = await seeded();
     expect(care.links.map((l) => l.ref)).toEqual(CARE_DEMO_MEMBERS.map((m) => m.ref));
     const rows = await t.run(async (ctx) => ({
@@ -53,7 +53,7 @@ describe("the demo HMO", () => {
     expect(rows.org?.goLiveApprovedAt).toBeDefined();
     expect(rows.membership).toMatchObject({ role: "hmo_admin", status: "active" });
     expect(rows.enrolees).toHaveLength(CARE_DEMO_MEMBERS.length);
-    expect(rows.enrolees.find((e) => e.enroleeRef === CARE_DEMO_MEMBERS[0].ref)?.phoneE164).toBe(PRESENTER);
+    expect(rows.enrolees.every((e) => e.phoneE164 === PRESENTER)).toBe(true);
     expect(rows.clinician?.active).toBe(true);
     // No clinical sign-off is recorded: the pathway stays a draft
     expect(rows.version?.status).toBe("draft");

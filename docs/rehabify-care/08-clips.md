@@ -4,14 +4,15 @@ Every pathway question with a script gets a short video of Joy saying it. Clips 
 
 ## Joy
 
-- **Face:** HeyGen public **AI photo avatar "Khady"**, look *Personal Development Coach 1* (`dfc72d386f3e47d2a3d8348afa885457`).
-  - She's a dark-skinned Black African woman in a warm, non-clinical room. The owner asked for this on 18 Dec 2026.
-  - The avatar is AI-generated, not a filmed person, so Joy's provenance is `ai_generated_fictional`.
-  - Clip Studio's "Record Joy's avatar" stores this, and nothing can be made without it.
+- **Face:** HeyGen studio avatar **Judy, "Nurse Front"** (`Judy_Nurse_Front_public`), in nurse scrubs, on the Avatar III engine.
+  - Judy is a real presenter who licensed her likeness to HeyGen for API use, so Joy's provenance is `real_person_with_consent`.
+  - The owner chose her on 18 Dec 2026, after the first look (Khady, an AI photo avatar) "didn't look Nigerian" and didn't suit a medical setting.
+  - Joy still says in the intro that she's an AI guide, not a physiotherapist or a doctor (`AI_DISCLOSURE_LINE`).
+  - Clip Studio's "Record Joy's avatar" (or "Switch Joy to …") stores this, and nothing can be made without it. The look lives in `JOY_LOOK` in `lib/care/clips/vendors.ts`.
 - **Voice:** ElevenLabs **Adeola "Warm, Engaging and Soft"** (`tMe86XfyOYDzkWDEk6AQ`, Nigerian). This is the same voice as Joy's WhatsApp voice notes.
   - HeyGen never voices Joy. It lip-syncs our audio.
   - Model `eleven_multilingual_v2`, stability 0.5, similarity 0.75, speed 1.0.
-- **Frame:** 9:16 at 1080p with `fit: "cover"`. The landscape look is cropped to her face and shoulders. Without `cover`, HeyGen letterboxes it with white bars.
+- **Frame:** 9:16 at 1080p with `fit: "cover"`: Judy from the waist up, her face in the top quarter. Without `cover`, HeyGen letterboxes a landscape look with white bars.
 
 ## How a clip is made
 
@@ -19,7 +20,7 @@ Every pathway question with a script gets a short video of Joy saying it. Clips 
 |---|---|---|
 | Ask | Clip Studio, `careClips.adminGenerate` | Lint check, then a hash. The same hash means the existing clip is reused for free. Budget and estimate checks run, a ledger estimate is written, and the job is queued. |
 | Voice | `careClipsNode.processClip` | ElevenLabs speaks the script, with respellings from `lib/care/clips/pronunciation.ts`. Character timings become timed captions. Speech-to-text checks the audio said the script word for word (95% of words or more). A failed check gets a second take, and if that fails too it stops before paying HeyGen. |
-| Render | HeyGen v3 `POST /v3/videos` | Our audio and Khady's look, rendered at 9:16 with cover and 1080p. The request has an idempotency key. |
+| Render | HeyGen v3 `POST /v3/videos` | Our audio and Judy's look, rendered at 9:16 with cover and 1080p. The request has an idempotency key. |
 | Host | **Cloudinary** (default, free plan) or Cloudflare Stream | Once HeyGen finishes, the cost is recorded. Then the host fetches the MP4; only `*.heygen.ai` and `*.heygen.com` over https are allowed. **Cloudinary** (owner, 18 Dec 2026, to avoid paying for Stream for now) does a signed upload from the URL and builds adaptive HLS (`sp_auto`: 1080p, 720p, 540p, 360p and 270p), ready in about a minute. **Stream** copies the video in and also gets a WebVTT caption track. `VIDEO_HOST` picks the host for new clips; each clip finishes on the host it started on. |
 | Review | Clip Studio | The clip is watched at phone size with its captions. Approving needs a named reviewer and every A5 check ticked. Rejecting needs a reason. |
 | Publish | Care pathways | A version can't publish until every scripted question has an approved clip for its current script. |
@@ -51,8 +52,8 @@ Every pathway question with a script gets a short video of Joy saying it. Clips 
 | `VIDEO_HOST` | `cloudinary` | `cloudinary` (free plan) or `stream`, which needs Stream storage bought. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | none | Cloudinary hosting (cloud `dubeogufg`). |
 | `CLOUDFLARE_STREAM_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_CUSTOMER_DOMAIN` | none | Stream hosting. |
-| `HEYGEN_ENGINE` | `avatar_iv` | Any engine the look supports: `avatar_iv`, `avatar_v`, `heygen-avatar-6`, `heygen-avatar-6-turbo` or `avatar_iii`. |
-| `HEYGEN_USD_PER_SECOND` | `0.038` | Measured 18 Dec 2026: a 15.35-second Avatar IV clip cost $0.58, the same at 720p and 1080p. |
+| `HEYGEN_ENGINE` | `avatar_iii` (Judy's) | Any engine the look supports: `avatar_iv`, `avatar_v`, `heygen-avatar-6`, `heygen-avatar-6-turbo` or `avatar_iii`. |
+| `HEYGEN_USD_PER_SECOND` | by engine: `0.0165` for Avatar III, `0.038` otherwise | Measured 18 Dec 2026: a 15.35-second Avatar IV clip cost $0.58; the ten low back clips with Judy on Avatar III cost about $1.70 in all. |
 | `VIDEO_MONTHLY_BUDGET_USD` | `20` | Generation stops at this monthly cap. Batches over $5 need the estimate confirmed. |
 | `HEYGEN_WEBHOOK_SECRET`, `CLOUDFLARE_STREAM_WEBHOOK_SECRET` | none | Webhook signing secrets. Without them, webhooks are refused and the poller does the work. |
 | `CLOUDFLARE_STREAM_ALLOWED_ORIGINS` | none | Optional. Restricts where clips can play. |

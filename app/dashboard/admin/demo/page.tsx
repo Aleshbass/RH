@@ -27,7 +27,7 @@ type DemoStatus = {
 type CareDemo = {
   orgName: string
   portalUrl: string
-  memberLinks: { name: string; ref: string; url: string; presenter: boolean }[]
+  memberLinks: { name: string; ref: string; url: string }[]
   cohortUrl: string | null
   publicDemoUrl: string
   presenterPhone: string | null
@@ -66,7 +66,7 @@ function CareDemoPanel({ care, onOpenHmo, opening }: { care: CareDemo | null; on
     try {
       const res = await savePhone({ phone: value })
       setPhone(null)
-      toast.success(res.phone ? 'Saved: member 1 now uses this number' : 'Number cleared')
+      toast.success(res.phone ? 'Saved: every demo member now uses this number' : 'Number cleared')
     } catch (err) {
       toast.error((err as { data?: string })?.data ?? 'Couldn’t save the number.')
     } finally {
@@ -117,13 +117,13 @@ function CareDemoPanel({ care, onOpenHmo, opening }: { care: CareDemo | null; on
           </Button>
         </div>
         <p className="text-xs text-neutral-500">
-          It goes on member 1 ({care.memberLinks[0]?.name ?? 'the first member'}) only, and stays for later resets. The other members have made-up numbers, so use the link
-          for member 1 when recording.
+          It goes on all six demo members and stays for later resets, so each link below can be verified from your phone. Use one member per take
+          (for example self-guided, physio and urgent), since each link works once.
         </p>
       </div>
       <ul className="divide-y divide-black/[0.05] border-t border-black/[0.05] dark:divide-white/[0.06] dark:border-white/[0.06]">
         {care.memberLinks.map((m) =>
-          row(`${m.name} · ${m.ref}`, m.url, m.presenter ? (care.presenterPhone ? 'Uses your number: record with this one' : 'Add your number above to verify for real') : 'Made-up number: the code can’t arrive')
+          row(`${m.name} · ${m.ref}`, m.url, care.presenterPhone ? 'Verifies with your WhatsApp' : 'Add your number above to verify for real')
         )}
         {care.cohortUrl && row('Cohort link · Ikeja office staff', care.cohortUrl, 'Anyone on the roster can use it (asks for the member ID)')}
         {row('Public demo (no HMO, no phone check)', care.publicDemoUrl, 'The same check for anyone, with a demo banner')}

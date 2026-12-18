@@ -9,7 +9,9 @@
 
 ## Decisions these prompts follow
 
-- **Joy is fictional.** Joy is an AI-generated, fictional character and says so. Joy does not look like a clinician: no white coat, scrubs or stethoscope.
+- **Joy is an AI guide and says so.** The first plan was a fictional, AI-generated face that doesn't look like a clinician.
+  - **Owner override, 18 Dec 2026:** Joy's face is now Judy, a real presenter licensed through HeyGen, in nurse scrubs ("use black and African real-human presenters"). See 08-clips.md.
+  - The intro's disclosure line stays: Joy is an AI guide, not a physiotherapist or a doctor, and a licensed physiotherapist is one tap away.
 - **One Joy everywhere.** The avatar uses the same voice as Joy's WhatsApp voice notes: ElevenLabs "Adeola, Warm, Engaging and Soft" (`tMe86XfyOYDzkWDEk6AQ`).
   - Never use the rejected "Adeola, Warm & Soothing" voice (`t2zuPBtbBvwLINfk1lqx`).
 - **Pipeline:** generic approved script → ElevenLabs audio → HeyGen lip-sync (audio in, video out) → Cloudflare Stream hosting.

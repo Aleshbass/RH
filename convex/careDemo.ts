@@ -10,8 +10,8 @@
  *   while it's a draft (a real HMO only ever gets a published, signed-off version), their checks are
  *   demo sessions (no admin alerts, deleted after a day) and their patient records are demo rows.
  *   No clinical sign-off is recorded for the demo: Mary signs off the real pathway.
- * - The presenter's own WhatsApp number can be put on member 1, so the real "Verify with WhatsApp"
- *   step works while recording.
+ * - The presenter's own WhatsApp number can be put on every member, so the real "Verify with
+ *   WhatsApp" step works while recording (one take per member: self-guided, physio, urgent).
  * Everyone here is fictional; no name or number belongs to a real person or company.
  */
 import type { MutationCtx } from "./_generated/server";
@@ -33,7 +33,7 @@ export const CARE_DEMO_ORG = {
   memberWhatsapp: "+2348000000990",
 };
 
-/** The roster: member 1 gets the presenter's number when one is set. */
+/** The roster: every member gets the presenter's number when one is set. */
 export const CARE_DEMO_MEMBERS = [
   { ref: "CRH-100231", name: "Adaeze Okonkwo", phone: "+2348000000101", plan: "Gold" },
   { ref: "CRH-100232", name: "Musa Ibrahim", phone: "+2348000000102", plan: "Silver" },
@@ -118,7 +118,7 @@ export async function seedCareDemo(
 
   const links: CareDemoSeeded["links"] = [];
   for (const [i, m] of CARE_DEMO_MEMBERS.entries()) {
-    const phone = i === 0 && opts.presenterPhone ? opts.presenterPhone : m.phone;
+    const phone = opts.presenterPhone ?? m.phone;
     const enroleeId = await ctx.db.insert("enrolees", {
       orgId,
       enroleeRef: m.ref,

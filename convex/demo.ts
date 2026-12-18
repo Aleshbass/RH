@@ -133,7 +133,7 @@ export const status = query({
         ? {
             orgName: CARE_DEMO_ORG.name,
             portalUrl: `${publicAppUrl()}/hmo/${state.care.orgId}`,
-            memberLinks: (state.care.links ?? []).map((l, i) => ({ name: l.name, ref: l.ref, url: `${publicAppUrl()}/care/${l.token}`, presenter: i === 0 })),
+            memberLinks: (state.care.links ?? []).map((l) => ({ name: l.name, ref: l.ref, url: `${publicAppUrl()}/care/${l.token}` })),
             cohortUrl: state.care.cohortToken ? `${publicAppUrl()}/care/${state.care.cohortToken}` : null,
             publicDemoUrl: `${publicAppUrl()}/care/demo`,
             presenterPhone: state.care.presenterPhone ?? null,
@@ -360,8 +360,8 @@ export const wipeCareStep = internalMutation({
 });
 
 /**
- * The presenter's own WhatsApp number on demo member 1 (Adaeze Okonkwo), so "Verify with WhatsApp"
- * works while recording. Kept for later resets. Empty clears it.
+ * The presenter's own WhatsApp number on every demo member, so "Verify with WhatsApp" works while
+ * recording. Kept for later resets. Empty clears it.
  */
 export const setCarePresenterPhone = mutation({
   args: { phone: v.string() },
@@ -374,8 +374,10 @@ export const setCarePresenterPhone = mutation({
     await setOpsSetting(ctx, OPS_KEYS.demoState, { ...state, care: { ...(state.care ?? {}), presenterPhone: phone ?? undefined } });
     const orgId = state.care?.orgId;
     if (orgId) {
-      const member = await ctx.db.query("enrolees").withIndex("by_org_ref", (q) => q.eq("orgId", orgId).eq("enroleeRef", CARE_DEMO_MEMBERS[0].ref)).first();
-      if (member) await ctx.db.patch(member._id, { phoneE164: phone ?? CARE_DEMO_MEMBERS[0].phone, updatedAt: Date.now() });
+      for (const m of CARE_DEMO_MEMBERS) {
+        const member = await ctx.db.query("enrolees").withIndex("by_org_ref", (q) => q.eq("orgId", orgId).eq("enroleeRef", m.ref)).first();
+        if (member) await ctx.db.patch(member._id, { phoneE164: phone ?? m.phone, updatedAt: Date.now() });
+      }
     }
     return { phone };
   },
