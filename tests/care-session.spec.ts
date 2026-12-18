@@ -22,6 +22,9 @@ async function throttle(page: Page) {
 
 async function startDemo(page: Page) {
   await page.goto('/care/demo');
+  // Nothing may cover the check or its safety controls: no cookie banner, no site header
+  await expect(page.getByRole('region', { name: 'Cookie choices' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Sign In' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Start the demo' }).click();
   await page.waitForURL(/\/care\/session/, { timeout: 30_000 });
   await expect(page.getByText('Demo. Not medical advice.')).toBeVisible();
@@ -104,9 +107,10 @@ test('a clip that fails, or never starts, falls back to the text card with the s
   clip = 'https://physioaroundme.com/care-e2e-stalled.m3u8';
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  // Loading, then (after 8 s with nothing) the text card and the question
-  await expect(page.getByRole('button', { name: /video didn.t load/i })).toBeVisible({ timeout: 25_000 });
-  await expect(sheetHeading(page, /Do any of these apply/)).toBeVisible();
+  // Loading, then (after 8 s with nothing) the next question as a text card. Wait for the new
+  // question first: the previous question's card is still on screen while the answer is sent.
+  await expect(sheetHeading(page, /Do any of these apply/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: /video didn.t load/i })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'None of these' })).toBeVisible();
 });
 

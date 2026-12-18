@@ -42,8 +42,10 @@ const mineRef = makeFunctionReference<
 // Umami checks this flag before every hit, so a withdrawn "yes" takes effect without a reload
 const UMAMI_DISABLED_KEY = 'umami.disabled'
 
-// Full-screen flows where a banner would cover controls; the choice is asked on the next page
-const NO_BANNER = /^\/(?:video-call|v|go|r)(?:\/|$)/
+// Full-screen flows where a banner would cover controls; the choice is asked on the next page.
+// /care: Rehabify Care member checks send no analytics (lib/analytics/privacy.ts), and the banner
+// would cover "Talk to a person" and "Urgent help", which must always be reachable.
+const NO_BANNER = /^\/(?:video-call|v|go|r|care)(?:\/|$)/
 
 type ConsentApi = {
   consent: Consent | null

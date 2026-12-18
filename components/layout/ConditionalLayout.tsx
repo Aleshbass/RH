@@ -43,6 +43,9 @@ export default function ConditionalLayout({ children, isSubdomainHost = false, i
     pathname.startsWith('/hmo/') ||
     pathname.startsWith('/care/') ||
     pathname.startsWith('/onboarding-complete')
+  // Rehabify Care: the HMO portal and the member check draw their own header (HmoShell, CareFrame);
+  // the site header would sit on top of them (and push the member's video and safety controls down)
+  const isCareShellRoute = pathname === '/hmo' || pathname.startsWith('/hmo/') || pathname.startsWith('/care/')
   // Hide global header/footer on payment routes (e.g., /payment/callback)
   const isPaymentRoute = pathname.startsWith('/payment') || pathname.startsWith('/receipt/') || pathname.startsWith('/report/')
   // Hide header/footer on booking confirmation page to prevent overlap
@@ -108,6 +111,7 @@ export default function ConditionalLayout({ children, isSubdomainHost = false, i
 
   const showHeader =
     !isAuthRoute &&
+    !isCareShellRoute &&
     !isStandaloneRoute &&
     !isDashboardRoute &&
     !isPaymentRoute &&
