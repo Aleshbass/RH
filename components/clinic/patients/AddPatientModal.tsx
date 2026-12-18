@@ -18,6 +18,7 @@ import { ChevronDown, UserPlus, Loader2, FileText } from '@/components/icons'
 import { primaryButtonClass } from '@/components/clinic/ui'
 import { friendlyError, useClinicianOptions } from './patient-record-shared'
 import { playSound } from '@/lib/sounds'
+import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
 import { InviteStep } from '@/components/patient-join/InviteStep'
 import { StepDots, StepSlide } from '@/components/patient-join/StepDrawerBody'
@@ -52,9 +53,9 @@ const field = 'h-10 text-sm bg-pt-surface border-pt-line'
 type Mode = 'invite' | 'record'
 
 // Two ways in (owner, 16 Dec 2026): invite now, as before, or keep the record and invite later
-const MODES: { value: Mode; label: string; hint: string }[] = [
+const MODES: { value: Mode; label: string; hint: string; newSince?: string }[] = [
   { value: 'invite', label: 'Invite patient', hint: 'They get a WhatsApp invite and join once they accept.' },
-  { value: 'record', label: 'Add record only', hint: 'Start notes, assessments and care plans now. Invite them later.' },
+  { value: 'record', label: 'Add record only', hint: 'Start notes, assessments and care plans now. Invite them later.', newSince: '2026-12-16T01:08:00Z' },
 ]
 
 // By name: the generated `api` type is at TypeScript's depth limit (TS2589)
@@ -292,6 +293,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
                         {mode === m.value && <span className="h-1.5 w-1.5 rounded-full bg-pt-ink" />}
                       </span>
                       {m.label}
+                      <NewTag since={m.newSince} />
                     </span>
                     <span className="mt-0.5 block text-xs leading-snug text-pt-muted">{m.hint}</span>
                   </button>

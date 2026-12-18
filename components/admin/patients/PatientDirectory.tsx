@@ -25,6 +25,7 @@ import {
 import { UserManagement } from '@/components/dashboard/admin/UserManagement'
 import { PhysioSheet } from '@/components/admin/physios/PhysioSheet'
 import { cn } from '@/lib/utils'
+import { NewTag } from '@/components/common/NewTag'
 import { PrivateToClinicBadge } from '@/components/admin/PrivateToClinic'
 import { SourceTags } from './PatientBits'
 import { PatientSheet } from './PatientSheet'
@@ -258,6 +259,7 @@ export function PatientDirectory() {
             </button>
             <button type="button" onClick={() => setAdding(true)} className={cn(primaryButtonClass, 'inline-flex h-10 items-center gap-1.5')}>
               <UserPlus className="h-4 w-4" /> Add patient
+              <NewTag since="2026-12-17T00:13:00Z" />
             </button>
           </div>
         }

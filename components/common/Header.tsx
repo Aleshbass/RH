@@ -13,6 +13,7 @@ import {
 import { LearnAnnouncementBar } from "@/components/learn/LearnAnnouncementBar";
 import { DashboardButton, GetStartedList, GetStartedMenu } from "@/components/auth/GetStartedMenu";
 import { ChevronDown } from "@/components/icons";
+import { NewTag } from "@/components/common/NewTag";
 
 // Logo component for Rehabify Health
 const RehabifyLogo = () => (
@@ -31,6 +32,8 @@ interface MenuLink {
   name: string;
   href: string;
   badge?: string;
+  /** When it went live (ISO, UTC): a "New" tag for 72 hours (lib/newFeature.ts) */
+  newSince?: string;
   // Shown indented under this link (e.g. the programmes under For physiotherapists)
   children?: MenuLink[];
 }
@@ -62,7 +65,7 @@ const navLinks: NavItem[] = [
       { name: "For referring doctors", href: "/platform/doctors" },
       { name: "For partners", href: "/partnerships" },
       { name: "For employers", href: "/platform/employers" },
-      { name: "For HMOs", href: "/organisations/hmos" },
+      { name: "For HMOs", href: "/organisations/hmos", newSince: "2026-12-17T12:05:00Z" },
     ],
   },
   {
@@ -173,6 +176,7 @@ const NavItemComponent = ({ item, isActive, onClick, onMouseEnter, onMouseLeave 
                 <Link href={link.href} className={menuLinkClass} onClick={onClick}>
                   {link.name}
                   {link.badge && <NewBadge label={link.badge} />}
+                  <NewTag since={link.newSince} />
                 </Link>
                 {link.children && (
                   <div className="mb-1 ml-3 border-l border-rh-ink/10 pl-2">
@@ -382,9 +386,10 @@ export default function Header() {
                                 key={link.href}
                                 href={link.href}
                                 onClick={closeMobile}
-                                className="flex items-center px-3 py-2.5 rounded-xl text-sm font-medium text-rh-ink hover:bg-rh-canvas transition-colors"
+                                className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-rh-ink hover:bg-rh-canvas transition-colors"
                               >
                                 {link.name}
+                                <NewTag since={link.newSince} />
                               </Link>
                             ))}
                           </div>
@@ -436,6 +441,7 @@ export default function Header() {
                                     >
                                       {link.name}
                                       {link.badge && <NewBadge label={link.badge} />}
+                                      <NewTag since={link.newSince} />
                                     </Link>
                                     {link.children?.map((child) => (
                                       <Link

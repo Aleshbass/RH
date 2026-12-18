@@ -2,6 +2,14 @@
 
 Guidance for Claude Code sessions in this repo.
 
+## Every new feature gets a "New" tag (owner, 18 Dec 2026)
+
+Anything new that people can see (a page, menu item, button, link or option) shows a "New" tag for 72 hours after it goes live, then the tag disappears by itself.
+
+- Menu items: set `newSince` (ISO, UTC, when it went live). Supported on `AdminNavItem` (components/admin/shell/adminNav.ts) and the public header links (components/common/Header.tsx). For other menus, render the same tag.
+- Anything else: put `<NewTag since="2026-12-18T00:00:00Z" />` (components/common/NewTag.tsx) next to it.
+- Use the time it went live on production, not the commit time. Old dates need no clean-up (lib/newFeature.ts).
+
 ## Rehabify Care
 
 Rehabify Care is the HMO-facing, video-guided, rules-based rehabilitation pathway.

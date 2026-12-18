@@ -22,6 +22,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ClinicThemeToggle } from '@/components/clinic/ClinicTheme'
+import { NewTag, newTagClass, useNewFeatureClock } from '@/components/common/NewTag'
+import { isNewFeature } from '@/lib/newFeature'
 import { PhysioBrand } from '@/components/physio/PhysioSidebar'
 import { playSound, setSoundsEnabled, soundsEnabled, SOUND_SETTING_EVENT } from '@/lib/sounds'
 import { useAdminAccess, useConsoleRole } from './consoleRole'
@@ -209,6 +211,9 @@ export function AdminSidebar({
 
   const sectionBadge = (section: AdminNavSection) =>
     section.items.reduce((sum, item) => sum + (item.badgeKey ? badges?.[item.badgeKey] ?? 0 : 0), 0)
+  // A closed section says "New" when a page inside it went live in the last 72 hours
+  const newClock = useNewFeatureClock()
+  const sectionHasNew = (section: AdminNavSection) => newClock !== null && section.items.some((item) => isNewFeature(item.newSince, newClock))
 
   const renderItem = (item: AdminNavItem) => {
     const isActive = item.href === activeHref
@@ -233,6 +238,7 @@ export function AdminSidebar({
         )}
         <Icon className={cn('relative h-4 w-4 shrink-0', isActive ? 'text-rh-ink' : 'text-white/60')} />
         <span className="relative flex-1 truncate">{item.title}</span>
+        <NewTag since={item.newSince} className="relative" />
         {item.badgeKey && (
           <span className="relative">
             <BadgeCount value={badges?.[item.badgeKey]} cap={badges?.cap} />
@@ -271,6 +277,7 @@ export function AdminSidebar({
                 <Link href={item.href} onClick={onNavigate} className={cn(item.href === activeHref && 'font-semibold text-rh-ink')}>
                   <ItemIcon className="mr-2 h-4 w-4 text-neutral-500" />
                   <span className="flex-1">{item.title}</span>
+                  <NewTag since={item.newSince} className="ml-2" />
                   {count ? <span className="text-xs tabular-nums text-amber-600">{count}</span> : null}
                 </Link>
               </DropdownMenuItem>
@@ -306,6 +313,7 @@ export function AdminSidebar({
         >
           <Icon className="h-3.5 w-3.5" />
           <span className="flex-1 text-left">{section.label}</span>
+          {!isOpen && sectionHasNew(section) && <span className={newTagClass}>New</span>}
           {!isOpen && count > 0 && <span className="h-1.5 w-1.5 rounded-full bg-rh-amber" />}
           <motion.span animate={{ rotate: isOpen ? 0 : -90 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}>
             <ChevronDown className="h-3.5 w-3.5" />

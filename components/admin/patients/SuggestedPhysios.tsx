@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog, EmptyState, StatusBadge, cardClass, inputClass, primaryButtonClass, softButtonClass } from '@/components/admin/ui'
 import { PersonAvatar } from '@/components/admin/physios/shared'
+import { NewTag } from '@/components/common/NewTag'
 import { FORMAT_LABEL as PHYSIO_FORMAT_LABEL, lagosTime } from '@/components/admin/physios/WorkDetails'
 import { errorMessage } from '@/components/partners/portal/shared'
 import { playSound } from '@/lib/sounds'
@@ -88,8 +89,9 @@ export function SuggestedPhysios({ record, onOpenPhysio }: { record: PatientReco
           onChange={(e) => setLookup(e.target.value)}
           placeholder="Search any physio: name, phone, email or RH-C ID"
           aria-label="Search any physio"
-          className={cn(inputClass, 'h-10 pl-9')}
+          className={cn(inputClass, 'h-10 pl-9 pr-14')}
         />
+        <NewTag since="2026-12-17T23:57:00Z" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
       </div>
       {term.length >= 2 && (
         <FoundPhysios

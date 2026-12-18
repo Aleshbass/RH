@@ -72,6 +72,8 @@ export type AdminNavItem = {
   everyAdmin?: boolean
   /** Only admins with access to everything (Admin access) */
   fullOnly?: boolean
+  /** When it went live (ISO, UTC): shows a "New" tag for 72 hours (lib/newFeature.ts) */
+  newSince?: string
 }
 
 export type AdminNavSection = {
@@ -191,10 +193,10 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Patient plans', href: a('/patient-plans'), icon: Layers, keywords: ['flex', 'flex max', 'basic', 'launch', 'recovery', 'subscription', 'free activation'] },
       { title: 'Self-guided programmes', href: a('/self-guided'), icon: Dumbbell, keywords: ['self guided', 'home programme', 'digital msk', 'back pain', 'knee pain', 'neck pain', 'sign off', 'check-in'] },
       // Rehabify Care: rules-based pathways, versions and clinical sign-off (convex/carePathways.ts)
-      { title: 'Care pathways', href: a('/care-pathways'), icon: Stethoscope, keywords: ['rehabify care', 'pathway', 'rules engine', 'triage', 'clinical sign off', 'publish', 'hmo members'] },
+      { title: 'Care pathways', href: a('/care-pathways'), icon: Stethoscope, newSince: '2026-12-17T12:00:00Z', keywords: ['rehabify care', 'pathway', 'rules engine', 'triage', 'clinical sign off', 'publish', 'hmo members'] },
       // Rehabify Care: cases members' checks open (urgent, clinician outcomes, talk to a person) (convex/careCasesAdmin.ts)
-      { title: 'Care cases', href: a('/care-cases'), icon: ShieldAlert, keywords: ['rehabify care', 'cases', 'rh-case', 'urgent', 'escalation', 'talk to a clinician', 'hmo members'] },
-      { title: 'Joy Wellbeing', href: a('/wellbeing'), icon: Sun, keywords: ['wellbeing', 'wellness', 'preventive', 'tips', 'weather', 'heat', 'campaigns', 'segments', 'content', 'programmes', 'challenges', 'screening', 'whatsapp'] },
+      { title: 'Care cases', href: a('/care-cases'), icon: ShieldAlert, newSince: '2026-12-18T00:03:00Z', keywords: ['rehabify care', 'cases', 'rh-case', 'urgent', 'escalation', 'talk to a clinician', 'hmo members'] },
+      { title: 'Joy Wellbeing', href: a('/wellbeing'), icon: Sun, newSince: '2026-12-16T07:55:00Z', keywords: ['wellbeing', 'wellness', 'preventive', 'tips', 'weather', 'heat', 'campaigns', 'segments', 'content', 'programmes', 'challenges', 'screening', 'whatsapp'] },
       { title: 'MediLoan', href: a('/loans'), icon: WalletCards, keywords: ['myitura', 'finance', 'credit'] },
     ],
   },
@@ -232,7 +234,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'Partners & applications', href: a('/partnerships'), icon: Handshake, badgeKey: 'partnerApplications', keywords: ['go-live', 'inquiries', 'api'] },
       { title: 'Demo requests & inquiries', href: a('/partnerships?tab=inquiries'), icon: Inbox, badgeKey: 'inquiries', keywords: ['demo', 'book a demo', 'clinic demo', 'contact', 'leads'] },
       // Rehabify Care: HMO applications, approval into organisations, invites (convex/careAdmin.ts)
-      { title: 'HMO partners', href: a('/hmo-partners'), icon: Landmark, keywords: ['hmo', 'rehabify care', 'insurer', 'nhia', 'organisations', 'applications', 'rh-app', 'rh-o'] },
+      { title: 'HMO partners', href: a('/hmo-partners'), icon: Landmark, newSince: '2026-12-17T12:05:00Z', keywords: ['hmo', 'rehabify care', 'insurer', 'nhia', 'organisations', 'applications', 'rh-app', 'rh-o'] },
       { title: 'Employer billing', href: a('/employer-billing'), icon: Briefcase, keywords: ['company code', 'employer pays', 'corporate', 'balance', 'top up', 'statement', 'rehabify for work'] },
       { title: 'Employer outreach', href: a('/employer-outreach'), icon: Factory, keywords: ['rehabify for work', 'employers', 'companies', 'hr', 'hse', 'leads', 'pipeline', 'corporate', 'sales'] },
       { title: 'Contracts', href: a('/partner-contracts'), icon: FileSignature, keywords: ['commercial terms', 'pricing'] },
