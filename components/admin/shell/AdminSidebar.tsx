@@ -237,7 +237,7 @@ export function AdminSidebar({
           />
         )}
         <Icon className={cn('relative h-4 w-4 shrink-0', isActive ? 'text-rh-ink' : 'text-white/60')} />
-        <span className="relative flex-1 truncate">{item.title}</span>
+        <span className="relative min-w-0 flex-1 truncate">{item.title}</span>
         <NewTag since={item.newSince} className="relative" />
         {item.badgeKey && (
           <span className="relative">
@@ -366,7 +366,10 @@ export function AdminSidebar({
         )}
       </div>
 
-      <ScrollArea className="min-h-0 flex-1 py-1">
+      {/* Radix wraps the content in a display:table box that grows to the widest row, so long titles
+          never truncate and the "New" tags and counts were pushed off the edge (phones). Block keeps it
+          to the sidebar's width. */}
+      <ScrollArea className="min-h-0 flex-1 py-1 [&_[data-slot=scroll-area-viewport]>div]:!block">
         <nav aria-label="Admin" className={cn('px-3', collapsed ? 'space-y-1.5' : 'space-y-2')}>
           {collapsed ? sections.map(renderCollapsedSection) : sections.map(renderSection)}
         </nav>
