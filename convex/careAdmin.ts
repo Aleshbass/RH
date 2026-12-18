@@ -113,6 +113,7 @@ export const listApplications = query({
         enroleeBand: a.organisation.enroleeBand,
         createdAt: a.createdAt,
         assigned: !!a.review?.assignedTo,
+        spamSuspected: !!a.spamSuspected,
       })),
     };
   },
@@ -149,6 +150,7 @@ export const getApplication = query({
       id: app._id,
       appRef: app.appRef,
       status: app.status,
+      spamSuspected: !!app.spamSuspected,
       createdAt: app.createdAt,
       updatedAt: app.updatedAt,
       organisation: app.organisation,

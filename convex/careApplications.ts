@@ -69,6 +69,7 @@ const insertApplicationRef = makeFunctionReference<
     documents: { kind: Infer<typeof documentKindV>; storageId: Id<"_storage">; filename: string; mime: string; size: number }[];
     consent: Infer<typeof consentV>;
     ipHash?: string;
+    spamSuspected?: boolean;
   },
   InsertResult
 >("careApplications:insertApplication");
@@ -82,6 +83,7 @@ export const submit = action({
     documents: v.array(v.object({ kind: documentKindV, storageId: v.id("_storage"), filename: v.string() })),
     consent: consentV,
     ipHash: v.optional(v.string()),
+    spamSuspected: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<ApplicationResult> => {
     assertServerCaller(args.serverSecret);
@@ -121,6 +123,7 @@ export const submit = action({
       documents: checked,
       consent: args.consent,
       ipHash: args.ipHash,
+      spamSuspected: args.spamSuspected,
     });
     // Nothing was saved, so the uploads would only sit in storage
     if (result.status !== "created") await discard();
@@ -138,6 +141,7 @@ export const insertApplication = internalMutation({
     ),
     consent: consentV,
     ipHash: v.optional(v.string()),
+    spamSuspected: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<InsertResult> => {
     const now = Date.now();
@@ -183,6 +187,7 @@ export const insertApplication = internalMutation({
       consent: { ...args.consent, acceptedAt: now, ipHash: args.ipHash },
       review: { checklist: [], notes: [] },
       submittedIpHash: args.ipHash,
+      spamSuspected: args.spamSuspected || undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -200,8 +205,10 @@ export const insertApplication = internalMutation({
       now
     );
     await notifyAllAdmins(ctx, {
-      title: "New HMO partnership application",
-      body: `${args.organisation.name} applied to partner with Rehabify Care (${appRef}).`,
+      title: args.spamSuspected ? "HMO application (possible spam)" : "New HMO partnership application",
+      body: args.spamSuspected
+        ? `${args.organisation.name} (${appRef}): the form's anti-bot field was filled. Check it's real before replying; no emails were sent.`
+        : `${args.organisation.name} applied to partner with Rehabify Care (${appRef}).`,
       link: "/dashboard/admin/hmo-partners",
       type: "system_alert",
       priority: "high",

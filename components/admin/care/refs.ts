@@ -16,6 +16,7 @@ export type ApplicationRow = {
   enroleeBand: string;
   createdAt: number;
   assigned: boolean;
+  spamSuspected: boolean;
 };
 
 export type ApplicationList = {
@@ -30,6 +31,7 @@ export type ApplicationDetail = {
   id: Id<"orgApplications">;
   appRef: string;
   status: AppStatus;
+  spamSuspected: boolean;
   createdAt: number;
   updatedAt: number;
   organisation: {

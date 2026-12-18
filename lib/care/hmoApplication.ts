@@ -142,15 +142,28 @@ export const uploadedDocumentSchema = z.object({
   filename: z.string().min(1).max(255),
 });
 
-/** What the browser sends to /api/organisations/hmo-application. */
+/**
+ * The hidden anti-bot field. It used to be called "companyFax": browsers' autofill filled it in from
+ * people's saved company details, and real applications were dropped as spam (found 18 Dec 2026).
+ * Now it has a meaningless name inside a display:none box (autofill never fills those), and the
+ * route takes it out before checking the form. "companyFax" is still read from older open pages.
+ */
+export const HONEYPOT_FIELD = "hp";
+
+export function splitHoneypot(body: unknown): { honeypot: boolean; rest: unknown } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { honeypot: false, rest: body };
+  const { [HONEYPOT_FIELD]: hp, companyFax, ...rest } = body as Record<string, unknown>;
+  const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+  return { honeypot: filled(hp) || filled(companyFax), rest };
+}
+
+/** What the browser sends to /api/organisations/hmo-application (honeypot already taken out). */
 export const applicationSubmissionSchema = z
   .object({
     organisation: organisationStepSchema,
     contact: contactStepSchema,
     documents: z.array(uploadedDocumentSchema).max(DOCUMENT_KINDS.length),
     consent: z.literal(true, { errorMap: () => ({ message: "Please accept the Terms and Privacy Policy." }) }),
-    // Honeypot: people never see this field, so it must stay empty
-    companyFax: z.string().max(0).optional(),
   })
   .superRefine((value, ctx) => {
     const kinds = value.documents.map((d) => d.kind);

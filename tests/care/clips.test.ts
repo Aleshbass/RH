@@ -11,6 +11,8 @@ import {
   heygenCreateVideo,
   heygenGetVideo,
   isAllowedVideoSource,
+  cloudinaryUpload,
+  cloudinaryUrls,
   streamCopy,
   streamUrls,
   VendorError,
@@ -161,6 +163,21 @@ describe("vendors", () => {
     }) as unknown as typeof fetch;
     await expect(streamCopy(f, "t", "acct", "https://example.com/v.mp4", "n")).rejects.toThrow(/isn't from HeyGen/);
     expect(called).toBe(false);
+  });
+
+  it("signs Cloudinary uploads the documented way (sorted params + secret, SHA-1)", async () => {
+    let form: FormData | null = null;
+    const f = (async (_u: string, init: RequestInit) => {
+      form = init.body as FormData;
+      return Response.json({ public_id: "rehabify-care/clips/c1", version: 42 });
+    }) as unknown as typeof fetch;
+    const id = await cloudinaryUpload(f, { cloud: "c", apiKey: "k", apiSecret: "s" }, "https://files2.heygen.ai/v.mp4", "rehabify-care/clips/c1", 1700000000);
+    expect(id).toBe("v42/rehabify-care/clips/c1");
+    const toSign = "eager=sp_auto/m3u8&eager_async=true&overwrite=true&public_id=rehabify-care/clips/c1&timestamp=1700000000s";
+    const expected = [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(toSign)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    expect(form!.get("signature")).toBe(expected);
+    expect(form!.get("file")).toBe("https://files2.heygen.ai/v.mp4");
+    expect(cloudinaryUrls("c", "v42/x").playbackUrl).toBe("https://res.cloudinary.com/c/video/upload/sp_auto/v42/x.m3u8");
   });
 
   it("explains a full Cloudflare Stream plan plainly", async () => {

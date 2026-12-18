@@ -56,6 +56,20 @@ describe("HMO application: submit", () => {
     expect(audit.map((a) => a.action)).toEqual(["application_submitted"]);
   });
 
+  it("keeps an application whose hidden anti-bot field was filled, marked as possible spam", async () => {
+    const t = newTest();
+    await seedUser(t, "clerk_admin", { role: "admin" });
+    const documents = await goodDocs(t);
+    const res = await t.action(careApplications.submit, { serverSecret: SECRET, organisation, contact, documents, consent, ipHash: "ip1", spamSuspected: true });
+    expect(res).toEqual({ status: "created", appRef: "RH-APP-100001" });
+    const { apps, notes } = await t.run(async (ctx) => ({
+      apps: await ctx.db.query("orgApplications").collect(),
+      notes: await ctx.db.query("notifications").collect(),
+    }));
+    expect(apps[0].spamSuspected).toBe(true);
+    expect(JSON.stringify(notes[0].payload)).toMatch(/possible spam/);
+  });
+
   it("refuses callers without the server secret", async () => {
     const t = newTest();
     const documents = await goodDocs(t);

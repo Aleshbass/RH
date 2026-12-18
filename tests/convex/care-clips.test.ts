@@ -20,6 +20,7 @@ let world: {
   videoUrl: string;
   copyError: { code: number; message: string } | null;
   streamReady: boolean;
+  cldReady: boolean;
 };
 
 function alignmentFor(text: string) {
@@ -50,6 +51,14 @@ async function fakeFetch(input: string | URL | Request, init: RequestInit = {}):
   if (url.includes("/v3/videos/")) {
     return Response.json({ data: { status: world.renderStatus, video_url: world.videoUrl, duration: 15.3, failure_message: "Bad audio" } });
   }
+  if (url.includes("api.cloudinary.com/v1_1/") && url.endsWith("/video/upload")) {
+    const form = init.body as FormData;
+    calls[calls.length - 1].body = { file: form.get("file"), public_id: form.get("public_id"), eager: form.get("eager"), signature: form.get("signature") };
+    return Response.json({ public_id: form.get("public_id"), version: 1797559999 });
+  }
+  if (url.includes("res.cloudinary.com/") && url.endsWith(".m3u8")) {
+    return world.cldReady ? new Response("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=720x1280\nx.m3u8\n") : new Response("", { status: 404 });
+  }
   if (url.endsWith("/stream/copy")) {
     if (world.copyError) return Response.json({ success: false, errors: [world.copyError] }, { status: 400 });
     return Response.json({ success: true, result: { uid: UID } });
@@ -62,8 +71,13 @@ const hits = (part: string, method?: string) => calls.filter((c) => c.url.includ
 
 beforeEach(() => {
   calls = [];
-  world = { heard: null, createStatus: 200, renderStatus: "completed", videoUrl: "https://files2.heygen.ai/aws/v.mp4?Expires=1", copyError: null, streamReady: true };
+  world = { heard: null, createStatus: 200, renderStatus: "completed", videoUrl: "https://files2.heygen.ai/aws/v.mp4?Expires=1", copyError: null, streamReady: true, cldReady: true };
   vi.stubEnv("VIDEO_PROVIDER", "heygen");
+  // Most tests below use Cloudflare Stream; the Cloudinary host has its own tests at the end
+  vi.stubEnv("VIDEO_HOST", "stream");
+  vi.stubEnv("CLOUDINARY_CLOUD_NAME", "testcloud");
+  vi.stubEnv("CLOUDINARY_API_KEY", "cld-key");
+  vi.stubEnv("CLOUDINARY_API_SECRET", "cld-secret");
   vi.stubEnv("ELEVENLABS_API_KEY", "el-test");
   vi.stubEnv("HEYGEN_API_KEY", "hg-test");
   vi.stubEnv("CLOUDFLARE_STREAM_API_TOKEN", "cf-test");
@@ -265,6 +279,45 @@ describe("protecting quality and money", () => {
     expect(issues).toContainEqual({ level: "error", message: expect.stringMatching(/Spell numbers out/) });
     const r = await asAdmin.mutation(clips.adminGenerate, { versionId, nodeIds: ["duration"] });
     expect(r).toMatchObject({ queued: 0, skipped: [{ nodeId: "duration", reason: expect.any(String) }] });
+  });
+});
+
+describe("Cloudinary as the host (the default until Stream storage is bought)", () => {
+  it("sends the HeyGen video to Cloudinary, waits for the adaptive version, then it's ready", async () => {
+    vi.stubEnv("VIDEO_HOST", "cloudinary");
+    world.cldReady = false;
+    const { t, asAdmin, versionId } = await setup();
+    await makeIntro(t, asAdmin, versionId);
+    const clip = await clipOf(t, "intro");
+    expect(clip.host).toBe("cloudinary");
+    await t.action(node.pollClip, { clipId: clip._id });
+    let now = await clipOf(t, "intro");
+    expect(now).toMatchObject({ stage: "host", hostId: `v1797559999/rehabify-care/clips/${clip._id}`, costUsd: 0.58 });
+    const upload = calls.find((c) => c.url.includes("api.cloudinary.com"))!;
+    expect(upload.body).toMatchObject({ file: world.videoUrl, public_id: `rehabify-care/clips/${clip._id}`, eager: "sp_auto/m3u8", signature: expect.stringMatching(/^[a-f0-9]{40}$/) });
+    expect(hits("/stream/copy")).toBe(0);
+
+    await t.action(node.pollClip, { clipId: clip._id });
+    expect((await clipOf(t, "intro")).status).toBe("generating");
+    world.cldReady = true;
+    await t.action(node.pollClip, { clipId: clip._id });
+    now = await clipOf(t, "intro");
+    expect(now).toMatchObject({
+      status: "ready",
+      playbackUrl: `https://res.cloudinary.com/testcloud/video/upload/sp_auto/v1797559999/rehabify-care/clips/${clip._id}.m3u8`,
+      thumbnailUrl: expect.stringContaining("/so_1,c_fill,ar_9:16,w_720,q_auto/"),
+    });
+  });
+
+  it("never asks Cloudinary to fetch a video that isn't HeyGen's", async () => {
+    vi.stubEnv("VIDEO_HOST", "cloudinary");
+    world.videoUrl = "https://evil.example/v.mp4";
+    const { t, asAdmin, versionId } = await setup();
+    await makeIntro(t, asAdmin, versionId);
+    const clip = await clipOf(t, "intro");
+    await t.action(node.pollClip, { clipId: clip._id });
+    expect(await clipOf(t, "intro")).toMatchObject({ status: "failed", error: expect.stringMatching(/isn't from HeyGen/) });
+    expect(hits("api.cloudinary.com")).toBe(0);
   });
 });
 

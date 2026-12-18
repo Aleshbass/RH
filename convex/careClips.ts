@@ -36,6 +36,8 @@ export function clipConfig() {
   const num = (s: string | undefined, d: number) => (s && Number.isFinite(Number(s)) && Number(s) > 0 ? Number(s) : d);
   return {
     provider: (process.env.VIDEO_PROVIDER?.trim() === "heygen" ? "heygen" : "mock") as "heygen" | "mock",
+    // Cloudinary until Cloudflare Stream storage is bought (owner, 18 Dec 2026)
+    host: (process.env.VIDEO_HOST?.trim() === "stream" ? "stream" : "cloudinary") as "stream" | "cloudinary",
     engine: process.env.HEYGEN_ENGINE?.trim() || DEFAULT_HEYGEN_ENGINE,
     capUsd: num(process.env.VIDEO_MONTHLY_BUDGET_USD, 20),
     usdPerSecond: num(process.env.HEYGEN_USD_PER_SECOND, DEFAULT_USD_PER_SECOND),
@@ -132,6 +134,7 @@ export const adminClipStudio = query({
     const avatar = await activeAvatar(ctx);
     const base = {
       provider: cfg.provider,
+      host: cfg.host,
       engine: cfg.engine,
       budget: { monthUsd: await monthSpendUsd(ctx, now), capUsd: cfg.capUsd, confirmOverUsd: CONFIRM_OVER_USD },
       avatar: avatar
@@ -294,6 +297,7 @@ export const adminGenerate = mutation({
         stage: "voice",
         provider: cfg.provider,
         engine: cfg.engine,
+        host: cfg.host,
         avatarId: avatar._id,
         voiceId: avatar.voiceId,
         aspect: ASPECT,
@@ -365,7 +369,7 @@ export const adminRetakeClip = mutation({
     const now = Date.now();
     // Rendered and paid for, but not hosted (e.g. the video host was full): carry on from there, free
     if (clip.status === "failed" && clip.provider === "heygen" && clip.costUsd !== undefined && clip.providerJobId && !clip.playbackUrl) {
-      await ctx.db.patch(clip._id, { status: "generating", stage: clip.streamUid ? "host" : "render", attempts: 0, error: undefined, nextCheckAt: now, updatedAt: now });
+      await ctx.db.patch(clip._id, { status: "generating", stage: clip.hostId || clip.streamUid ? "host" : "render", attempts: 0, error: undefined, nextCheckAt: now, updatedAt: now });
       await ctx.scheduler.runAfter(0, pollClipRef, { clipId: clip._id });
       await logCareAudit(ctx, { actorUserId: admin._id, actorKind: "admin", action: "clip_resume", entity: "clip", entityId: clip._id }, now);
       return { clipId: clip._id, resumed: true };
@@ -380,6 +384,8 @@ export const adminRetakeClip = mutation({
       stage: "voice",
       provider: cfg.provider,
       engine: cfg.engine,
+      host: cfg.host,
+      hostId: undefined,
       providerJobId: undefined,
       streamUid: undefined,
       playbackUrl: undefined,
@@ -473,14 +479,15 @@ export const markRenderDone = internalMutation({
   },
 });
 
-/** The host is copying the video in. */
+/** The host is taking the video in (Cloudinary: building the adaptive version; Stream: copying). */
 export const markHosting = internalMutation({
-  args: { clipId: v.id("clips"), streamUid: v.string() },
+  args: { clipId: v.id("clips"), hostId: v.string() },
   handler: async (ctx, a) => {
     const clip = await ctx.db.get(a.clipId);
     if (!clip || clip.status !== "generating" || clip.stage !== "render") return false;
     const now = Date.now();
-    await ctx.db.patch(a.clipId, { stage: "host", streamUid: a.streamUid, nextCheckAt: now + 20_000, updatedAt: now });
+    const host = clip.host ?? "stream";
+    await ctx.db.patch(a.clipId, { stage: "host", host, hostId: a.hostId, streamUid: host === "stream" ? a.hostId : clip.streamUid, nextCheckAt: now + 20_000, updatedAt: now });
     return true;
   },
 });

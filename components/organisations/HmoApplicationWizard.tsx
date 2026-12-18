@@ -38,7 +38,7 @@ const formSchema = z.object({
   organisation: organisationStepSchema,
   contact: contactStepSchema,
   consent: z.boolean().refine((v) => v, "Please accept the Terms and Privacy Policy to continue."),
-  companyFax: z.string().optional(),
+  hp: z.string().optional(),
 });
 type FormValues = z.input<typeof formSchema>;
 
@@ -46,7 +46,7 @@ const EMPTY: FormValues = {
   organisation: { name: "", nhiaLicenceNo: "", cacNo: "", enroleeBand: "" as never, yearsBand: "" as never, address: "", state: "" as never, website: "" },
   contact: { firstName: "", lastName: "", role: "", email: "", phone: "", whatsapp: "" },
   consent: false,
-  companyFax: "",
+  hp: "",
 };
 
 const STEPS = ["Organisation", "Contact", "Documents"] as const;
@@ -92,7 +92,7 @@ export function HmoApplicationWizard() {
   // Restore typed answers after a refresh (never files or consent)
   useEffect(() => {
     const draft = readDraft();
-    if (draft) reset({ ...EMPTY, ...draft, organisation: { ...EMPTY.organisation, ...draft.organisation }, contact: { ...EMPTY.contact, ...draft.contact }, consent: false, companyFax: "" });
+    if (draft) reset({ ...EMPTY, ...draft, organisation: { ...EMPTY.organisation, ...draft.organisation }, contact: { ...EMPTY.contact, ...draft.contact }, consent: false, hp: "" });
   }, [reset]);
 
   useEffect(() => {
@@ -168,7 +168,7 @@ export function HmoApplicationWizard() {
       const res = await fetch("/api/organisations/hmo-application", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organisation: values.organisation, contact: values.contact, documents, consent: true, companyFax: values.companyFax ?? "" }),
+        body: JSON.stringify({ organisation: values.organisation, contact: values.contact, documents, consent: true, hp: values.hp ?? "" }),
       });
       const result = (await res.json().catch(() => ({}))) as { status?: string; appRef?: string | null; message?: string; error?: string };
 
@@ -220,11 +220,12 @@ export function HmoApplicationWizard() {
         Step {step + 1} of {STEPS.length}: {STEPS[step]}
       </h3>
 
-      {/* Honeypot: hidden from people and screen readers; bots fill it in */}
-      <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden>
+      {/* Anti-bot field: display:none, so people and browsers' autofill never fill it; bots do.
+          (It was "Company fax" off-screen until 18 Dec 2026: autofill filled it and real applications were lost.) */}
+      <div hidden aria-hidden>
         <label>
-          Company fax
-          <input type="text" tabIndex={-1} autoComplete="off" {...register("companyFax")} />
+          Leave this empty
+          <input type="text" tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" {...register("hp")} />
         </label>
       </div>
 

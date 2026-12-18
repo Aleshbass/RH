@@ -50,6 +50,7 @@ type NodeRow = {
 }
 type Studio = {
   provider: 'heygen' | 'mock'
+  host: 'cloudinary' | 'stream'
   engine: string
   budget: { monthUsd: number; capUsd: number; confirmOverUsd: number }
   avatar: { personaName: string; provider: string; lookId: string; voiceId: string; provenance: string; disclosureText: string; sourceNotes: string | null } | null
@@ -79,7 +80,7 @@ const errorText = (e: unknown) => {
   return typeof data === 'string' ? data : 'Something went wrong. Please try again.'
 }
 const usd = (n: number) => `$${n.toFixed(2)}`
-const STAGE_TEXT = { voice: 'Recording Joy’s voice', render: 'HeyGen is lip-syncing', host: 'Cloudflare is preparing it' } as const
+const STAGE_TEXT = { voice: 'Recording Joy’s voice', render: 'HeyGen is lip-syncing', host: 'Preparing the video for phones' } as const
 
 /** What a node needs next, in the order a reviewer works through them. */
 function stateOf(n: NodeRow): { label: string; tone: 'neutral' | 'green' | 'amber' | 'red' | 'teal' } {
@@ -200,7 +201,9 @@ export default function ClipStudioPage() {
               <div className="h-full rounded-full bg-rh-lime" style={{ width: `${Math.min(100, (studio.budget.monthUsd / studio.budget.capUsd) * 100)}%` }} />
             </div>
             <p className="text-neutral-600 dark:text-neutral-300">
-              {studio.provider === 'heygen' ? `Real clips: ElevenLabs voice → HeyGen (${studio.engine}) → Cloudflare Stream.` : 'Stand-in clips (development): nothing is sent out or charged.'}
+              {studio.provider === 'heygen'
+                ? `Real clips: ElevenLabs voice → HeyGen (${studio.engine}) → ${studio.host === 'cloudinary' ? 'Cloudinary' : 'Cloudflare Stream'}.`
+                : 'Stand-in clips (development): nothing is sent out or charged.'}
             </p>
           </div>
         </Panel>

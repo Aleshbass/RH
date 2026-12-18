@@ -160,7 +160,14 @@ export default function HmoPartnersPage() {
                           {row.appRef}
                         </button>
                       </td>
-                      <td className="px-4 py-3 font-medium">{row.name}</td>
+                      <td className="px-4 py-3 font-medium">
+                        {row.name}
+                        {row.spamSuspected && (
+                          <StatusBadge tone="amber" className="ml-2">
+                            Possible spam
+                          </StatusBadge>
+                        )}
+                      </td>
                       <td className="px-4 py-3">{row.state}</td>
                       <td className="px-4 py-3">{row.enroleeBand}</td>
                       <td className="px-4 py-3">{when(row.createdAt)}</td>
@@ -258,6 +265,7 @@ function ApplicationPanel({ id }: { id: Id<'orgApplications'> }) {
         <SheetTitle className="flex flex-wrap items-center gap-2">
           {app.organisation.name}
           <StatusBadge tone={STATUS[app.status].tone}>{STATUS[app.status].label}</StatusBadge>
+          {app.spamSuspected && <StatusBadge tone="amber">Possible spam: the hidden anti-bot field was filled. Check it&apos;s real; no emails were sent.</StatusBadge>}
         </SheetTitle>
         <SheetDescription>
           {app.appRef} · applied {whenTime(app.createdAt)}

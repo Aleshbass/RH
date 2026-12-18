@@ -20,7 +20,7 @@ Every pathway question with a script gets a short video of Joy saying it. Clips 
 | Ask | Clip Studio, `careClips.adminGenerate` | Lint check, then a hash. The same hash means the existing clip is reused for free. Budget and estimate checks run, a ledger estimate is written, and the job is queued. |
 | Voice | `careClipsNode.processClip` | ElevenLabs speaks the script, with respellings from `lib/care/clips/pronunciation.ts`. Character timings become timed captions. Speech-to-text checks the audio said the script word for word (95% of words or more). A failed check gets a second take, and if that fails too it stops before paying HeyGen. |
 | Render | HeyGen v3 `POST /v3/videos` | Our audio and Khady's look, rendered at 9:16 with cover and 1080p. The request has an idempotency key. |
-| Host | Cloudflare Stream `copy` | Once HeyGen finishes, the cost is recorded. Stream then copies the MP4 in; only `*.heygen.ai` and `*.heygen.com` over https are allowed. The WebVTT captions are uploaded. |
+| Host | **Cloudinary** (default, free plan) or Cloudflare Stream | Once HeyGen finishes, the cost is recorded. Then the host fetches the MP4; only `*.heygen.ai` and `*.heygen.com` over https are allowed. **Cloudinary** (owner, 18 Dec 2026, to avoid paying for Stream for now) does a signed upload from the URL and builds adaptive HLS (`sp_auto`: 1080p, 720p, 540p, 360p and 270p), ready in about a minute. **Stream** copies the video in and also gets a WebVTT caption track. `VIDEO_HOST` picks the host for new clips; each clip finishes on the host it started on. |
 | Review | Clip Studio | The clip is watched at phone size with its captions. Approving needs a named reviewer and every A5 check ticked. Rejecting needs a reason. |
 | Publish | Care pathways | A version can't publish until every scripted question has an approved clip for its current script. |
 
@@ -48,6 +48,8 @@ Every pathway question with a script gets a short video of Joy saying it. Clips 
 |---|---|---|
 | `VIDEO_PROVIDER` | `mock` | `heygen` makes real clips. `mock` makes stand-in clips (development) with no outside calls. They can't be approved. |
 | `HEYGEN_API_KEY`, `ELEVENLABS_API_KEY` | none | Vendor keys. |
+| `VIDEO_HOST` | `cloudinary` | `cloudinary` (free plan) or `stream`, which needs Stream storage bought. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | none | Cloudinary hosting (cloud `dubeogufg`). |
 | `CLOUDFLARE_STREAM_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_CUSTOMER_DOMAIN` | none | Stream hosting. |
 | `HEYGEN_ENGINE` | `avatar_iv` | Any engine the look supports: `avatar_iv`, `avatar_v`, `heygen-avatar-6`, `heygen-avatar-6-turbo` or `avatar_iii`. |
 | `HEYGEN_USD_PER_SECOND` | `0.038` | Measured 18 Dec 2026: a 15.35-second Avatar IV clip cost $0.58, the same at 720p and 1080p. |
@@ -61,7 +63,8 @@ Every pathway question with a script gets a short video of Joy saying it. Clips 
 |---|---|
 | HeyGen | About **$0.038 a second**, so about $2.28 a minute. The seed low-back pathway (10 clips) is about **$3.90**. |
 | ElevenLabs | Inside the Creator plan (about 1,500 characters per pathway). Speech-to-text costs a few cents. |
-| Cloudflare Stream | $5 per 1,000 minutes stored (prepaid) and $1 per 1,000 minutes watched. **The $0 plan has no storage.** Buy storage minutes before clips can be hosted. |
+| Cloudinary (in use) | Free plan: 25 credits a month across storage, bandwidth and transformations. One pathway is about 10 short clips; members watching at 720p use about 3 MB per clip. Mux free was considered: it stores only 10 videos, so it was ruled out. |
+| Cloudflare Stream (later) | $5 per 1,000 minutes stored (prepaid) and $1 per 1,000 minutes watched. **The $0 plan has no storage.** |
 
 ## Tests
 

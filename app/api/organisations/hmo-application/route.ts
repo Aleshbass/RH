@@ -14,6 +14,7 @@ import {
   applicationSubmissionSchema,
   type ApplicationResult,
   type DocumentKind,
+  splitHoneypot,
 } from "@/lib/care/hmoApplication";
 
 // A plain reference: the generated `api` type is at TypeScript's depth limit (TS2589)
@@ -35,6 +36,7 @@ const submitRef = makeFunctionReference<
     documents: { kind: DocumentKind; storageId: string; filename: string }[];
     consent: { termsVersion: string; privacyVersion: string };
     ipHash?: string;
+    spamSuspected?: boolean;
   },
   ApplicationResult
 >("careApplications:submit");
@@ -64,17 +66,21 @@ export async function POST(request: Request) {
       });
     }
 
-    const body = await request.json().catch(() => null);
-    const parsed = applicationSubmissionSchema.safeParse(body);
+    const { honeypot, rest } = splitHoneypot(await request.json().catch(() => null));
+    const parsed = applicationSubmissionSchema.safeParse(rest);
     if (!parsed.success) {
-      // The honeypot was filled in: answer like a success so bots learn nothing
-      if (body && typeof body === "object" && typeof (body as { companyFax?: unknown }).companyFax === "string" && (body as { companyFax: string }).companyFax) {
+      // A bot that filled the hidden field: answer like a success so it learns nothing
+      if (honeypot) {
+        console.warn("HMO application: hidden field filled and the form invalid; dropped as a bot");
         return NextResponse.json({ status: "created", appRef: null });
       }
       const message = parsed.error.issues[0]?.message ?? "Please check the form and try again.";
       return NextResponse.json({ status: "invalid", message }, { status: 400 });
     }
     const form = parsed.data;
+    // A complete, valid application is never thrown away: if the hidden field was filled it's kept
+    // for the team marked "possible spam", and no emails go out
+    if (honeypot) console.warn("HMO application: hidden field filled on a valid form; saved as possible spam");
 
     const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!.trim());
     const result = await convex.action(submitRef, {
@@ -91,6 +97,7 @@ export async function POST(request: Request) {
       documents: form.documents,
       consent: { termsVersion: TERMS_OF_SERVICE.version, privacyVersion: PRIVACY_POLICY.version },
       ipHash: ipHash(ip),
+      spamSuspected: honeypot || undefined,
     });
 
     if (result.status === "rate_limited") {
@@ -103,7 +110,7 @@ export async function POST(request: Request) {
     if (result.status === "duplicate") return NextResponse.json(result);
 
     // Saved: a mail outage is logged, never shown to the applicant
-    await sendEmails(result.appRef, form).catch((error) => console.error("HMO application saved, but the emails failed:", error));
+    if (!honeypot) await sendEmails(result.appRef, form).catch((error) => console.error("HMO application saved, but the emails failed:", error));
     return NextResponse.json(result);
   } catch (error) {
     console.error("HMO application failed:", error instanceof Error ? error.message : "unknown error");

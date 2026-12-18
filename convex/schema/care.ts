@@ -195,6 +195,8 @@ export const careTables = {
     ),
     // Rate limiting by hashed IP (never the raw address)
     submittedIpHash: v.optional(v.string()),
+    // The form's hidden anti-bot field was filled: kept for the team to judge, no emails sent
+    spamSuspected: v.optional(v.boolean()),
     organisationId: v.optional(v.id("organisations")),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -447,6 +449,10 @@ export const careTables = {
     voiceId: v.string(),
     aspect: v.string(), // "9:16"
     streamUid: v.optional(v.string()), // Cloudflare Stream video id
+    // Where the finished video lives: "cloudinary" (free, owner 18 Dec 2026) or "stream"; hostId is
+    // the host's own id (Cloudinary "v<version>/<public id>", or the Stream uid)
+    host: v.optional(v.string()),
+    hostId: v.optional(v.string()),
     playbackUrl: v.optional(v.string()), // HLS manifest
     thumbnailUrl: v.optional(v.string()),
     captionsReady: v.optional(v.boolean()),

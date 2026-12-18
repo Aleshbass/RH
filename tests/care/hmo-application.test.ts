@@ -9,6 +9,7 @@ import {
   organisationStepSchema,
   registrationKey,
   sniffMime,
+  splitHoneypot,
 } from "../../lib/care/hmoApplication";
 
 const organisation = {
@@ -85,7 +86,11 @@ describe("form rules", () => {
   });
 
   it("treats a filled honeypot as invalid", () => {
-    expect(applicationSubmissionSchema.safeParse({ organisation, contact, documents, consent: true, companyFax: "x" }).success).toBe(false);
+    // The hidden anti-bot field is taken out before the form is checked (splitHoneypot)
+    expect(splitHoneypot({ organisation, contact, hp: "x" })).toEqual({ honeypot: true, rest: { organisation, contact } });
+    expect(splitHoneypot({ organisation, companyFax: "Acme Ltd" }).honeypot).toBe(true);
+    expect(splitHoneypot({ organisation, hp: "", companyFax: "  " }).honeypot).toBe(false);
+    expect(splitHoneypot(null)).toEqual({ honeypot: false, rest: null });
   });
 
   it("compares registration numbers without case or punctuation", () => {

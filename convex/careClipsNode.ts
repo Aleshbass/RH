@@ -17,6 +17,9 @@ import { makeFunctionReference } from "convex/server";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import {
+  cloudinaryReady,
+  cloudinaryUpload,
+  cloudinaryUrls,
   DEFAULT_HEYGEN_ENGINE,
   elevenSpeak,
   elevenTranscribe,
@@ -47,6 +50,8 @@ type ClipRow = {
   scriptText: string;
   providerJobId?: string;
   streamUid?: string;
+  host?: string;
+  hostId?: string;
   durationSec?: number;
   costUsd?: number;
   cues?: Cue[];
@@ -59,7 +64,7 @@ const refs = {
   byUid: q<{ uid: string }, Id<"clips"> | null>("clipByStreamUid"),
   rendering: m<{ clipId: Id<"clips">; providerJobId: string; cues: Cue[]; speech?: SpeechCheck & { heard: string }; audioSeconds: number }, boolean>("markRendering"),
   renderDone: m<{ clipId: Id<"clips">; renderSeconds?: number }, boolean>("markRenderDone"),
-  hosting: m<{ clipId: Id<"clips">; streamUid: string }, boolean>("markHosting"),
+  hosting: m<{ clipId: Id<"clips">; hostId: string }, boolean>("markHosting"),
   ready: m<{ clipId: Id<"clips">; playbackUrl: string; thumbnailUrl?: string; durationSec?: number; captionsReady?: boolean; isPlaceholder?: boolean; cues?: Cue[] }, boolean>("markReady"),
   waiting: m<{ clipId: Id<"clips">; inMs: number }, null>("markWaiting"),
   problem: m<{ clipId: Id<"clips">; error: string; retryable: boolean }, { failed: boolean }>("markProblem"),
@@ -167,8 +172,8 @@ async function advance(ctx: ActionCtx, clipId: Id<"clips">) {
     }
     if (clip.provider === "mock") return;
     const heygenKey = env("HEYGEN_API_KEY");
-    const token = env("CLOUDFLARE_STREAM_API_TOKEN");
-    const account = env("CLOUDFLARE_ACCOUNT_ID");
+    const host = clip.host ?? "stream";
+    const cloudinary = () => ({ cloud: env("CLOUDINARY_CLOUD_NAME"), apiKey: env("CLOUDINARY_API_KEY"), apiSecret: env("CLOUDINARY_API_SECRET") });
 
     if (clip.stage === "render") {
       if (!clip.providerJobId) throw new VendorError("heygen", "The render was never started.", false);
@@ -176,14 +181,31 @@ async function advance(ctx: ActionCtx, clipId: Id<"clips">) {
       if (st.state === "working") return void (await ctx.runMutation(refs.waiting, { clipId, inMs: 60_000 }));
       if (st.state === "failed") throw new VendorError("heygen", st.error ?? "HeyGen couldn't render this clip.", false);
       await ctx.runMutation(refs.renderDone, { clipId, renderSeconds: st.durationSec });
+      if (host === "cloudinary") {
+        const hostId = await cloudinaryUpload(fetch, cloudinary(), st.videoUrl!, `rehabify-care/clips/${clipId}`, Math.floor(Date.now() / 1000));
+        await ctx.runMutation(refs.hosting, { clipId, hostId });
+        return;
+      }
       const origins = (process.env.CLOUDFLARE_STREAM_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-      const uid = await streamCopy(fetch, token, account, st.videoUrl!, `rehabify-care-${clip.nodeId}-${clipId}`, origins);
-      await ctx.runMutation(refs.hosting, { clipId, streamUid: uid });
+      const uid = await streamCopy(fetch, env("CLOUDFLARE_STREAM_API_TOKEN"), env("CLOUDFLARE_ACCOUNT_ID"), st.videoUrl!, `rehabify-care-${clip.nodeId}-${clipId}`, origins);
+      await ctx.runMutation(refs.hosting, { clipId, hostId: uid });
+      return;
+    }
+
+    if (clip.stage === "host" && host === "cloudinary") {
+      if (!clip.hostId) throw new VendorError("stream", "The video was never sent to Cloudinary.", false);
+      const cloud = env("CLOUDINARY_CLOUD_NAME");
+      if (!(await cloudinaryReady(fetch, cloud, clip.hostId))) return void (await ctx.runMutation(refs.waiting, { clipId, inMs: 20_000 }));
+      // Captions: the player shows our own timed captions (clip.cues), so no separate track here
+      const urls = cloudinaryUrls(cloud, clip.hostId);
+      await ctx.runMutation(refs.ready, { clipId, playbackUrl: urls.playbackUrl, thumbnailUrl: urls.thumbnailUrl, captionsReady: false });
       return;
     }
 
     if (clip.stage === "host") {
       if (!clip.streamUid) throw new VendorError("stream", "The video was never copied in.", false);
+      const token = env("CLOUDFLARE_STREAM_API_TOKEN");
+      const account = env("CLOUDFLARE_ACCOUNT_ID");
       const st = await streamGet(fetch, token, account, clip.streamUid);
       if (st.state === "working") return void (await ctx.runMutation(refs.waiting, { clipId, inMs: 20_000 }));
       if (st.state === "failed") throw new VendorError("stream", st.error ?? "Cloudflare couldn't process the video.", false);

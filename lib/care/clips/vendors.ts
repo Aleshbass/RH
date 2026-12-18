@@ -3,7 +3,8 @@
  * pipeline (convex/careClipsNode.ts) stays readable and tests can pass recorded responses:
  *
  *   approved script → ElevenLabs (Adeola's voice + word timings) → HeyGen (Khady lip-syncs the audio,
- *   9:16, "cover") → Cloudflare Stream (hosting, HLS, thumbnails, captions)
+ *   9:16, "cover") → the video host: Cloudinary (free plan, adaptive HLS; owner, 18 Dec 2026) or
+ *   Cloudflare Stream (needs bought storage) — VIDEO_HOST picks; each clip finishes on the host it started on
  *
  * Only generic, approved script text and its audio ever reach these services (invariant 5).
  * `fetch` is passed in; keys are passed in and never logged. Docs read 18 Dec 2026 (HeyGen v3 only:
@@ -200,6 +201,51 @@ export function streamUrls(customerDomain: string, uid: string) {
     // A frame a second in: Joy is looking at the camera, mouth closed
     thumbnailUrl: `https://${host}/${uid}/thumbnails/thumbnail.jpg?time=1s&height=640`,
   };
+}
+
+// ── Cloudinary (free plan: adaptive HLS from 1080p down to 270p) ───────────────────────────────
+
+export type CloudinaryConfig = { cloud: string; apiKey: string; apiSecret: string };
+
+async function sha1Hex(text: string): Promise<string> {
+  return toHex(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text)));
+}
+
+/**
+ * Asks Cloudinary to fetch the rendered video from HeyGen (signed upload; only HeyGen's https hosts)
+ * and to build the adaptive HLS version in the background. Returns "v<version>/<public id>".
+ */
+export async function cloudinaryUpload(f: Fetch, cfg: CloudinaryConfig, url: string, publicId: string, nowSec: number): Promise<string> {
+  if (!isAllowedVideoSource(url)) throw new VendorError("stream", "The video address isn't from HeyGen, so it wasn't fetched.", false);
+  const params: Record<string, string> = { eager: "sp_auto/m3u8", eager_async: "true", overwrite: "true", public_id: publicId, timestamp: String(nowSec) };
+  const toSign = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("&");
+  const form = new FormData();
+  for (const [k, v] of Object.entries(params)) form.append(k, v);
+  form.append("api_key", cfg.apiKey);
+  form.append("signature", await sha1Hex(toSign + cfg.apiSecret));
+  form.append("file", url);
+  const res = await f(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloud)}/video/upload`, { method: "POST", body: form });
+  const j = (await res.json().catch(() => ({}))) as { public_id?: string; version?: number; error?: { message?: string } };
+  if (!res.ok || !j.public_id || !j.version) {
+    throw new VendorError("stream", `Cloudinary upload failed (${res.status}) ${(j.error?.message ?? "").slice(0, 160)}`, res.status === 420 || res.status === 429 || res.status >= 500);
+  }
+  return `v${j.version}/${j.public_id}`;
+}
+
+export function cloudinaryUrls(cloud: string, hostId: string) {
+  const base = `https://res.cloudinary.com/${cloud}/video/upload`;
+  return {
+    playbackUrl: `${base}/sp_auto/${hostId}.m3u8`,
+    // A frame a second in, portrait, light
+    thumbnailUrl: `${base}/so_1,c_fill,ar_9:16,w_720,q_auto/${hostId}.jpg`,
+  };
+}
+
+/** Ready when the adaptive playlist lists its sizes. */
+export async function cloudinaryReady(f: Fetch, cloud: string, hostId: string): Promise<boolean> {
+  const res = await f(cloudinaryUrls(cloud, hostId).playbackUrl, { cache: "no-store" } as RequestInit);
+  if (!res.ok) return false;
+  return (await res.text()).includes("#EXT-X-STREAM-INF");
 }
 
 // ── Webhook signatures ──────────────────────────────────────────────────────────────────────────
