@@ -24,6 +24,8 @@ import {
 } from '@/components/admin/ui'
 import { RoleBadge, UserAvatar, displayName } from '@/components/dashboard/admin/UserManagement'
 import { cn } from '@/lib/utils'
+import { NewTag } from '@/components/common/NewTag'
+import { LAST_WEEK_TAGGED_AT } from '@/lib/newFeature'
 
 // MRTB's public "Verify Practitioner" lookup is on its site (physios abroad: their own board's register)
 const MRTB_URL = 'https://www.mrtb.gov.ng/'
@@ -399,6 +401,7 @@ export function UserApprovalDialog({ userId, isOpen, onClose, onApprove, onDecli
                 <label className="flex items-center gap-2">
                   <input type="checkbox" className="h-4 w-4" checked={registerChecked} onChange={(e) => setRegisterChecked(e.target.checked)} />
                   I found this licence on the register, and it’s current
+                  <NewTag since={LAST_WEEK_TAGGED_AT} />
                 </label>
               </div>
               )}

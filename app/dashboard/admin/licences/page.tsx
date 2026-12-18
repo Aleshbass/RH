@@ -12,6 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { AdminPage, EmptyState, PageHeader, Panel, StatusBadge } from '@/components/admin/ui'
 import type { Id } from '@/convex/_generated/dataModel'
+import { NewTag } from '@/components/common/NewTag'
+import { LAST_WEEK_TAGGED_AT } from '@/lib/newFeature'
 
 type Data = {
   autoPause: boolean
@@ -158,6 +160,7 @@ export default function AdminLicencesPage() {
                       <label className="flex items-center gap-2">
                         <input type="checkbox" className="h-4 w-4" checked={Boolean(checked[r._id])} onChange={(e) => setChecked({ ...checked, [r._id]: e.target.checked })} />
                         I found this number on the register, current to the new date
+                        <NewTag since={LAST_WEEK_TAGGED_AT} />
                       </label>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">

@@ -19,6 +19,8 @@ import { EditDetails } from './EditDetails'
 import { SuggestedPhysios } from './SuggestedPhysios'
 import { PaidSessions } from './PaidSessions'
 import { JoyConversation } from './JoyConversation'
+import { NewTag } from '@/components/common/NewTag'
+import { LAST_WEEK_TAGGED_AT } from '@/lib/newFeature'
 import { FORMAT_LABEL, HELP_FORMAT_LABEL, MISSING_LABEL, patientApi, placeText, type PatientRecord } from './patientApi'
 
 const sectionTitle = 'text-sm font-semibold text-rh-ink dark:text-white'
@@ -423,7 +425,7 @@ function Body({ record, onOpenPhysio }: { record: PatientRecord; onOpenPhysio: (
           </Section>
         )}
 
-        <Section title="WhatsApp conversation with Joy">
+        <Section title="WhatsApp conversation with Joy" action={<NewTag since={LAST_WEEK_TAGGED_AT} />}>
           <JoyConversation key={record.userId} patientId={record.userId} />
         </Section>
 

@@ -6,6 +6,12 @@
  */
 export const NEW_FEATURE_MS = 72 * 60 * 60 * 1000;
 
+/**
+ * Last week's admin features (released 8–10 Dec 2026): the owner asked on 18 Dec for them to be
+ * tagged too, so they're easy to find. Their 72 hours run from then.
+ */
+export const LAST_WEEK_TAGGED_AT = "2026-12-18T01:45:00Z";
+
 /** True from `since` until 72 hours later. A missing or unreadable date is never new. */
 export function isNewFeature(since: string | undefined | null, now: number): boolean {
   if (!since) return false;
