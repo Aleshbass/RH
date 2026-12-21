@@ -111,4 +111,14 @@ describe("the demo HMO", () => {
     expect(await wipeAll(t, [])).toBe(0);
     expect(await t.run((ctx) => ctx.db.get(realId))).not.toBeNull();
   });
+
+  it("the recording helper confirms a demo member's phone check, and nothing else", async () => {
+    const { t, care } = await seeded();
+    const token = care.links[1].token;
+    await t.mutation(member.beginSession, { serverSecret: SECRET, token, sessionTokenHash: await hashCareToken(SESSION), consents, birthYear: 1990, locale: "yo" });
+    await t.action(member.startVerification, { serverSecret: SECRET, sessionToken: SESSION, method: "whatsapp" });
+    expect(await t.mutation(anyApi.careMember.confirmDemoVerificationInternal, {})).toEqual({ verified: true, next: "session" });
+    expect(await t.mutation(anyApi.careMember.confirmDemoVerificationInternal, {})).toEqual({ verified: false });
+    expect(await t.run((ctx) => ctx.db.query("careSessions").first())).toMatchObject({ isDemo: true, locale: "yo", status: "verified" });
+  });
 });

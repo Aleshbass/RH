@@ -98,10 +98,38 @@ const sleepMs: Sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Speaks the text as written (no translation: our reviewed text is sent) and returns the mp3.
- * YarnGPT queues a job; it's polled sparingly (the account's daily request allowance is small).
- * The idempotency key makes a retry return the same job instead of paying twice.
+ * First YarnGPT's streaming route (a ticket, then the bytes: two requests, no stored file), then
+ * its job route. On 21 Dec 2026 the job route failed every job ("storage rejected the generated
+ * audio") while streaming worked.
  */
 export async function yarnSpeak(f: Fetch, key: string, text: string, opts: { idempotencyKey: string; voice?: string; sleep?: Sleep }): Promise<Uint8Array> {
+  try {
+    return await yarnStream(f, key, text, opts.voice);
+  } catch (e) {
+    if (e instanceof VendorError && !e.retryable && /^yarngpt: Speech failed \((400|401|402|404|422)\)/.test(e.message)) throw e;
+    return await yarnJob(f, key, text, opts);
+  }
+}
+
+async function yarnStream(f: Fetch, key: string, text: string, voice?: string): Promise<Uint8Array> {
+  const res = await f(`${YARN}/tts/prepare`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ text, voice: voice ?? YARN_VOICE.id, output_format: "mp3" }),
+  });
+  if (!res.ok) await failure("yarngpt", res, "Speech");
+  const j = (await res.json()) as { stream_url?: string };
+  if (!j.stream_url?.startsWith("/")) throw new VendorError("yarngpt", "No stream was offered.", true);
+  const audio = await f(`https://api.yarngpt.ai${j.stream_url}`, { redirect: "follow" });
+  if (!audio.ok) await failure("yarngpt", audio, "Audio stream");
+  if (audio.headers.get("x-yarn-partial")) throw new VendorError("yarngpt", "The audio came back incomplete.", true);
+  const bytes = new Uint8Array(await audio.arrayBuffer());
+  if (bytes.length < 2000) throw new VendorError("yarngpt", "The audio came back empty.", true);
+  return bytes;
+}
+
+/** YarnGPT's queued job route, polled sparingly; the idempotency key stops a retry paying twice. */
+async function yarnJob(f: Fetch, key: string, text: string, opts: { idempotencyKey: string; voice?: string; sleep?: Sleep }): Promise<Uint8Array> {
   const sleep = opts.sleep ?? sleepMs;
   const res = await f(`${YARN}/tts`, {
     method: "POST",

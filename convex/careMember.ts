@@ -517,6 +517,30 @@ export async function confirmWhatsAppCode(ctx: MutationCtx, args: { code: string
   return { verified: true, next };
 }
 
+/**
+ * Recording the sales demo (command line only): confirms the newest waiting "Verify with WhatsApp"
+ * of a made-up demo HMO member, as if the code had arrived from their number. Refuses anything that
+ * isn't a demo session of the demo HMO, so it can never verify a real member.
+ */
+export const confirmDemoVerificationInternal = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const recent = await ctx.db.query("careSessions").withIndex("by_demo_started", (q) => q.eq("isDemo", true).gt("startedAt", now - HOUR)).order("desc").take(20);
+    for (const session of recent) {
+      const org = session.orgId ? await ctx.db.get(session.orgId) : null;
+      if (!org?.isDemo || session.verifiedAt) continue;
+      const pending = (await ctx.db.query("careVerifications").withIndex("by_session", (q) => q.eq("sessionId", session._id)).collect()).find(
+        (v) => v.status === "pending" && v.expiresAt > now
+      );
+      if (!pending) continue;
+      const next = await completeVerification(ctx, pending, now);
+      return { verified: true, next };
+    }
+    return { verified: false };
+  },
+});
+
 /** Polled by the page while the member is on WhatsApp. */
 export const verificationStatus = query({
   args: { serverSecret: v.string(), sessionToken: v.string() },

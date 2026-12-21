@@ -13,7 +13,7 @@
  */
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { internalAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertServerCaller } from "./helpers/serverSecret";
 import { appendCareEvent, hashCareToken, logCareAudit, newCareToken } from "./helpers/careOrg";
@@ -144,6 +144,35 @@ export const markCheckInSent = internalMutation({
     return null;
   },
 });
+
+/**
+ * Recording the sales demo (command line only): sends a demo plan's next check-in now and returns
+ * its link (demo plans have made-up numbers, so Joy never messages them). Demo plans only.
+ */
+export const demoCheckInLinkInternal = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ url: string | null }> => {
+    const followUpId = await ctx.runQuery(nextDemoCheckInRef, {});
+    if (!followUpId) return { url: null };
+    const token = newCareToken();
+    await ctx.runMutation(markSentRef, { followUpId, token, tokenHash: await hashCareToken(token) });
+    return { url: `${publicAppUrl()}/care/followup/${token}` };
+  },
+});
+
+export const nextDemoCheckIn = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const plans = await ctx.db.query("carePlans").withIndex("by_status", (q) => q.eq("status", "active")).order("desc").take(50);
+    for (const plan of plans) {
+      if (!plan.isDemo) continue;
+      const next = (await ctx.db.query("careFollowUps").withIndex("by_plan", (q) => q.eq("planId", plan._id)).collect()).find((f) => f.status === "scheduled");
+      if (next) return next._id;
+    }
+    return null;
+  },
+});
+const nextDemoCheckInRef = makeFunctionReference<"query", Record<string, never>, Id<"careFollowUps"> | null>("careFollowUps:nextDemoCheckIn");
 
 // ── The check-in page ───────────────────────────────────────────────────────────────────────────
 
