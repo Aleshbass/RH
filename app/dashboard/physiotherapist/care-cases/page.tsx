@@ -128,6 +128,20 @@ const REASONS: Record<string, string> = {
   UNDER_18: 'Under 18',
   COVER_NOT_ACTIVE: 'HMO cover not active',
   SAFE_MODE: 'Safe mode on',
+  SELF_MANAGEABLE: 'Answers fit a self-guided plan',
+  MEMBER_REQUESTED_HUMAN: 'Asked for a person',
+  AGE_OUT_OF_RANGE: 'Age outside the pathway',
+  NO_CARE_PLAN: 'No self-guided plan fits',
+  NO_RULE_MATCHED: 'No rule matched: a person should look',
+  INVALID_ANSWER: 'An answer couldn’t be read',
+  MISSING_REQUIRED: 'A required answer is missing',
+  PATHWAY_INVALID: 'Pathway problem: a person should look',
+  ENGINE_ERROR: 'Check problem: a person should look',
+  RULE_ERROR: 'Rule problem: a person should look',
+  DEAD_END: 'Check couldn’t continue',
+  LOOP_LIMIT: 'Check couldn’t continue',
+  UNKNOWN_NODE: 'Check couldn’t continue',
+  UNKNOWN_DECISION_POINT: 'Check couldn’t continue',
 }
 const reason = (code: string) => REASONS[code] ?? (code.startsWith('RED_FLAG:') ? `Red flag (${code.slice(9).replace(/_/g, ' ')})` : code.replace(/_/g, ' ').toLowerCase())
 
