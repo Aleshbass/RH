@@ -31,7 +31,9 @@ import {
   streamUploadCaptions,
   streamUrls,
   VendorError,
+  yarnSpeak,
 } from "../lib/care/clips/vendors";
+import { mp3Seconds } from "../lib/care/clips/audio";
 import { cuesFromWords, timeScriptWords, toWebVtt, wordsFromAlignment, type Cue } from "../lib/care/clips/captions";
 import { checkSpeech, type SpeechCheck } from "../lib/care/clips/speechCheck";
 import { textForSpeech } from "../lib/care/clips/pronunciation";
@@ -56,6 +58,7 @@ type ClipRow = {
   costUsd?: number;
   cues?: Cue[];
   locale: string;
+  voiceId?: string;
 };
 const refs = {
   work: q<{ clipId: Id<"clips"> }, { clip: ClipRow; lookId: string } | null>("getClipForWork"),
@@ -76,7 +79,8 @@ const MOCK_HLS = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
 
 function env(name: string): string {
   const value = process.env[name]?.trim();
-  if (!value) throw new VendorError(name.startsWith("ELEVEN") ? "elevenlabs" : name.startsWith("HEYGEN") ? "heygen" : "stream", `${name} isn't set on this deployment.`, false);
+  const vendor = name.startsWith("ELEVEN") ? "elevenlabs" : name.startsWith("HEYGEN") ? "heygen" : name.startsWith("YARN") ? "yarngpt" : "stream";
+  if (!value) throw new VendorError(vendor, `${name} isn't set on this deployment.`, false);
   return value;
 }
 
@@ -109,6 +113,31 @@ export const processClip = internalAction({
         isPlaceholder: true,
         cues: evenCues(clip.scriptText),
       });
+      return null;
+    }
+
+    // Pidgin, Yorùbá, Igbo and Hausa: YarnGPT's voice (no word timings, so captions are spread
+    // over the audio's length, and there's no word-for-word check: a native speaker reviews the clip)
+    if (clip.locale !== "en") {
+      try {
+        const heygenKey = env("HEYGEN_API_KEY");
+        const voice = clip.voiceId?.startsWith("yarngpt:") ? clip.voiceId.slice(8) : process.env.YARNGPT_VOICE?.trim() || undefined;
+        const mp3 = await yarnSpeak(fetch, env("YARNGPT_API_KEY"), clip.scriptText, { idempotencyKey: `rh-care-${clipId}`, voice });
+        const seconds = mp3Seconds(mp3) ?? Math.max(3, clip.scriptText.split(/\s+/).length / 2.1);
+        const cues = cuesFromWords(timeScriptWords(clip.scriptText, [], seconds));
+        const assetId = await heygenUploadAudio(fetch, heygenKey, mp3);
+        const jobId = await heygenCreateVideo(fetch, heygenKey, {
+          lookId,
+          audioAssetId: assetId,
+          engine: clip.engine ?? DEFAULT_HEYGEN_ENGINE,
+          title: `Rehabify Care · ${clip.nodeId} · ${clip.locale}`,
+          idempotencyKey: `rh-care-${clipId}-${assetId}`,
+          callbackId: clipId,
+        });
+        await ctx.runMutation(refs.rendering, { clipId, providerJobId: jobId, cues, audioSeconds: seconds });
+      } catch (e) {
+        await reportProblem(ctx, clipId, e);
+      }
       return null;
     }
 

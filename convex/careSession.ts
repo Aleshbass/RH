@@ -49,6 +49,7 @@ import {
   type DecisionView,
 } from "../lib/care/session/view";
 import { NIGERIAN_STATES, normalizeNigerianPhone } from "../lib/care/hmoApplication";
+import { localizeNodeView, outcomeMessage, TRANSLATED_LOCALES, type CareLocale } from "../lib/care/i18n/translations";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -109,7 +110,10 @@ async function activeSession(ctx: Ctx, token: string, now: number) {
 }
 
 export async function clipFor(ctx: Ctx, session: Doc<"careSessions">, nodeId: string): Promise<ClipView | null> {
-  for (const locale of [...new Set([session.locale, "en"])]) {
+  // A translated language only plays its own clips (English audio under Yoruba text would confuse);
+  // without its clip the member gets the text card
+  const locales = TRANSLATED_LOCALES.includes(session.locale as CareLocale) ? [session.locale] : [...new Set([session.locale, "en"])];
+  for (const locale of locales) {
     const rows = await ctx.db
       .query("clips")
       .withIndex("by_version_node", (q) => q.eq("pathwayVersionId", session.pathwayVersionId).eq("nodeId", nodeId).eq("locale", locale))
@@ -160,7 +164,8 @@ async function decisionView(ctx: Ctx, l: Loaded): Promise<DecisionView | null> {
       };
     }
   }
-  const explanation = p.urgentHelp ? URGENT_HELP_TEXT : level === (p.level ?? level) && p.memberExplanation ? p.memberExplanation : DEFAULT_TEXT[level];
+  const translated = !p.urgentHelp && l.def ? outcomeMessage(l.def.meta.id, s.locale, level) : null;
+  const explanation = translated ?? (p.urgentHelp ? URGENT_HELP_TEXT : level === (p.level ?? level) && p.memberExplanation ? p.memberExplanation : DEFAULT_TEXT[level]);
   return {
     level,
     mode: s.outcome?.mode ?? null,
@@ -199,7 +204,7 @@ async function buildView(ctx: Ctx, session: Doc<"careSessions">): Promise<CheckV
     org: await branding(ctx, org),
     // Not for a sales demo link (no phone check); the demo HMO's members did check their number
     maskedPhone: enrolee && session.verifiedMethod !== "none" ? maskPhone(enrolee.phoneE164) : null,
-    node: node ? toNodeView(node) : null,
+    node: node && l.def ? localizeNodeView(toNodeView(node), l.def.meta.id, session.locale) : null,
     clip: node ? await clipFor(ctx, session, node.id) : null,
     firstClip: !isStarted && l.def ? await clipFor(ctx, session, l.def.meta.startNodeId) : null,
     prefetch,

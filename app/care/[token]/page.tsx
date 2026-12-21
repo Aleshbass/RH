@@ -19,15 +19,17 @@ type OpenResult = {
   kind?: "member" | "cohort" | "demo";
   org?: CareOrgBranding;
   maskedPhone?: string;
+  languages?: string[];
 };
 type Step = "loading" | "landing" | "notice" | "verify" | "escalated" | "over_cap" | "closed";
 
+// Which are open comes from the link (careMember.openLink: drafts only on demo and test organisations)
 const LANGUAGES = [
-  { code: "en", label: "English", ready: true },
-  { code: "pcm", label: "Pidgin", ready: false },
-  { code: "yo", label: "Yorùbá", ready: false },
-  { code: "ha", label: "Hausa", ready: false },
-  { code: "ig", label: "Igbo", ready: false },
+  { code: "en", label: "English" },
+  { code: "pcm", label: "Pidgin" },
+  { code: "yo", label: "Yorùbá" },
+  { code: "ig", label: "Igbo" },
+  { code: "ha", label: "Hausa" },
 ];
 
 export default function CareEntryPage() {
@@ -140,9 +142,9 @@ export default function CareEntryPage() {
               Language
               <select className={careField} value={locale} onChange={(e) => setLocale(e.target.value)}>
                 {LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code} disabled={!l.ready}>
+                  <option key={l.code} value={l.code} disabled={!(link?.languages ?? ["en"]).includes(l.code)}>
                     {l.label}
-                    {l.ready ? "" : " (coming soon)"}
+                    {(link?.languages ?? ["en"]).includes(l.code) ? "" : " (coming soon)"}
                   </option>
                 ))}
               </select>

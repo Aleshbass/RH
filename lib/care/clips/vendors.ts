@@ -41,7 +41,7 @@ export const WORDS_PER_SECOND = 2.1;
 
 export class VendorError extends Error {
   constructor(
-    public vendor: "elevenlabs" | "heygen" | "stream",
+    public vendor: "elevenlabs" | "heygen" | "stream" | "yarngpt",
     message: string,
     public retryable: boolean
   ) {
@@ -80,6 +80,55 @@ export async function elevenTranscribe(f: Fetch, key: string, mp3: Uint8Array): 
   const res = await f("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": key }, body: form });
   if (!res.ok) await failure("elevenlabs", res, "Transcription");
   return String(((await res.json()) as { text?: string }).text ?? "");
+}
+
+// ── YarnGPT (Pidgin, Yorùbá, Igbo, Hausa) ──────────────────────────────────────────────────────
+
+/**
+ * Joy's voice in Nigerian languages (owner, 18 Dec 2026): YarnGPT "Adaora" (warm, engaging).
+ * ElevenLabs stays Joy's English voice. YARNGPT_VOICE can override the voice id (YarnGPT's ids can
+ * change; GET /api/v1/voices lists them).
+ */
+export const YARN_VOICE = { id: "adaora", label: "Adaora (YarnGPT)" } as const;
+export const yarnVoiceId = (voice: string = YARN_VOICE.id) => `yarngpt:${voice}`;
+const YARN = "https://api.yarngpt.ai/api/v1";
+
+type Sleep = (ms: number) => Promise<void>;
+const sleepMs: Sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Speaks the text as written (no translation: our reviewed text is sent) and returns the mp3.
+ * YarnGPT queues a job; it's polled sparingly (the account's daily request allowance is small).
+ * The idempotency key makes a retry return the same job instead of paying twice.
+ */
+export async function yarnSpeak(f: Fetch, key: string, text: string, opts: { idempotencyKey: string; voice?: string; sleep?: Sleep }): Promise<Uint8Array> {
+  const sleep = opts.sleep ?? sleepMs;
+  const res = await f(`${YARN}/tts`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": opts.idempotencyKey },
+    body: JSON.stringify({ text, voice: opts.voice ?? YARN_VOICE.id, output_format: "mp3" }),
+  });
+  if (!res.ok) await failure("yarngpt", res, "Speech");
+  const job = (await res.json()) as { job_id?: string };
+  if (!job.job_id) throw new VendorError("yarngpt", "Speech was queued without a job id.", true);
+  let wait = 12_000;
+  for (let i = 0; i < 16; i++) {
+    await sleep(wait);
+    wait = Math.min(20_000, wait + 4_000);
+    const st = await f(`${YARN}/status/${encodeURIComponent(job.job_id)}`, { headers: { Authorization: `Bearer ${key}` } });
+    if (!st.ok) {
+      if (st.status === 429 || st.status >= 500) continue;
+      await failure("yarngpt", st, "Speech status");
+    }
+    const j = (await st.json()) as { status?: string; audio_url?: string; user_message?: string };
+    if (j.status === "failed") throw new VendorError("yarngpt", j.user_message ?? "YarnGPT couldn't make the audio.", false);
+    if (j.status === "completed" && j.audio_url) {
+      const audio = await f(j.audio_url);
+      if (!audio.ok) await failure("yarngpt", audio, "Audio download");
+      return new Uint8Array(await audio.arrayBuffer());
+    }
+  }
+  throw new VendorError("yarngpt", "The audio took too long. It will be tried again.", true);
 }
 
 // ── HeyGen (v3) ─────────────────────────────────────────────────────────────────────────────────

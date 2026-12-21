@@ -26,6 +26,7 @@ import {
 } from "./helpers/careOrg";
 import { recordBillable } from "./helpers/careCases";
 import { wipeSession } from "./careDemo";
+import { TRANSLATED_LOCALES, translationFor } from "../lib/care/i18n/translations";
 import { allocateRehabifyId, ensureUserNumbers } from "./helpers/rehabifyIds";
 import { sha256Hex } from "./helpers/exerciseCrypto";
 import { joyWhatsAppNumber } from "./helpers/partnerShared";
@@ -64,9 +65,21 @@ export async function branding(ctx: Ctx, org: Doc<"organisations"> | null) {
 /**
  * The pathway version an organisation's new sessions start on: its first enabled, published one.
  * The sales demo HMO (organisations.isDemo, careDemo.ts) runs the newest version, signed off or
- * not, like the public demo: its members and sessions are demo rows.
+ * not, like the public demo: its members and sessions are demo rows. A test organisation
+ * (organisations.isTest, set by an admin) runs the signed-off version when there is one, and the
+ * newest draft until then; its sessions are real.
  */
 async function pathwayVersionFor(ctx: Ctx, org: Doc<"organisations">): Promise<Id<"pathwayVersions"> | null> {
+  if (org.isTest && !org.isDemo) {
+    for (const id of org.enabledPathwayIds) {
+      const p = await ctx.db.get(id);
+      const published = p?.latestPublishedVersionId ? await ctx.db.get(p.latestPublishedVersionId) : null;
+      if (published?.status === "published") return published._id;
+      const newest = await ctx.db.query("pathwayVersions").withIndex("by_pathway", (q) => q.eq("pathwayId", id)).order("desc").first();
+      if (newest) return newest._id;
+    }
+    return null;
+  }
   if (org.isDemo) {
     for (const id of org.enabledPathwayIds) {
       const newest = await ctx.db.query("pathwayVersions").withIndex("by_pathway", (q) => q.eq("pathwayId", id)).order("desc").first();
@@ -80,6 +93,23 @@ async function pathwayVersionFor(ctx: Ctx, org: Doc<"organisations">): Promise<I
     if (version?.status === "published") return version._id;
   }
   return null;
+}
+
+/**
+ * The languages a member can choose. Nigerian languages are drafts until a native speaker reviews
+ * them (lib/care/i18n/translations.ts), so before that they're offered only on demo and test
+ * organisations and sales demo links.
+ */
+async function languagesFor(ctx: Ctx, org: Doc<"organisations">, demoLink: boolean): Promise<string[]> {
+  const versionId = await pathwayVersionFor(ctx, org);
+  const version = versionId ? await ctx.db.get(versionId) : null;
+  const pathwayId = (version?.definition as { meta?: { id?: string } } | undefined)?.meta?.id;
+  if (!pathwayId) return ["en"];
+  const tryOut = demoLink || org.isDemo === true || org.isTest === true;
+  return ["en", ...TRANSLATED_LOCALES.filter((l) => {
+    const t = translationFor(pathwayId, l);
+    return !!t && (t.review === "reviewed" || tryOut);
+  })];
 }
 
 /** For demos: the newest version of any pathway, signed off or not (demos carry no real data). */
@@ -130,7 +160,7 @@ async function resumableSession(ctx: Ctx, linkId: Id<"accessLinks">, now: number
 /** What /care/<token> shows. Counts the open. */
 export const openLink = mutation({
   args: { serverSecret: v.string(), token: v.string() },
-  handler: async (ctx, args): Promise<{ state: LinkState; kind?: "member" | "cohort" | "demo"; org?: Awaited<ReturnType<typeof branding>>; maskedPhone?: string }> => {
+  handler: async (ctx, args): Promise<{ state: LinkState; kind?: "member" | "cohort" | "demo"; org?: Awaited<ReturnType<typeof branding>>; maskedPhone?: string; languages?: string[] }> => {
     assertServerCaller(args.serverSecret);
     const now = Date.now();
     if ((await getCareFlags(ctx, null)).careDisabled) return { state: "care_disabled" };
@@ -162,7 +192,7 @@ export const openLink = mutation({
       const enrolee = await ctx.db.get(link.enroleeId);
       if (enrolee) maskedPhone = maskPhone(enrolee.phoneE164);
     }
-    return { state: "ok", kind: link.kind, org: await branding(ctx, org), maskedPhone };
+    return { state: "ok", kind: link.kind, org: await branding(ctx, org), maskedPhone, languages: await languagesFor(ctx, org, link.kind === "demo") };
   },
 });
 

@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Video, XCircle } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { NewTag } from '@/components/common/NewTag'
 import { AdminPage, ConfirmDialog, EmptyState, PageHeader, Panel, StatusBadge, fieldClass, textareaFieldClass } from '@/components/admin/ui'
 import { ClipPreview } from '@/components/admin/care/ClipPreview'
 import { REJECT_REASONS } from '@/lib/care/clips/qa'
@@ -58,16 +59,18 @@ type Studio = {
   checks: readonly { id: string; label: string }[]
   version: { id: Id<'pathwayVersions'>; version: string; status: string; valid: boolean } | null
   nodes: NodeRow[]
+  locale?: string
+  locales?: readonly { code: string; label: string; native: string }[]
 }
 
 // Plain references: the generated api type is at TypeScript's depth limit (TS2589)
 const refs = {
-  studio: makeFunctionReference<'query', { versionId?: Id<'pathwayVersions'> }, Studio>('careClips:adminClipStudio'),
+  studio: makeFunctionReference<'query', { versionId?: Id<'pathwayVersions'>; locale?: string }, Studio>('careClips:adminClipStudio'),
   saveScript: makeFunctionReference<'mutation', { versionId: Id<'pathwayVersions'>; nodeId: string; script: string }, Lint[]>('careClips:adminSaveScript'),
   registerAvatar: makeFunctionReference<'mutation', Record<string, never>, { created: boolean }>('careClips:adminRegisterJoyAvatar'),
   generate: makeFunctionReference<
     'mutation',
-    { versionId: Id<'pathwayVersions'>; nodeIds?: string[]; confirmUsd?: number },
+    { versionId: Id<'pathwayVersions'>; nodeIds?: string[]; confirmUsd?: number; locale?: string },
     { queued: number; reused: number; skipped: { nodeId: string; reason: string }[]; estimateUsd: number }
   >('careClips:adminGenerate'),
   approve: makeFunctionReference<'mutation', { clipId: Id<'clips'>; reviewerName: string; checks: string[] }, { ok: true }>('careClips:adminApproveClip'),
@@ -103,7 +106,8 @@ function stateOf(n: NodeRow): { label: string; tone: 'neutral' | 'green' | 'ambe
  */
 export default function ClipStudioPage() {
   const [versionId, setVersionId] = useState<Id<'pathwayVersions'> | undefined>(undefined)
-  const studio = useQuery(refs.studio, versionId ? { versionId } : {})
+  const [locale, setLocale] = useState('en')
+  const studio = useQuery(refs.studio, { ...(versionId ? { versionId } : {}), locale })
   const generate = useMutation(refs.generate)
   const registerAvatar = useMutation(refs.registerAvatar)
   const [confirming, setConfirming] = useState<{ nodeIds?: string[]; usd: number; count: number } | null>(null)
@@ -118,7 +122,7 @@ export default function ClipStudioPage() {
   const run = async (nodeIds: string[] | undefined, confirmUsd?: number) => {
     if (!studio?.version) return
     try {
-      const r = await generate({ versionId: studio.version.id, nodeIds, confirmUsd })
+      const r = await generate({ versionId: studio.version.id, nodeIds, confirmUsd, locale })
       const parts = [r.queued ? `${r.queued} being made` : null, r.reused ? `${r.reused} reused (no cost)` : null, r.skipped.length ? `${r.skipped.length} skipped` : null].filter(Boolean)
       toast.success(parts.join(' · ') || 'Nothing to make: every clip is up to date')
     } catch (e) {
@@ -144,7 +148,7 @@ export default function ClipStudioPage() {
       <PageHeader
         eyebrow="Rehabify Care"
         title="Clip Studio"
-        description="Joy's video for every question. Joy is an AI guide: an AI-generated face, with a Nigerian voice. Only generic, approved scripts are sent to the video services."
+        description="Joy's video for every question, in each language. Joy is an AI guide played by a real presenter licensed through HeyGen, with a Nigerian voice. Only generic, approved scripts are sent to the video services."
         actions={
           studio.version && missing.length > 0 && studio.avatar ? (
             <Button onClick={() => askToRun(undefined, missingUsd, missing.length)}>
@@ -154,6 +158,33 @@ export default function ClipStudioPage() {
           ) : null
         }
       />
+
+      {studio.locales && (
+        <div className="mb-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Language">
+          {studio.locales.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              role="tab"
+              aria-selected={locale === l.code}
+              onClick={() => setLocale(l.code)}
+              className={
+                locale === l.code
+                  ? 'rounded-full bg-neutral-900 px-4 py-1.5 text-sm font-semibold text-white dark:bg-white dark:text-neutral-900'
+                  : 'rounded-full bg-neutral-100 px-4 py-1.5 text-sm font-medium text-neutral-600 hover:text-neutral-900 dark:bg-white/[0.06] dark:text-neutral-300'
+              }
+            >
+              {l.native}
+            </button>
+          ))}
+          <NewTag since="2026-12-21T19:00:00Z" />
+          {locale !== 'en' && (
+            <p className="w-full text-xs text-neutral-500">
+              Voiced by YarnGPT (Adaora), lip-synced by HeyGen. Translations are drafts: a native speaker reviews each clip before approving it. Captions follow the audio&apos;s length.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="mb-4 grid gap-3 lg:grid-cols-3">
         <Panel title="Pathway version">

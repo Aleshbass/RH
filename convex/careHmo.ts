@@ -172,7 +172,7 @@ export const portalHome = query({
       name: org.name,
       status: org.status,
       myRole: membership.role,
-      myTwoFactor: await hasTwoFactor(ctx, user._id),
+      myTwoFactor: (user.isDemo === true && org.isDemo === true) || (await hasTwoFactor(ctx, user._id)),
       careEnabled: org.careEnabled,
       orgOpen: flags.orgOpen,
       careDisabled: flags.careDisabled,

@@ -133,6 +133,7 @@ import type * as carePathways from "../carePathways.js";
 import type * as carePlans from "../carePlans.js";
 import type * as careQueue from "../careQueue.js";
 import type * as careSession from "../careSession.js";
+import type * as careTestOrg from "../careTestOrg.js";
 import type * as careers from "../careers.js";
 import type * as chat from "../chat.js";
 import type * as clerk from "../clerk.js";
@@ -636,6 +637,7 @@ declare const fullApi: ApiFromModules<{
   carePlans: typeof carePlans;
   careQueue: typeof careQueue;
   careSession: typeof careSession;
+  careTestOrg: typeof careTestOrg;
   careers: typeof careers;
   chat: typeof chat;
   clerk: typeof clerk;

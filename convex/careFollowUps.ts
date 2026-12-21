@@ -24,6 +24,7 @@ import { isMadeUpNumber, nextSendTime, planForToken, queueJoyCareMessage } from 
 import { clipFor } from "./careSession";
 import { cleanAnswer, toNodeView } from "../lib/care/session/view";
 import { evaluateFollowUp, followUpNodes, type Answer } from "../lib/care/engine";
+import { localizeNodeView } from "../lib/care/i18n/translations";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -167,7 +168,7 @@ export const checkInView = query({
     const org = plan.orgId ? await ctx.db.get(plan.orgId) : null;
     const { def } = await loadSessionState(ctx, session);
     const nodes = [];
-    for (const n of def ? followUpNodes(def) : []) nodes.push({ node: toNodeView(n), clip: await clipFor(ctx, session, n.id) });
+    for (const n of def ? followUpNodes(def) : []) nodes.push({ node: localizeNodeView(toNodeView(n), def!.meta.id, session.locale), clip: await clipFor(ctx, session, n.id) });
     const openCase = (await ctx.db.query("careCases").withIndex("by_plan", (q) => q.eq("planId", plan._id)).collect()).find(
       (c) => c.status !== "resolved" && c.status !== "cancelled"
     );

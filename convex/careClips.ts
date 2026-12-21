@@ -19,7 +19,12 @@ import { requireAdmin } from "./helpers/partnerAccess";
 import { logCareAudit } from "./helpers/careOrg";
 import { pathwayDefinitionSchema, type PathwayDefinition } from "../lib/care/engine";
 import { hasLintErrors, lintScript } from "../lib/care/clips/lint";
-import { clipHash, DEFAULT_HEYGEN_ENGINE, estimateClip, JOY_LOOK, JOY_VOICE, usdPerSecondFor } from "../lib/care/clips/vendors";
+import { clipHash, DEFAULT_HEYGEN_ENGINE, estimateClip, JOY_LOOK, JOY_VOICE, usdPerSecondFor, yarnVoiceId } from "../lib/care/clips/vendors";
+import { CARE_LOCALES, scriptFor } from "../lib/care/i18n/translations";
+
+const LOCALE_CODES = CARE_LOCALES.map((l) => l.code) as string[];
+/** Joy's voice for a language: ElevenLabs Adeola in English, YarnGPT in Nigerian languages */
+const voiceFor = (avatar: Doc<"avatars"> | null, locale: string) => (locale === "en" ? avatar?.voiceId ?? JOY_VOICE.id : yarnVoiceId(process.env.YARNGPT_VOICE?.trim() || undefined));
 import { pronunciationVersion } from "../lib/care/clips/pronunciation";
 import { allChecksTicked, QA_CHECKS } from "../lib/care/clips/qa";
 import { AI_DISCLOSURE_LINE } from "../lib/care/clips/lint";
@@ -84,7 +89,7 @@ async function hashFor(script: string, avatar: Doc<"avatars"> | null, locale: st
   return clipHash({
     script,
     lookId: avatar?.providerAvatarId ?? JOY_LOOK.lookId,
-    voiceId: avatar?.voiceId ?? JOY_VOICE.id,
+    voiceId: voiceFor(avatar, locale),
     locale,
     aspect: ASPECT,
     engine,
@@ -120,7 +125,7 @@ function clipSummary(c: Doc<"clips"> | null) {
 // ── Clip Studio ─────────────────────────────────────────────────────────────────────────────────
 
 export const adminClipStudio = query({
-  args: { versionId: v.optional(v.id("pathwayVersions")) },
+  args: { versionId: v.optional(v.id("pathwayVersions")), locale: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, "careClips:adminClipStudio");
     const cfg = clipConfig();
@@ -150,27 +155,29 @@ export const adminClipStudio = query({
     const parsed = pathwayDefinitionSchema.safeParse(version.definition);
     if (!parsed.success) return { ...base, version: { id: version._id, version: version.version, status: version.status, valid: false }, nodes: [] };
     const def = parsed.data;
-    const locale = def.meta.defaultLocale;
+    const locale = args.locale && LOCALE_CODES.includes(args.locale) ? args.locale : def.meta.defaultLocale;
     const nodes = [];
     for (const n of def.nodes) {
-      if (!n.script) continue;
+      const script = scriptFor(def.meta.id, locale, n.id, n.script);
+      if (!script) continue;
       const { current, all } = await currentClip(ctx, version._id, n.id, locale);
-      const hash = await hashFor(n.script, avatar, locale, cfg.engine);
+      const hash = await hashFor(script, avatar, locale, cfg.engine);
       nodes.push({
         nodeId: n.id,
         stage: n.stage,
         kind: n.kind,
         prompt: n.prompt,
-        script: n.script,
+        script,
         isIntro: n.id === def.meta.startNodeId,
-        lint: lintScript(n.script, { isIntro: n.id === def.meta.startNodeId }),
-        estimate: estimateClip(n.script, cfg.usdPerSecond),
+        // The style rules are for English; translations are checked by a native speaker
+        lint: locale === "en" ? lintScript(script, { isIntro: n.id === def.meta.startNodeId }) : [],
+        estimate: estimateClip(script, cfg.usdPerSecond),
         upToDate: !!current && current.scriptHash === hash,
         clip: clipSummary(current),
         history: all.length,
       });
     }
-    return { ...base, version: { id: version._id, version: version.version, status: version.status, valid: true }, nodes };
+    return { ...base, locale, locales: CARE_LOCALES, version: { id: version._id, version: version.version, status: version.status, valid: true }, nodes };
   },
 });
 
@@ -239,7 +246,7 @@ export const registerJoyAvatarInternal = internalMutation({
  * refuses, checks the monthly budget, and needs the estimate confirmed above $5.
  */
 export const adminGenerate = mutation({
-  args: { versionId: v.id("pathwayVersions"), nodeIds: v.optional(v.array(v.string())), confirmUsd: v.optional(v.number()) },
+  args: { versionId: v.id("pathwayVersions"), nodeIds: v.optional(v.array(v.string())), confirmUsd: v.optional(v.number()), locale: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const admin = (await requireAdmin(ctx, "careClips:adminGenerate")).user;
     const cfg = clipConfig();
@@ -247,17 +254,17 @@ export const adminGenerate = mutation({
     const version = await ctx.db.get(args.versionId);
     if (!version) throw new ConvexError("Version not found.");
     const def = definitionOf(version);
-    const locale = def.meta.defaultLocale;
+    const locale = args.locale && LOCALE_CODES.includes(args.locale) ? args.locale : def.meta.defaultLocale;
     const avatar = await activeAvatar(ctx);
     if (!avatar) throw new ConvexError("Record Joy's avatar first (Clip Studio › Avatar): clips can't be made without its provenance.");
-    const targets = def.nodes.filter((n) => n.script && (!args.nodeIds || args.nodeIds.includes(n.id)));
+    const targets = def.nodes.filter((n) => scriptFor(def.meta.id, locale, n.id, n.script) && (!args.nodeIds || args.nodeIds.includes(n.id)));
 
     const skipped: { nodeId: string; reason: string }[] = [];
     const toMake: { nodeId: string; script: string; hash: string; previous: Doc<"clips"> | null }[] = [];
     let reused = 0;
     for (const n of targets) {
-      const script = n.script!.trim();
-      if (hasLintErrors(lintScript(script, { isIntro: n.id === def.meta.startNodeId }))) {
+      const script = scriptFor(def.meta.id, locale, n.id, n.script)!.trim();
+      if (locale === "en" && hasLintErrors(lintScript(script, { isIntro: n.id === def.meta.startNodeId }))) {
         skipped.push({ nodeId: n.id, reason: "The script needs fixing first." });
         continue;
       }
@@ -305,7 +312,7 @@ export const adminGenerate = mutation({
         engine: cfg.engine,
         host: cfg.host,
         avatarId: avatar._id,
-        voiceId: avatar.voiceId,
+        voiceId: voiceFor(avatar, locale),
         aspect: ASPECT,
         attempts: 0,
         // A watchdog: if the voice step dies silently, the poller picks it up again

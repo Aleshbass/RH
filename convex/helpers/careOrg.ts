@@ -60,7 +60,9 @@ export const TWO_FACTOR_NEEDED_HMO =
 export async function requireOrgWriter(ctx: Ctx, orgId: Id<"organisations">, minRole: OrgRole = "hmo_staff") {
   const access = await requireOrgAccess(ctx, orgId, minRole);
   const off = (await getOpsSetting<boolean>(ctx, OPS_KEYS.careHmo2faOff, false)) === true;
-  if (!off) {
+  // The sales demo (Admin › Demo): a made-up admin of the made-up HMO has no second factor to add
+  const demo = access.user.isDemo === true && access.org.isDemo === true;
+  if (!off && !demo) {
     const row = await ctx.db
       .query("adminSecurity")
       .withIndex("by_user", (q) => q.eq("userId", access.user._id))
