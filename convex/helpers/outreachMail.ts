@@ -7,15 +7,65 @@
  * with a reply-"stop" line and a List-Unsubscribe header. No Node APIs here: TextEncoder/Decoder only.
  */
 
+import { timeZoneOffsetMs } from "./lagosTime";
+
 // ─── Lagos clock and the daily allowance ─────────────────────────────────────
 
 /** Lagos has no daylight saving: UTC+1 all year. */
-const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+export const LAGOS_OFFSET_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function lagosClock(now: number) {
   const d = new Date(now + LAGOS_OFFSET_MS);
   return { day: d.toISOString().slice(0, 10), weekday: d.getUTCDay(), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}
+
+/**
+ * The wall clock in a clinic's own time zone (clinics outside Nigeria, 21 Dec 2026): its weekday and
+ * minutes after midnight. No zone: Lagos.
+ */
+export function zonedClock(now: number, timeZone?: string) {
+  if (!timeZone) return lagosClock(now);
+  const d = new Date(now + timeZoneOffsetMs(now, timeZone));
+  return { day: d.toISOString().slice(0, 10), weekday: d.getUTCDay(), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}
+
+/**
+ * The minutes of the Lagos day (0–1440) when a zone's sending hours fall, as one or two stretches
+ * (Sydney's 9:00–17:00 is Lagos 23:00–7:00). No zone: the hours as set (Lagos time).
+ */
+export function hoursInLagosDay(now: number, hours: { windowStart: number; windowEnd: number }, timeZone?: string): [number, number][] {
+  if (!timeZone) return [[hours.windowStart, hours.windowEnd]];
+  // How far the zone is ahead of Lagos, in minutes (New York in winter: -360)
+  const ahead = Math.round((timeZoneOffsetMs(now, timeZone) - LAGOS_OFFSET_MS) / 60_000);
+  const start = hours.windowStart - ahead;
+  const end = hours.windowEnd - ahead;
+  const out: [number, number][] = [];
+  for (const shift of [-1440, 0, 1440]) {
+    const lo = Math.max(0, start + shift);
+    const hi = Math.min(1440, end + shift);
+    if (hi > lo) out.push([lo, hi]);
+  }
+  return out;
+}
+
+/**
+ * How much of today's sending time has passed (0–1), for spreading the daily limit evenly: the
+ * sending hours of every zone with clinics waiting, laid on the Lagos day and joined where they
+ * overlap. With only Nigerian clinics it's the share of the Lagos hours gone, as before.
+ */
+export function sendingDayShare(now: number, hours: { windowStart: number; windowEnd: number }, zones: (string | undefined)[]): number {
+  const stretches = zones.flatMap((zone) => hoursInLagosDay(now, hours, zone)).sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [lo, hi] of stretches) {
+    const last = merged[merged.length - 1];
+    if (last && lo <= last[1]) last[1] = Math.max(last[1], hi);
+    else merged.push([lo, hi]);
+  }
+  const total = merged.reduce((sum, [lo, hi]) => sum + (hi - lo), 0);
+  const nowMinutes = lagosClock(now).minutes;
+  const gone = merged.reduce((sum, [lo, hi]) => sum + Math.max(0, Math.min(hi, nowMinutes) - lo), 0);
+  return Math.min(1, (gone + 5) / Math.max(30, total));
 }
 
 /** Weekdays after `fromDay` up to and including `toDay` (both "YYYY-MM-DD"); 0 on the first day. */
@@ -41,7 +91,8 @@ export function dailyQuota(ramp: Ramp, today: string): number {
 
 // ─── Templates ───────────────────────────────────────────────────────────────
 
-export const OUTREACH_TAGS = ["{clinic_name}", "{city}"] as const;
+/** Clinic sequences: the clinic, its city and its country ("Nigeria" for clinics found before countries) */
+export const OUTREACH_TAGS = ["{clinic_name}", "{city}", "{country}"] as const;
 /** Employer sequences (employerOutreach.ts): the person's first name ("there" without one) and the company */
 export const EMPLOYER_TAGS = ["{first_name}", "{company}", "{city}"] as const;
 
@@ -51,17 +102,24 @@ export function unknownTags(text: string, allowed: readonly string[] = OUTREACH_
   return [...new Set(found.filter((tag) => !allowed.includes(tag.toLowerCase())))];
 }
 
-export function fillTags(text: string, values: { clinicName: string; city: string; company?: string; firstName?: string }): string {
+export function fillTags(
+  text: string,
+  values: { clinicName: string; city: string; country?: string; company?: string; firstName?: string }
+): string {
   return text
-    .replace(/\{clinic_name\}/gi, values.clinicName)
-    .replace(/\{city\}/gi, values.city)
+    .replace(/\{clinic_name\}/gi, () => values.clinicName)
+    .replace(/\{city\}/gi, () => values.city)
+    .replace(/\{country\}/gi, () => values.country || "Nigeria")
     .replace(/\{company\}/gi, () => values.company ?? values.clinicName)
     .replace(/\{first_name\}/gi, () => values.firstName?.trim() || "there");
 }
 
-/** The body as sent: the step's words, the signature, then the reply-"stop" line. */
-export function composeText(body: string, signature: string, optOut: string): string {
-  return [body.trim(), signature.trim(), optOut.trim()].filter(Boolean).join("\n\n");
+/**
+ * The body as sent: the step's words, the signature, the business address (emails to clinics
+ * outside Nigeria), then the reply-"stop" line.
+ */
+export function composeText(body: string, signature: string, optOut: string, postalAddress?: string): string {
+  return [body.trim(), signature.trim(), postalAddress?.trim() ?? "", optOut.trim()].filter(Boolean).join("\n\n");
 }
 
 // ─── Building the message (RFC 5322, quoted-printable) ──────────────────────

@@ -14,6 +14,9 @@
  *  - Employer outreach (employerOutreach.ts) keeps its companies in the same table with kind
  *    "employer" and reuses the finders and the website reader here. Every clinic list below
  *    filters them out (isClinicLead), so clinics and companies never mix.
+ *  - Beyond Nigeria (owner, 21 Dec 2026): any country. Each clinic keeps its country and time zone
+ *    (lib/outreachCountries.ts), so emails reach it in its own working hours (outreachSend.ts).
+ *    A clinic with no country saved is Nigerian.
  */
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
@@ -21,6 +24,7 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { autoAdvanceStage, clinicLeadsDesc, emailDoNotContact, isClinicLead } from "./helpers/outreachShared";
+import { canonicalCountry, clinicSearchPhrases, findOutreachCountry, isHomeCountry, isValidTimeZone, zoneForPlace } from "../lib/outreachCountries";
 
 export type LeadStatus = Doc<"outreachLeads">["status"];
 export type Candidate = {
@@ -60,7 +64,14 @@ const USER_AGENT = "Mozilla/5.0 (compatible; RehabifyBot/1.0; +https://physioaro
 const guardRef = makeFunctionReference<"query", Record<string, never>, { adminId: Id<"users"> }>("outreach:adminGuard");
 const upsertRef = makeFunctionReference<
   "mutation",
-  { city: string; country: string; candidates: Candidate[]; by: Id<"users">; log: { source: string; found: number; error?: string }[] },
+  {
+    city: string;
+    country: string;
+    timeZone?: string;
+    candidates: Candidate[];
+    by: Id<"users">;
+    log: { source: string; found: number; error?: string }[];
+  },
   { added: number; updated: number; skipped: number }
 >("outreach:upsertLeads");
 const pendingRef = makeFunctionReference<
@@ -236,8 +247,11 @@ async function readSite(website: string, pagePattern: RegExp, extraPages: number
 
 // ─── Finding clinics ─────────────────────────────────────────────────────────
 
-/** Google Maps listings for each search phrase ("physiotherapy clinic in Ibadan, Nigeria"), up to 20 a page. */
-export async function searchGooglePlaces(textQueries: string[], pages = 3): Promise<Candidate[]> {
+/**
+ * Google Maps listings for each search phrase ("physiotherapy clinic in Ibadan, Nigeria"), up to 20
+ * a page. `regionCode` (ISO, e.g. "GB") biases results to that country.
+ */
+export async function searchGooglePlaces(textQueries: string[], pages = 3, regionCode?: string): Promise<Candidate[]> {
   const key = process.env.GOOGLE_PLACES_API_KEY;
   if (!key) throw new Error("GOOGLE_PLACES_API_KEY isn't set on Convex.");
   const byId = new Map<string, Candidate>();
@@ -252,7 +266,7 @@ export async function searchGooglePlaces(textQueries: string[], pages = 3): Prom
           "X-Goog-FieldMask":
             "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.rating,places.userRatingCount,places.businessStatus,nextPageToken",
         },
-        body: JSON.stringify({ textQuery, pageSize: 20, ...(pageToken ? { pageToken } : {}) }),
+        body: JSON.stringify({ textQuery, pageSize: 20, ...(regionCode ? { regionCode } : {}), ...(pageToken ? { pageToken } : {}) }),
       });
       const data: any = await res.json().catch(() => null);
       if (!res.ok) throw new Error(`Google Places: ${data?.error?.message ?? `HTTP ${res.status}`}`);
@@ -331,8 +345,11 @@ export async function webSearchText(input: string, label = "AI search"): Promise
 }
 
 async function searchWithAi(city: string, country: string): Promise<Candidate[]> {
+  const what = findOutreachCountry(country)?.physicalTherapy
+    ? "physical therapy (physiotherapy) clinics and private physical therapy practices"
+    : "physiotherapy clinics and private physiotherapy practices";
   const input = [
-    `Find physiotherapy clinics and private physiotherapy practices in ${city}, ${country}.`,
+    `Find ${what} in ${city}, ${country}.`,
     "Search the web: clinic websites, Google Business listings, Facebook and Instagram pages, health directories.",
     "For each clinic give: name, address, phone, email, website, and source_url (the page where you found its details).",
     "Only include an email or phone you actually saw published for that clinic. Never guess or build one; use null instead.",
@@ -366,16 +383,28 @@ export const adminGuard = query({
 
 /** The list, its counts and which finders are switched on. */
 export const adminLeads = query({
-  args: { status: v.optional(statusValidator), city: v.optional(v.string()) },
+  args: { status: v.optional(statusValidator), city: v.optional(v.string()), country: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, "outreach:adminLeads");
     // Clinics only: employer companies share the table (Admin › Employer outreach)
-    const all = await clinicLeadsDesc(ctx, 3000);
+    const everywhere = await clinicLeadsDesc(ctx, 3000);
+    // Countries first: counts, cities and the list below are for the chosen country
+    const countries = new Map<string, number>();
+    for (const lead of everywhere) {
+      const country = leadCountry(lead);
+      countries.set(country, (countries.get(country) ?? 0) + 1);
+    }
+    const wanted = args.country ? canonicalCountry(args.country) : null;
+    const all = wanted ? everywhere.filter((l) => leadCountry(l) === wanted) : everywhere;
     const counts: Record<string, number> = {};
-    const cities = new Map<string, number>();
+    const cities = new Map<string, { name: string; country: string; count: number }>();
     for (const lead of all) {
       counts[lead.status] = (counts[lead.status] ?? 0) + 1;
-      cities.set(lead.city, (cities.get(lead.city) ?? 0) + 1);
+      const country = leadCountry(lead);
+      const key = `${lead.city}|${country}`;
+      const city = cities.get(key) ?? { name: lead.city, country, count: 0 };
+      city.count++;
+      cities.set(key, city);
     }
     const leads = all
       .filter((l) => (!args.status || l.status === args.status) && (!args.city || l.city === args.city))
@@ -384,6 +413,7 @@ export const adminLeads = query({
         _id: l._id,
         name: l.name,
         city: l.city,
+        country: leadCountry(l),
         address: l.address ?? null,
         phone: l.phone ?? null,
         email: l.email ?? null,
@@ -405,27 +435,50 @@ export const adminLeads = query({
       leads,
       total: all.length,
       counts,
-      cities: [...cities.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
+      cities: [...cities.values()].sort((a, b) => b.count - a.count),
+      countries: [...countries.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
       finders: { googlePlaces: Boolean(process.env.GOOGLE_PLACES_API_KEY), aiSearch: Boolean(process.env.OPENAI_API_KEY) },
-      searches: searches.map((s) => ({ city: s.city, source: s.source, found: s.found, added: s.added, error: s.error ?? null, at: s.createdAt })),
+      searches: searches.map((s) => ({
+        city: s.city,
+        country: canonicalCountry(s.country),
+        source: s.source,
+        found: s.found,
+        added: s.added,
+        error: s.error ?? null,
+        at: s.createdAt,
+      })),
       crawling: all.filter((l) => l.crawlStatus === "pending").length,
     };
   },
 });
 
-/** Finds clinics in a city with the chosen finders, adds the new ones and starts reading their websites. */
+/** A clinic's country as stored ("Nigeria" when none was saved). */
+export function leadCountry(lead: Pick<Doc<"outreachLeads">, "country">): string {
+  return canonicalCountry(lead.country);
+}
+
+/**
+ * Finds clinics in a city with the chosen finders, adds the new ones and starts reading their
+ * websites. Outside Nigeria the clinics keep the time zone they're emailed in: the one chosen on
+ * the page, or the city's (lib/outreachCountries.ts).
+ */
 export const adminFindClinics = action({
   args: {
     city: v.string(),
     country: v.optional(v.string()),
+    timeZone: v.optional(v.string()),
     sources: v.array(v.union(v.literal("google_places"), v.literal("web_search"))),
   },
   handler: async (ctx, args): Promise<{ found: number; added: number; updated: number; errors: string[] }> => {
     const { adminId } = await ctx.runQuery(guardRef, {});
     const city = clean(args.city, 80);
-    const country = clean(args.country, 60) ?? "Nigeria";
+    const country = canonicalCountry(clean(args.country, 60));
     if (!city) throw new ConvexError("Type a city.");
     if (args.sources.length === 0) throw new ConvexError("Choose at least one way to search.");
+    const home = isHomeCountry(country);
+    const timeZone = home ? undefined : isValidTimeZone(args.timeZone) ? args.timeZone : zoneForPlace(country, city);
+    if (!home && !timeZone) throw new ConvexError(`Choose the time zone of clinics in ${country}, so emails reach them in working hours.`);
+    const regionCode = findOutreachCountry(country)?.code;
     const candidates: Candidate[] = [];
     const errors: string[] = [];
     const log: { source: string; found: number; error?: string }[] = [];
@@ -433,7 +486,7 @@ export const adminFindClinics = action({
       try {
         const found =
           source === "google_places"
-            ? await searchGooglePlaces([`physiotherapy clinic in ${city}, ${country}`, `physiotherapist in ${city}, ${country}`])
+            ? await searchGooglePlaces(clinicSearchPhrases(city, country), 3, regionCode)
             : await searchWithAi(city, country);
         candidates.push(...found);
         log.push({ source, found: found.length });
@@ -443,7 +496,7 @@ export const adminFindClinics = action({
         log.push({ source, found: 0, error: message.slice(0, 300) });
       }
     }
-    const result = await ctx.runMutation(upsertRef, { city, country, candidates, by: adminId, log });
+    const result = await ctx.runMutation(upsertRef, { city, country, timeZone, candidates, by: adminId, log });
     await ctx.scheduler.runAfter(0, crawlRef, {});
     return { found: candidates.length, ...result, errors };
   },
@@ -484,6 +537,8 @@ export const upsertLeads = internalMutation({
   args: {
     city: v.string(),
     country: v.string(),
+    // Outside Nigeria: the zone the clinics are emailed in (unset for Nigeria: Lagos)
+    timeZone: v.optional(v.string()),
     candidates: v.array(candidateValidator),
     by: v.id("users"),
     log: v.array(v.object({ source: v.string(), found: v.number(), error: v.optional(v.string()) })),
@@ -494,6 +549,7 @@ export const upsertLeads = internalMutation({
     let updated = 0;
     let skipped = 0;
     const addedBySource: Record<string, number> = {};
+    const country = canonicalCountry(args.country);
     for (const c of args.candidates) {
       const key = nameKey(c.name, args.city);
       const domain = domainOf(c.website);
@@ -502,11 +558,15 @@ export const upsertLeads = internalMutation({
       const existing =
         (c.placeId ? clinicOf(await ctx.db.query("outreachLeads").withIndex("by_place", (q) => q.eq("placeId", c.placeId)).take(5)) : null) ??
         (domain ? clinicOf(await ctx.db.query("outreachLeads").withIndex("by_domain", (q) => q.eq("domain", domain)).take(5)) : null) ??
-        clinicOf(await ctx.db.query("outreachLeads").withIndex("by_name_key", (q) => q.eq("nameKey", key)).take(5));
+        // Same name in a city of the same name: only the same clinic in the same country
+        clinicOf(
+          (await ctx.db.query("outreachLeads").withIndex("by_name_key", (q) => q.eq("nameKey", key)).take(5)).filter((l) => leadCountry(l) === country)
+        );
       const email = c.email?.toLowerCase();
       if (existing) {
         // Fill gaps only: what the team edited or decided stays
         const patch: Partial<Doc<"outreachLeads">> = {};
+        if (!existing.timeZone && args.timeZone && leadCountry(existing) === country) patch.timeZone = args.timeZone;
         if (!existing.phone && c.phone) patch.phone = c.phone;
         if (!existing.address && c.address) patch.address = c.address;
         if (!existing.website && c.website) Object.assign(patch, { website: c.website, domain, crawlStatus: "pending" as const });
@@ -532,7 +592,8 @@ export const upsertLeads = internalMutation({
         name: c.name,
         nameKey: key,
         city: args.city,
-        country: args.country,
+        country,
+        ...(args.timeZone ? { timeZone: args.timeZone } : {}),
         address: c.address,
         phone: c.phone,
         email,
@@ -557,6 +618,7 @@ export const upsertLeads = internalMutation({
     for (const entry of args.log) {
       await ctx.db.insert("outreachSearches", {
         city: args.city,
+        country,
         source: entry.source,
         found: entry.found,
         added: addedBySource[entry.source] ?? 0,
@@ -703,21 +765,24 @@ export const adminRecrawl = mutation({
  * Marks them exported.
  */
 export const adminExportLeads = mutation({
-  args: { city: v.optional(v.string()), includeExported: v.optional(v.boolean()) },
+  args: { city: v.optional(v.string()), country: v.optional(v.string()), includeExported: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, "outreach:adminExportLeads");
     const now = Date.now();
     const want = new Set<LeadStatus>(args.includeExported ? ["ready", "exported"] : ["ready"]);
+    const country = args.country ? canonicalCountry(args.country) : null;
     const rows: Record<string, string>[] = [];
     for (const status of want) {
       const leads = await ctx.db.query("outreachLeads").withIndex("by_status", (q) => q.eq("status", status)).take(2000);
       for (const lead of leads) {
         if (!isClinicLead(lead) || !lead.email || (args.city && lead.city !== args.city)) continue;
+        if (country && leadCountry(lead) !== country) continue;
         if (await blockedEmail(ctx, lead.email)) continue;
         rows.push({
           email: lead.email,
           company_name: lead.name,
           city: lead.city,
+          country: leadCountry(lead),
           phone: lead.phone ?? "",
           website: lead.website ?? "",
           address: lead.address ?? "",
@@ -737,19 +802,23 @@ export const adminExportLeads = mutation({
 export const adminExportAllLeads = query({
   args: {
     city: v.optional(v.string()),
+    country: v.optional(v.string()),
     email: v.union(v.literal("all"), v.literal("with"), v.literal("without")),
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, "outreach:adminExportAllLeads");
     const leads = await ctx.db.query("outreachLeads").order("desc").take(8000);
+    const country = args.country ? canonicalCountry(args.country) : null;
     const rows: Record<string, string>[] = [];
     for (const lead of leads) {
       if (!isClinicLead(lead) || (args.city && lead.city !== args.city)) continue;
+      if (country && leadCountry(lead) !== country) continue;
       if (args.email === "with" && !lead.email) continue;
       if (args.email === "without" && lead.email) continue;
       rows.push({
         clinic: lead.name,
         city: lead.city,
+        country: leadCountry(lead),
         status: lead.status.replace(/_/g, " "),
         email: lead.email ?? "",
         other_emails: (lead.otherEmails ?? []).join("; "),
@@ -764,8 +833,8 @@ export const adminExportAllLeads = query({
         note: lead.note ?? "",
       });
     }
-    // City, then name: easy to work through
-    rows.sort((a, b) => a.city.localeCompare(b.city) || a.clinic.localeCompare(b.clinic));
+    // Country, city, then name: easy to work through
+    rows.sort((a, b) => a.country.localeCompare(b.country) || a.city.localeCompare(b.city) || a.clinic.localeCompare(b.clinic));
     return { rows, capped: leads.length >= 8000 };
   },
 });

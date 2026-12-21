@@ -16,13 +16,29 @@
  *    company (contactId). The clinic screens below only show clinic sequences and clinics.
  *  - Both pages count the same way (outreachNumbers below); outreachSent.ts lists every email
  *    actually sent, with what came back since, so the team can tell ours from other inbox mail.
+ *  - Clinics outside Nigeria (owner, 21 Dec 2026): the sending hours are each clinic's own local
+ *    time. Their enrollments carry the clinic's time zone (Nigerian clinics and employers have none:
+ *    Lagos), and the schedule looks for due emails in every zone whose hours are open. Their emails
+ *    also carry the team's business address (postalAddress): US and Canadian law ask for one, so
+ *    nothing goes to a clinic abroad until it's set. The daily limit stays one count per Lagos day.
  */
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
-import { EMPLOYER_TAGS, OUTREACH_TAGS, composeText, dailyQuota, fillTags, lagosClock, unknownTags } from "./helpers/outreachMail";
+import {
+  EMPLOYER_TAGS,
+  OUTREACH_TAGS,
+  composeText,
+  dailyQuota,
+  fillTags,
+  lagosClock,
+  sendingDayShare,
+  unknownTags,
+  zonedClock,
+} from "./helpers/outreachMail";
+import { canonicalCountry, findOutreachCountry, isHomeCountry, isValidTimeZone, zoneForPlace } from "../lib/outreachCountries";
 import {
   autoAdvanceStage,
   emailDoNotContact,
@@ -80,7 +96,29 @@ function withDefaults(row: Settings | null) {
     windowStart: row?.windowStart ?? SENDER_DEFAULTS.windowStart,
     windowEnd: row?.windowEnd ?? SENDER_DEFAULTS.windowEnd,
     sendDays: row?.sendDays?.length ? row.sendDays : SENDER_DEFAULTS.sendDays,
+    postalAddress: row?.postalAddress ?? "",
+    abroadZones: row?.abroadZones ?? [],
   };
+}
+
+/** The time zone a clinic is emailed in: none (Lagos) in Nigeria, else its own or its country's. */
+export function leadTimeZone(lead: Pick<Doc<"outreachLeads">, "country" | "city" | "timeZone">): string | undefined {
+  if (isHomeCountry(lead.country)) return undefined;
+  if (isValidTimeZone(lead.timeZone)) return lead.timeZone;
+  return zoneForPlace(lead.country, lead.city);
+}
+
+/** Zones (none = Lagos) with clinics still in a sequence: the ones the schedule works through. */
+async function zonesInUse(ctx: Ctx, s: ReturnType<typeof withDefaults>) {
+  const out: (string | undefined)[] = [];
+  for (const zone of [undefined, ...s.abroadZones]) {
+    const any = await ctx.db
+      .query("outreachEnrollments")
+      .withIndex("by_status_zone_next", (q) => q.eq("status", "active").eq("timeZone", zone))
+      .first();
+    if (any) out.push(zone);
+  }
+  return out;
 }
 
 /**
@@ -118,10 +156,25 @@ export async function saveEmployerSender(
   );
 }
 
-/** Inside the sending hours on a sending day (Lagos time), as the team set them. */
-function windowOpen(now: number, s: Pick<ReturnType<typeof withDefaults>, "windowStart" | "windowEnd" | "sendDays">) {
-  const clock = lagosClock(now);
+/** Inside the sending hours on a sending day, as the team set them: Lagos time, or a clinic's own zone. */
+function windowOpen(now: number, s: Pick<ReturnType<typeof withDefaults>, "windowStart" | "windowEnd" | "sendDays">, timeZone?: string) {
+  const clock = zonedClock(now, timeZone);
   return s.sendDays.includes(clock.weekday) && clock.minutes >= s.windowStart && clock.minutes < s.windowEnd;
+}
+
+/** Clinics outside Nigeria still in a sequence, and whether any of their zones is in its hours now. */
+async function abroadState(ctx: Ctx, s: ReturnType<typeof withDefaults>, now: number) {
+  let waiting = 0;
+  let open = false;
+  for (const zone of s.abroadZones) {
+    const rows = await ctx.db
+      .query("outreachEnrollments")
+      .withIndex("by_status_zone_next", (q) => q.eq("status", "active").eq("timeZone", zone))
+      .take(1000);
+    waiting += rows.length;
+    if (rows.length && windowOpen(now, s, zone)) open = true;
+  }
+  return { waiting, open, needsAddress: waiting > 0 && !s.postalAddress.trim() };
 }
 
 async function sentOn(ctx: Ctx, day: string) {
@@ -136,9 +189,10 @@ async function emailBlocked(ctx: Ctx, email: string) {
 // ─── The schedule ────────────────────────────────────────────────────────────
 
 /**
- * Every 5 minutes: while sending is on and the window is open, sends the next due email if today's
- * count is behind an even spread of the day's allowance. One email in flight at a time, started
- * after a random pause of up to 2 minutes so the times don't look machine-made.
+ * Every 5 minutes: while sending is on and some clinic's sending hours are open (Lagos time, or a
+ * clinic abroad's own), sends the next due email if today's count is behind an even spread of the
+ * day's allowance. One email in flight at a time, started after a random pause of up to 2 minutes
+ * so the times don't look machine-made.
  */
 export const tick = internalMutation({
   args: {},
@@ -147,17 +201,29 @@ export const tick = internalMutation({
     if (!row?.sendingOn) return null;
     const now = Date.now();
     const s = withDefaults(row);
-    if (!windowOpen(now, s)) return null;
     if (row.inFlightAt && now - row.inFlightAt < IN_FLIGHT_MS) return null;
+    // Lagos (Nigerian clinics and employers) and each zone abroad with clinics in a sequence;
+    // abroad only once the business address is set (it goes under every email there)
+    const zones = (await zonesInUse(ctx, s)).filter((zone) => !zone || s.postalAddress.trim());
+    const open = zones.filter((zone) => windowOpen(now, s, zone));
+    if (open.length === 0) return null;
     const clock = lagosClock(now);
     const quota = dailyQuota(s, clock.day);
-    const spread = Math.ceil((quota * Math.min(1, (clock.minutes - s.windowStart + 5) / Math.max(30, s.windowEnd - s.windowStart))));
+    // With only Nigerian clinics: the share of the Lagos hours gone, as before
+    const spread = Math.ceil(quota * sendingDayShare(now, s, zones));
     if ((await sentOn(ctx, clock.day)) >= Math.min(quota, spread)) return null;
 
-    const due = await ctx.db
-      .query("outreachEnrollments")
-      .withIndex("by_status_next", (q) => q.eq("status", "active").gte("nextSendAt", 0).lte("nextSendAt", now))
-      .take(40);
+    const due: Doc<"outreachEnrollments">[] = [];
+    for (const zone of open) {
+      due.push(
+        ...(await ctx.db
+          .query("outreachEnrollments")
+          .withIndex("by_status_zone_next", (q) => q.eq("status", "active").eq("timeZone", zone).gte("nextSendAt", 0).lte("nextSendAt", now))
+          .take(40))
+      );
+    }
+    // The longest-waiting first, whichever zone
+    due.sort((a, b) => (a.nextSendAt ?? 0) - (b.nextSendAt ?? 0));
     const sequences = new Map<string, Doc<"outreachSequences"> | null>();
     for (const e of due) {
       if (!sequences.has(e.sequenceId)) sequences.set(e.sequenceId, await ctx.db.get(e.sequenceId));
@@ -214,10 +280,20 @@ export const loadForSend = internalQuery({
     if (!seq || !lead) return { ok: false as const, reason: "missing" };
     const step = seq.steps[e.nextStep];
     if (!step) return { ok: false as const, reason: "no step" };
-    const s = signedAs(await settingsRow(ctx), seq.audience);
+    const row = await settingsRow(ctx);
+    const s = signedAs(row, seq.audience);
+    // Abroad: the business address goes under the email (the schedule waits until it's set)
+    const postalAddress = e.timeZone ? withDefaults(row).postalAddress : "";
+    if (e.timeZone && !postalAddress.trim()) return { ok: false as const, reason: "no business address" };
     // Employers: {company}, and {first_name} when the email is to a named person ("there" if not)
     const person = e.contactId ? await ctx.db.get(e.contactId) : null;
-    const values = { clinicName: lead.name, city: lead.city, company: lead.name, firstName: firstNameOf(person?.name) };
+    const values = {
+      clinicName: lead.name,
+      city: lead.city,
+      country: canonicalCountry(lead.country),
+      company: lead.name,
+      firstName: firstNameOf(person?.name),
+    };
     const firstSubject = e.firstSubject ?? fillTags(seq.steps[0]?.subject ?? "", values);
     const threaded = e.nextStep > 0 && !step.subject.trim() && Boolean(e.firstMessageId);
     const previous = threaded ? await ctx.db.query("outreachMessages").withIndex("by_enrollment", (q) => q.eq("enrollmentId", e._id)).take(10) : [];
@@ -227,7 +303,7 @@ export const loadForSend = internalQuery({
       step: e.nextStep,
       fromName: s.fromName,
       subject: step.subject.trim() ? fillTags(step.subject, values) : `Re: ${firstSubject.replace(/^re:\s*/i, "")}`,
-      text: composeText(fillTags(step.body, values), s.signature, s.optOut),
+      text: composeText(fillTags(step.body, values), s.signature, s.optOut, postalAddress),
       inReplyTo: threaded ? previous[previous.length - 1]?.messageId ?? e.firstMessageId : undefined,
       references: threaded ? previous.map((m) => m.messageId) : [],
     };
@@ -448,6 +524,8 @@ export async function senderSummary(ctx: QueryCtx) {
     // A sending day (the team chooses which days)
     weekday: s.sendDays.includes(clock.weekday),
     day: clock.day,
+    // Clinics abroad in their own hours right now (the "today" line on both pages)
+    abroadOpen: (await abroadState(ctx, s, now)).open,
     // When emails go out, for the page's wording
     windowStart: s.windowStart,
     windowEnd: s.windowEnd,
@@ -569,13 +647,21 @@ export const adminSenderOverview = query({
 
     // An address is only ever enrolled once, whichever list enrolled it
     const enrolledEmails = new Set(allEnrollments.map((e) => e.email));
-    const eligibleByCity = new Map<string, number>();
+    // Ready clinics by city, within their country (two Kingstons stay apart)
+    const eligibleByCity = new Map<string, { name: string; country: string; count: number }>();
     for (const status of ENROLLABLE) {
       for (const lead of await ctx.db.query("outreachLeads").withIndex("by_status", (q) => q.eq("status", status)).take(2000)) {
         if (!isClinicLead(lead) || !lead.email || enrolledEmails.has(lead.email)) continue;
-        eligibleByCity.set(lead.city, (eligibleByCity.get(lead.city) ?? 0) + 1);
+        const country = canonicalCountry(lead.country);
+        const key = `${lead.city}|${country}`;
+        const city = eligibleByCity.get(key) ?? { name: lead.city, country, count: 0 };
+        city.count++;
+        eligibleByCity.set(key, city);
       }
     }
+    const eligibleCountries = new Map<string, number>();
+    for (const city of eligibleByCity.values()) eligibleCountries.set(city.country, (eligibleCountries.get(city.country) ?? 0) + city.count);
+    const abroad = await abroadState(ctx, s, now);
 
     return {
       connection: {
@@ -592,7 +678,10 @@ export const adminSenderOverview = query({
         weekday: s.sendDays.includes(clock.weekday),
         day: clock.day,
         next: nextSendingDay(s, clock.day),
+        abroadOpen: abroad.open,
       },
+      // Clinics outside Nigeria in a sequence, and whether they wait for the business address
+      abroad: { waiting: abroad.waiting, needsAddress: abroad.needsAddress },
       totals: stats(enrollments),
       numbers: outreachNumbers(enrollments, inboxClinic),
       inboxShown: inbox.length,
@@ -606,8 +695,9 @@ export const adminSenderOverview = query({
         stats: stats(enrollments.filter((e) => e.sequenceId === seq._id)),
       })),
       eligible: {
-        total: [...eligibleByCity.values()].reduce((a, b) => a + b, 0),
-        cities: [...eligibleByCity.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
+        total: [...eligibleByCity.values()].reduce((a, b) => a + b.count, 0),
+        cities: [...eligibleByCity.values()].sort((a, b) => b.count - a.count),
+        countries: [...eligibleCountries.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
       },
       enrollments: enrollments.slice(0, 300).map((e) => {
         const lead = leads.get(e.leadId);
@@ -616,6 +706,7 @@ export const adminSenderOverview = query({
           sequenceId: e.sequenceId,
           leadName: lead?.name ?? "Removed clinic",
           city: lead?.city ?? "",
+          country: lead ? canonicalCountry(lead.country) : "",
           email: e.email,
           status: e.status,
           sentSteps: e.nextStep,
@@ -654,6 +745,8 @@ export const adminSaveSender = mutation({
     windowStart: v.optional(v.number()),
     windowEnd: v.optional(v.number()),
     sendDays: v.optional(v.array(v.number())),
+    // Under emails to clinics outside Nigeria
+    postalAddress: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { user } = await requireAdmin(ctx, "outreachSend:adminSaveSender");
@@ -661,6 +754,7 @@ export const adminSaveSender = mutation({
     const patch: Partial<Settings> = { updatedBy: user._id };
     if (args.fromName !== undefined) patch.fromName = args.fromName.trim().slice(0, 60) || SENDER_DEFAULTS.fromName;
     if (args.signature !== undefined) patch.signature = args.signature.trim().slice(0, 500);
+    if (args.postalAddress !== undefined) patch.postalAddress = args.postalAddress.trim().slice(0, 300) || undefined;
     if (args.optOut !== undefined) {
       const optOut = args.optOut.trim().slice(0, 300);
       // The law and the inbox providers both expect a way to say no
@@ -713,7 +807,7 @@ export const adminSaveSequence = mutation({
 
 /**
  * Saves a clinic or an employer sequence (employerOutreach.ts). Each list only edits its own, and
- * fills in its own tags: {clinic_name} and {city}, or {first_name}, {company} and {city}.
+ * fills in its own tags: {clinic_name}, {city} and {country}, or {first_name}, {company} and {city}.
  */
 export async function saveSequence(
   ctx: MutationCtx,
@@ -740,7 +834,7 @@ export async function saveSequence(
     if (!step.body) throw new ConvexError(`Email ${i + 1} has no words yet.`);
     const unknown = unknownTags(`${step.subject} ${step.body}`, employer ? EMPLOYER_TAGS : OUTREACH_TAGS);
     if (unknown.length) {
-      const allowed = employer ? "{first_name}, {company} and {city}" : "{clinic_name} and {city}";
+      const allowed = employer ? "{first_name}, {company} and {city}" : "{clinic_name}, {city} and {country}";
       throw new ConvexError(`Email ${i + 1} uses ${unknown.join(", ")}. Only ${allowed} can be filled in.`);
     }
   });
@@ -766,12 +860,16 @@ export async function saveSequence(
   });
 }
 
-/** Adds clinics to a sequence: chosen ones, or every clinic ready to email (in a city). */
+/**
+ * Adds clinics to a sequence: chosen ones, or every clinic ready to email (in a country, a city).
+ * Clinics outside Nigeria carry their time zone, and need the business address set first.
+ */
 export const adminEnroll = mutation({
   args: {
     sequenceId: v.id("outreachSequences"),
     leadIds: v.optional(v.array(v.id("outreachLeads"))),
     city: v.optional(v.string()),
+    country: v.optional(v.string()),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -791,34 +889,52 @@ export const adminEnroll = mutation({
         const rows = await ctx.db.query("outreachLeads").withIndex("by_status", (q) => q.eq("status", status)).take(2000);
         candidates.push(...rows.filter(isClinicLead));
       }
+      if (args.country) {
+        const country = canonicalCountry(args.country);
+        candidates = candidates.filter((l) => canonicalCountry(l.country) === country);
+      }
       if (args.city) candidates = candidates.filter((l) => l.city === args.city);
       candidates.sort((a, b) => a.createdAt - b.createdAt);
     }
     const now = Date.now();
-    let added = 0;
+    const s = withDefaults(await settingsRow(ctx));
+    // Pick first, so nothing is added when a clinic abroad can't be yet
+    const chosen: { lead: Doc<"outreachLeads">; email: string; timeZone?: string }[] = [];
     let skipped = 0;
     for (const lead of candidates) {
-      if (added >= limit) break;
+      if (chosen.length >= limit) break;
       const email = lead.email?.toLowerCase();
       const okStatus = (ENROLLABLE as readonly string[]).includes(lead.status) || lead.status === "new";
       if (!email || !okStatus || (await emailBlocked(ctx, email)) || (await ctx.db.query("outreachEnrollments").withIndex("by_email", (q) => q.eq("email", email)).first())) {
         skipped++;
         continue;
       }
+      chosen.push({ lead, email, timeZone: leadTimeZone(lead) });
+    }
+    if (chosen.some((c) => c.timeZone) && !s.postalAddress.trim()) {
+      throw new ConvexError(
+        "Add your business address under Sender first. It goes under every email to clinics outside Nigeria: US and Canadian law ask for one."
+      );
+    }
+    const zones = new Set(s.abroadZones);
+    for (const [i, c] of chosen.entries()) {
       await ctx.db.insert("outreachEnrollments", {
         sequenceId: seq._id,
-        leadId: lead._id,
-        email,
+        leadId: c.lead._id,
+        email: c.email,
         status: "active",
         nextStep: 0,
-        nextSendAt: now + added, // keeps the order they were added in
+        nextSendAt: now + i, // keeps the order they were added in
+        ...(c.timeZone ? { timeZone: c.timeZone } : {}),
         enrolledBy: user._id,
         createdAt: now,
         updatedAt: now,
       });
-      added++;
+      if (c.timeZone) zones.add(c.timeZone);
     }
-    return { added, skipped };
+    // The schedule looks for due emails in each of these zones
+    if (zones.size !== s.abroadZones.length) await patchSettings(ctx, { abroadZones: [...zones].slice(0, 60) });
+    return { added: chosen.length, skipped };
   },
 });
 
@@ -834,23 +950,31 @@ export const adminStopEnrollment = mutation({
   },
 });
 
-/** The emails of a sequence as a sample clinic would get them, for "Send me a test". */
+/**
+ * The emails of a sequence as a sample clinic would get them, for "Send me a test": in Nigeria, or
+ * in another country (`country`), which also shows the business address line.
+ */
 export const testPayload = internalQuery({
-  args: { sequenceId: v.id("outreachSequences"), leadId: v.optional(v.id("outreachLeads")) },
+  args: { sequenceId: v.id("outreachSequences"), leadId: v.optional(v.id("outreachLeads")), country: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const seq = await ctx.db.get(args.sequenceId);
     if (!seq) throw new ConvexError("That sequence isn't there any more.");
     const lead = args.leadId ? await ctx.db.get(args.leadId) : null;
-    const s = signedAs(await settingsRow(ctx), seq.audience);
+    const row = await settingsRow(ctx);
+    const s = signedAs(row, seq.audience);
     // Employer sequences greet a sample person; clinic ones never use {first_name} or {company}
     const sample = seq.audience === "employer" ? "Your Company" : "Your Clinic Name";
-    const values = { clinicName: lead?.name ?? sample, city: lead?.city ?? "Lagos", company: lead?.name ?? sample, firstName: "Ada" };
+    const country = canonicalCountry(lead?.country ?? args.country);
+    const abroad = seq.audience !== "employer" && !isHomeCountry(country);
+    const sampleCity = findOutreachCountry(country)?.cities[0]?.name ?? (abroad ? "your city" : "Lagos");
+    const values = { clinicName: lead?.name ?? sample, city: lead?.city ?? sampleCity, country, company: lead?.name ?? sample, firstName: "Ada" };
     const first = fillTags(seq.steps[0]?.subject ?? "", values);
+    const postalAddress = abroad ? withDefaults(row).postalAddress : "";
     return {
       fromName: s.fromName,
       emails: seq.steps.map((step, i) => ({
         subject: `[Test ${i + 1}/${seq.steps.length}] ${step.subject.trim() ? fillTags(step.subject, values) : `Re: ${first}`}`,
-        text: composeText(fillTags(step.body, values), s.signature, s.optOut),
+        text: composeText(fillTags(step.body, values), s.signature, s.optOut, postalAddress),
       })),
     };
   },

@@ -136,7 +136,10 @@ export function OutreachNumbersTiles({ n, audience }: { n: OutreachNumbers; audi
   );
 }
 
-/** When emails go out, Lagos time, as the team set it on Clinic outreach › Sender (outreachSend.ts). */
+/**
+ * When emails go out, as the team set it on Clinic outreach › Sender (outreachSend.ts): each
+ * clinic's own local time, which is Lagos time for Nigerian clinics and every employer.
+ */
 export type SendingHours = { windowStart: number; windowEnd: number; sendDays: number[] };
 export const DEFAULT_SENDING_HOURS: SendingHours = { windowStart: 9 * 60, windowEnd: 17 * 60, sendDays: [1, 2, 3, 4, 5] };
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -157,9 +160,9 @@ export function sendingDaysLabel(days: number[]) {
   return names.length === 1 ? `${DAY_LONG[sorted[0]]}s only` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** "Monday to Friday, 9:00–17:00 Lagos time" */
+/** "Monday to Friday, 9:00–17:00 local time (Lagos time in Nigeria)" */
 export function sendingHoursLabel(hours: SendingHours = DEFAULT_SENDING_HOURS) {
-  return `${sendingDaysLabel(hours.sendDays)}, ${clockLabel(hours.windowStart)}–${clockLabel(hours.windowEnd)} Lagos time`;
+  return `${sendingDaysLabel(hours.sendDays)}, ${clockLabel(hours.windowStart)}–${clockLabel(hours.windowEnd)} local time (Lagos time in Nigeria)`;
 }
 
 /** Lagos is UTC+1 all year */
@@ -170,7 +173,7 @@ const lagosMinutesNow = () => {
 
 /** What today means for sending, in one sentence. */
 function todayLine(
-  t: { sent: number; quota: number; weekday: boolean; windowOpen: boolean; day: string; next: SendingDay },
+  t: { sent: number; quota: number; weekday: boolean; windowOpen: boolean; day: string; next: SendingDay; abroadOpen?: boolean },
   sendingOn: boolean,
   audience: Audience,
   hours: SendingHours
@@ -178,6 +181,12 @@ function todayLine(
   const nextLimit = `${dayName(t.next.day)}'s limit: ${t.next.quota}.`;
   if (!sendingOn) {
     return `Sending is switched off, so nothing goes out until someone presses Start sending${audience === "employer" ? " on Clinic outreach" : ""}.`;
+  }
+  // Clinics outside Nigeria in their own working hours while Lagos isn't
+  if (t.abroadOpen && !t.windowOpen) {
+    return t.sent >= t.quota
+      ? `Today's limit of ${t.quota} has been reached. ${nextLimit}`
+      : `Lagos hours are over, but clinics abroad are in their working hours: ${t.sent} of ${t.quota} sent so far.`;
   }
   // `weekday`: today is one of the sending days
   if (!t.weekday) return `Today is ${dayName(t.day)}: not a sending day. ${nextLimit}`;
@@ -196,7 +205,7 @@ export function DailyLimitTip({
   audience,
   hours = DEFAULT_SENDING_HOURS,
 }: {
-  today: { sent: number; quota: number; weekday: boolean; windowOpen: boolean; day: string; next: SendingDay };
+  today: { sent: number; quota: number; weekday: boolean; windowOpen: boolean; day: string; next: SendingDay; abroadOpen?: boolean };
   ramp: { dailyStart: number; rampPerDay: number; dailyMax: number };
   sendingOn: boolean;
   audience: Audience;
@@ -210,8 +219,9 @@ export function DailyLimitTip({
         growing on weekdays even while sending is paused.
       </p>
       <p>
-        Emails only go out {sendingHoursLabel(hours)}, one at a time, spread across those hours. Change the hours under Sender on Clinic
-        outreach. A new mailbox that sends a lot at once lands in spam, so it starts slowly.
+        Emails only go out {sendingHoursLabel(hours)}, one at a time, spread across those hours. A clinic outside Nigeria gets its
+        emails in its own working hours. Change the hours under Sender on Clinic outreach. A new mailbox that sends a lot at once
+        lands in spam, so it starts slowly.
       </p>
       <p>Clinic and employer emails share this one limit.</p>
       <p className="font-medium text-rh-ink dark:text-white">{todayLine(today, sendingOn, audience, hours)}</p>
@@ -231,7 +241,10 @@ export const REPLIES_INFO = (
 
 const GUIDE_STEPS: Record<Audience, { title: string; text: ReactNode }[]> = {
   clinic: [
-    { title: "Find clinics", text: "Search a city on the Find clinics tab. Clinics come from Google Maps and an AI web search." },
+    {
+      title: "Find clinics",
+      text: "Choose a country and search a city on the Find clinics tab, in Nigeria or anywhere else. Clinics come from Google Maps and an AI web search.",
+    },
     { title: "We read their websites for emails", text: "Each clinic's website is read for a contact email. Clinics without one can't be emailed." },
     {
       title: "Add them to a sequence",
@@ -239,7 +252,7 @@ const GUIDE_STEPS: Record<Audience, { title: string; text: ReactNode }[]> = {
     },
     {
       title: "Rehabify sends from hello@, slowly",
-      text: "One email at a time, in the sending hours you choose under Sender (Monday to Friday, 9:00–17:00 to start), a few more each day.",
+      text: "One email at a time, in the sending hours you choose under Sender (Monday to Friday, 9:00–17:00 to start), a few more each day. Clinics abroad get them in their own working hours.",
     },
     {
       title: "Replies stop the follow-ups",

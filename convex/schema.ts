@@ -5140,6 +5140,9 @@ export default defineSchema({
     nameKey: v.string(), // normalised name + city, to spot the same clinic twice
     city: v.string(),
     country: v.optional(v.string()),
+    // Clinics outside Nigeria (owner, 21 Dec 2026): emails reach them in their own working hours.
+    // IANA zone; unset = the country's main zone (lib/outreachCountries.ts), Lagos for Nigeria
+    timeZone: v.optional(v.string()),
     address: v.optional(v.string()),
     phone: v.optional(v.string()),
     email: v.optional(v.string()),
@@ -5338,6 +5341,7 @@ export default defineSchema({
     kind: v.optional(v.literal("employer")),
     sectors: v.optional(v.array(v.string())),
     city: v.string(),
+    country: v.optional(v.string()), // unset: Nigeria
     source: v.string(),
     found: v.number(),
     added: v.number(),
@@ -5367,6 +5371,11 @@ export default defineSchema({
     windowEnd: v.optional(v.number()),
     sendDays: v.optional(v.array(v.number())),
     rampStartedOn: v.optional(v.string()), // Lagos day sending was first switched on
+    // Clinics outside Nigeria (21 Dec 2026): the business address added under their emails (US and
+    // Canadian law ask for one), and the time zones of enrollments abroad, so the schedule looks
+    // for due emails in each zone while its working hours are open
+    postalAddress: v.optional(v.string()),
+    abroadZones: v.optional(v.array(v.string())),
     inFlightAt: v.optional(v.number()), // one email at a time
     lastSendError: v.optional(v.string()),
     lastSendErrorAt: v.optional(v.number()),
@@ -5407,6 +5416,9 @@ export default defineSchema({
     ),
     nextStep: v.number(),
     nextSendAt: v.optional(v.number()),
+    // A clinic outside Nigeria: its time zone (IANA), so it's emailed in its own working hours.
+    // Unset: Lagos time (Nigerian clinics and every employer)
+    timeZone: v.optional(v.string()),
     claimedAt: v.optional(v.number()),
     attempts: v.optional(v.number()),
     firstMessageId: v.optional(v.string()),
@@ -5419,6 +5431,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_status_next", ["status", "nextSendAt"])
+    .index("by_status_zone_next", ["status", "timeZone", "nextSendAt"])
     .index("by_email", ["email"])
     .index("by_lead", ["leadId"])
     .index("by_sequence", ["sequenceId"]),

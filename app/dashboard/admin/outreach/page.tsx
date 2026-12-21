@@ -4,9 +4,18 @@
  * Clinic outreach: find physiotherapy clinics city by city (Google Places and an AI web search),
  * read a contact email from each website and work through the list (convex/outreach.ts), then email
  * them from the team's own inbox with follow-ups (Send emails tab, convex/outreachSend.ts).
+ * Any country (21 Dec 2026): the list, its suggestions and time zones are in lib/outreachCountries.ts.
  */
 
 import { useMemo, useState } from "react";
+import {
+  HOME_COUNTRY,
+  OUTREACH_COUNTRIES,
+  canonicalCountry,
+  findOutreachCountry,
+  zoneForPlace,
+  zoneLabel,
+} from "@/lib/outreachCountries";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -66,6 +75,7 @@ type Lead = {
   _id: string;
   name: string;
   city: string;
+  country: string;
   address: string | null;
   phone: string | null;
   email: string | null;
@@ -86,10 +96,12 @@ type Data = {
   leads: Lead[];
   total: number;
   counts: Partial<Record<Status, number>>;
-  cities: { name: string; count: number }[];
+  cities: { name: string; country: string; count: number }[];
+  countries: { name: string; count: number }[];
   finders: { googlePlaces: boolean; aiSearch: boolean };
   searches: {
     city: string;
+    country: string;
     source: string;
     found: number;
     added: number;
@@ -102,12 +114,12 @@ type Data = {
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 const leadsRef = makeFunctionReference<
   "query",
-  { status?: Status; city?: string },
+  { status?: Status; city?: string; country?: string },
   Data
 >("outreach:adminLeads");
 const findRef = makeFunctionReference<
   "action",
-  { city: string; country?: string; sources: Source[] },
+  { city: string; country?: string; timeZone?: string; sources: Source[] },
   { found: number; added: number; updated: number; errors: string[] }
 >("outreach:adminFindClinics");
 const updateRef = makeFunctionReference<
@@ -122,16 +134,33 @@ const recrawlRef = makeFunctionReference<
 >("outreach:adminRecrawl");
 const exportRef = makeFunctionReference<
   "mutation",
-  { city?: string; includeExported?: boolean },
+  { city?: string; country?: string; includeExported?: boolean },
   { rows: Record<string, string>[] }
 >("outreach:adminExportLeads");
 // Every clinic found, with or without an email (read only: nothing is marked exported)
 type EmailFilter = "all" | "with" | "without";
 const exportAllRef = makeFunctionReference<
   "query",
-  { city?: string; email: EmailFilter },
+  { city?: string; country?: string; email: EmailFilter },
   { rows: Record<string, string>[]; capped: boolean }
 >("outreach:adminExportAllLeads");
+
+/** The "Another country" choice in the country picker */
+const OTHER = "__other__";
+/** "accra-ghana", for file names */
+const slugOf = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** "Accra, Ghana"; Nigerian cities on their own, as before */
+const placeLabel = (city: string, country: string) =>
+  country && country !== HOME_COUNTRY ? `${city}, ${country}` : city;
+/** Every time zone the browser knows, for a country that isn't listed */
+const allTimeZones = (): string[] => {
+  const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
+  try {
+    return intl.supportedValuesOf?.("timeZone") ?? [];
+  } catch {
+    return [];
+  }
+};
 
 const STATUS: Record<
   Status,
@@ -180,9 +209,12 @@ const errorText = (
 export default function ClinicOutreachPage() {
   const [tab, setTab] = useState<"find" | "send" | "sent">("find");
   const [filter, setFilter] = useState<Status | "all">("all");
+  // The list: a country (empty = every country), then a city in it
+  const [listCountry, setListCountry] = useState("");
   const [city, setCity] = useState("");
   const data = useQuery(leadsRef, {
     ...(filter !== "all" ? { status: filter } : {}),
+    ...(listCountry ? { country: listCountry } : {}),
     ...(city ? { city } : {}),
   });
   const find = useAction(findRef);
@@ -192,7 +224,33 @@ export default function ClinicOutreachPage() {
   const convex = useConvex();
 
   const [searchCity, setSearchCity] = useState("");
-  const [country, setCountry] = useState("Nigeria");
+  // Finding: a listed country, or "Another country" typed in, and the clinics' time zone
+  const [countryChoice, setCountryChoice] = useState(HOME_COUNTRY);
+  const [otherCountry, setOtherCountry] = useState("");
+  const [timeZone, setTimeZone] = useState("");
+  const listed = countryChoice === OTHER ? undefined : findOutreachCountry(countryChoice);
+  const country = countryChoice === OTHER ? otherCountry.trim() : countryChoice;
+  // A zone to choose: countries with several, and countries that aren't listed
+  const zoneOptions = useMemo(
+    () =>
+      countryChoice === OTHER
+        ? allTimeZones().map((zone) => ({ label: zone.replace(/_/g, " "), timeZone: zone }))
+        : (listed?.zones ?? []),
+    [countryChoice, listed],
+  );
+  const pickCountry = (value: string) => {
+    setCountryChoice(value);
+    setSearchCity("");
+    setTimeZone(value === OTHER ? "" : (findOutreachCountry(value)?.timeZone ?? ""));
+  };
+  const pickCity = (value: string) => {
+    setSearchCity(value);
+    // A known city picks its own zone (Los Angeles: Pacific)
+    if (listed?.zones) {
+      const known = listed.cities.find((c) => c.name.toLowerCase() === value.trim().toLowerCase());
+      if (known?.timeZone) setTimeZone(known.timeZone);
+    }
+  };
   const [useGoogle, setUseGoogle] = useState(true);
   const [useAi, setUseAi] = useState(true);
   const [finding, setFinding] = useState(false);
@@ -226,17 +284,27 @@ export default function ClinicOutreachPage() {
 
   const findClinics = async () => {
     if (!searchCity.trim()) return toast.error("Type a city first.");
+    if (!country) return toast.error("Type the country.");
+    if (countryChoice === OTHER && !timeZone) {
+      return toast.error("Choose the clinics' time zone, so emails reach them in working hours.");
+    }
     setFinding(true);
     try {
       const res = await find({
         city: searchCity.trim(),
-        country: country.trim() || undefined,
+        country,
+        // Nigeria is Lagos time; elsewhere the chosen zone, or the city's own
+        ...(country !== HOME_COUNTRY
+          ? { timeZone: timeZone || zoneForPlace(country, searchCity) || undefined }
+          : {}),
         sources,
       });
       if (res.errors.length) res.errors.forEach((e) => toast.error(e));
       toast.success(
         `Found ${res.found} clinic${res.found === 1 ? "" : "s"}: ${res.added} new${res.updated ? `, ${res.updated} updated` : ""}. Reading their websites for emails now.`,
       );
+      // Show what was just found
+      setListCountry(canonicalCountry(country));
       setCity(searchCity.trim());
     } catch (err) {
       toast.error(errorText(err));
@@ -245,9 +313,17 @@ export default function ClinicOutreachPage() {
     }
   };
 
+  // The exports follow the list's country and city
+  const where = {
+    ...(listCountry ? { country: listCountry } : {}),
+    ...(city ? { city } : {}),
+  };
+  const whereLabel = city
+    ? placeLabel(city, listCountry)
+    : listCountry || "";
   const exportCsv = () =>
     run("export", async () => {
-      const { rows } = await exportLeads(city ? { city } : {});
+      const { rows } = await exportLeads(where);
       if (rows.length === 0) {
         toast.message(
           "No clinics are ready to export. Clinics need an email, and exported ones are left out.",
@@ -255,7 +331,7 @@ export default function ClinicOutreachPage() {
         return;
       }
       downloadCsv(
-        `clinic-outreach${city ? `-${city.toLowerCase().replace(/\s+/g, "-")}` : ""}-${new Date().toISOString().slice(0, 10)}`,
+        `clinic-outreach${whereLabel ? `-${slugOf(whereLabel)}` : ""}-${new Date().toISOString().slice(0, 10)}`,
         rows,
       );
       toast.success(
@@ -266,13 +342,13 @@ export default function ClinicOutreachPage() {
   // The whole list for a spreadsheet: all clinics found, with an email, or without one
   const exportAll = (email: EmailFilter) =>
     run("exportAll", async () => {
-      const { rows, capped } = await convex.query(exportAllRef, city ? { city, email } : { email });
+      const { rows, capped } = await convex.query(exportAllRef, { ...where, email });
       const what = email === "with" ? " with an email" : email === "without" ? " without an email" : "";
       if (rows.length === 0) {
-        toast.message(`No clinics${what}${city ? ` in ${city}` : ""} yet.`);
+        toast.message(`No clinics${what}${whereLabel ? ` in ${whereLabel}` : ""} yet.`);
         return;
       }
-      const slug = [city ? city.toLowerCase().replace(/\s+/g, "-") : "all", email === "all" ? "" : `${email}-email`].filter(Boolean).join("-");
+      const slug = [whereLabel ? slugOf(whereLabel) : "all", email === "all" ? "" : `${email}-email`].filter(Boolean).join("-");
       downloadCsv(`clinics-${slug}-${new Date().toISOString().slice(0, 10)}`, rows);
       toast.success(`Downloaded ${rows.length} clinic${rows.length === 1 ? "" : "s"}${what}.${capped ? " (The newest 8,000 were checked.)" : ""}`);
     });
@@ -292,12 +368,12 @@ export default function ClinicOutreachPage() {
                 <DropdownMenuTrigger asChild>
                   <button type="button" disabled={busy !== null || !data} className={softButtonClass}>
                     {busy === "exportAll" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
-                    Export all clinics{city ? ` in ${city}` : ""}
+                    Export all clinics{whereLabel ? ` in ${whereLabel}` : ""}
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60 rounded-xl">
                   <DropdownMenuLabel className="text-xs font-normal text-neutral-500">
-                    A spreadsheet (CSV){city ? ` of ${city}` : " of every city"}. Nothing is marked exported.
+                    A spreadsheet (CSV){whereLabel ? ` of ${whereLabel}` : " of every country and city"}. Nothing is marked exported.
                   </DropdownMenuLabel>
                   <DropdownMenuItem onClick={() => exportAll("all")}>All clinics found</DropdownMenuItem>
                   <DropdownMenuItem onClick={() => exportAll("with")}>Only clinics with an email</DropdownMenuItem>
@@ -316,7 +392,7 @@ export default function ClinicOutreachPage() {
                 ) : (
                   <Download className="mr-1.5 h-4 w-4" />
                 )}
-                Export ready{city ? ` in ${city}` : ""} (CSV)
+                Export ready{whereLabel ? ` in ${whereLabel}` : ""} (CSV)
               </button>
             </div>
           )
@@ -344,30 +420,47 @@ export default function ClinicOutreachPage() {
         <>
           <Panel
             title="Find clinics"
-            description="Searches a city, adds clinics you don't have yet, and reads each website for a contact email."
+            description="Searches a city in Nigeria or any other country, adds clinics you don't have yet, and reads each website for a contact email."
           >
             <div className="space-y-4 p-5">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
+              <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)_auto]">
+                {/* The country first: it suggests cities and sets the time zone */}
+                <select
+                  value={countryChoice}
+                  onChange={(e) => pickCountry(e.target.value)}
+                  aria-label="Country"
+                  className={fieldClass}
+                >
+                  {(["Africa", "Europe", "Americas", "Middle East", "Asia and Pacific"] as const).map((region) => (
+                    <optgroup key={region} label={region}>
+                      {OUTREACH_COUNTRIES.filter((c) => c.region === region).map((c) => (
+                        <option key={c.code} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value={OTHER}>Another country…</option>
+                </select>
                 <input
                   value={searchCity}
-                  onChange={(e) => setSearchCity(e.target.value)}
+                  onChange={(e) => pickCity(e.target.value)}
                   onKeyDown={(e) =>
                     e.key === "Enter" &&
                     !finding &&
                     sources.length > 0 &&
                     findClinics()
                   }
-                  placeholder="City, e.g. Ibadan"
+                  placeholder={`City, e.g. ${listed?.cities[listed.name === HOME_COUNTRY ? 2 : 0]?.name ?? "the capital"}`}
                   aria-label="City"
+                  list="outreach-city-suggestions"
                   className={fieldClass}
                 />
-                <input
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  placeholder="Country"
-                  aria-label="Country"
-                  className={fieldClass}
-                />
+                <datalist id="outreach-city-suggestions">
+                  {(listed?.cities ?? []).map((c) => (
+                    <option key={c.name} value={c.name} />
+                  ))}
+                </datalist>
                 <button
                   type="button"
                   onClick={findClinics}
@@ -382,6 +475,48 @@ export default function ClinicOutreachPage() {
                   {finding ? "Searching…" : "Find clinics"}
                 </button>
               </div>
+              {(countryChoice === OTHER || zoneOptions.length > 0) && (
+                <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)]">
+                  {countryChoice === OTHER ? (
+                    <input
+                      value={otherCountry}
+                      onChange={(e) => setOtherCountry(e.target.value)}
+                      placeholder="Country, e.g. Mauritius"
+                      aria-label="Country name"
+                      className={fieldClass}
+                    />
+                  ) : (
+                    <span className="self-center text-sm text-neutral-500">
+                      {listed?.name} has several time zones
+                    </span>
+                  )}
+                  <label className="flex items-center gap-2 text-sm text-rh-ink dark:text-white">
+                    <span className="shrink-0">Clinics&apos; time zone</span>
+                    <select
+                      value={timeZone}
+                      onChange={(e) => setTimeZone(e.target.value)}
+                      aria-label="Clinics' time zone"
+                      className={cn(fieldClass, "min-w-0 flex-1")}
+                    >
+                      {countryChoice === OTHER && <option value="">Choose…</option>}
+                      {zoneOptions.map((z) => (
+                        <option key={z.timeZone} value={z.timeZone}>
+                          {z.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {country && country !== HOME_COUNTRY && (
+                <p className="text-xs text-neutral-500">
+                  Clinics found here are emailed in their own working hours
+                  {timeZone ? ` (${zoneLabel(timeZone)} time)` : ""}. Use a
+                  sequence written for clinics outside Nigeria (no Naira
+                  prices) and add your business address under Send emails ›
+                  Sender.
+                </p>
+              )}
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-rh-ink dark:text-white">
                 <label
                   className={cn(
@@ -436,7 +571,7 @@ export default function ClinicOutreachPage() {
                 <ul className="space-y-1 text-xs text-neutral-500">
                   {data.searches.slice(0, 4).map((s, i) => (
                     <li key={i}>
-                      {s.city} · {SOURCE_LABEL[s.source as Source] ?? s.source}:{" "}
+                      {placeLabel(s.city, s.country)} · {SOURCE_LABEL[s.source as Source] ?? s.source}:{" "}
                       {s.error ? (
                         <span className="text-rose-600">{s.error}</span>
                       ) : (
@@ -456,8 +591,8 @@ export default function ClinicOutreachPage() {
               value={data?.total ?? "—"}
               info={
                 <p>
-                  Every clinic found so far, in every city, with or without an
-                  email.
+                  Every clinic found so far{listCountry ? ` in ${listCountry}` : ", in every country"}, with or
+                  without an email.
                 </p>
               }
             />
@@ -506,20 +641,47 @@ export default function ClinicOutreachPage() {
           <Panel
             title="Clinics"
             actions={
-              data && data.cities.length > 1 ? (
-                <select
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  aria-label="City"
-                  className={cn(fieldClass, "h-9 w-auto py-1")}
-                >
-                  <option value="">All cities</option>
-                  {data.cities.map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.name} ({c.count})
-                    </option>
-                  ))}
-                </select>
+              data ? (
+                <div className="flex flex-wrap gap-2">
+                  {(data.countries.length > 1 || listCountry) && (
+                    <select
+                      value={listCountry}
+                      onChange={(e) => {
+                        setListCountry(e.target.value);
+                        setCity("");
+                      }}
+                      aria-label="Country"
+                      className={cn(fieldClass, "h-9 w-auto py-1")}
+                    >
+                      <option value="">All countries</option>
+                      {data.countries.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name} ({c.count})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {(data.cities.length > 1 || city) && (
+                    <select
+                      value={city ? `${city}|${listCountry}` : ""}
+                      onChange={(e) => {
+                        const [name, cityCountry] = e.target.value.split("|");
+                        setCity(name ?? "");
+                        // A city picked under "All countries" brings its country along
+                        if (name && cityCountry) setListCountry(cityCountry);
+                      }}
+                      aria-label="City"
+                      className={cn(fieldClass, "h-9 w-auto py-1")}
+                    >
+                      <option value="">All cities</option>
+                      {data.cities.map((c) => (
+                        <option key={`${c.name}|${c.country}`} value={`${c.name}|${c.country}`}>
+                          {listCountry ? c.name : placeLabel(c.name, c.country)} ({c.count})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
               ) : undefined
             }
           >
@@ -545,8 +707,8 @@ export default function ClinicOutreachPage() {
                 title={data.total === 0 ? "No clinics yet" : "Nothing here"}
                 description={
                   data.total === 0
-                    ? "Type a city above and press Find clinics."
-                    : "Try another filter or city."
+                    ? "Choose a country, type a city above and press Find clinics."
+                    : "Try another filter, country or city."
                 }
               />
             ) : (
@@ -584,10 +746,10 @@ export default function ClinicOutreachPage() {
                               rel="noreferrer"
                               className="hover:underline"
                             >
-                              {lead.address ?? lead.city}
+                              {lead.address ?? placeLabel(lead.city, lead.country)}
                             </a>
                           ) : (
-                            (lead.address ?? lead.city)
+                            (lead.address ?? placeLabel(lead.city, lead.country))
                           )}
                         </span>
                         {lead.phone && (

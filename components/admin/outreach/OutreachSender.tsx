@@ -24,6 +24,13 @@ import {
 } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { HOME_COUNTRY, OUTREACH_COUNTRIES } from "@/lib/outreachCountries";
+import {
   EmptyState,
   FilterChips,
   Panel,
@@ -88,10 +95,12 @@ type Overview = {
     rampPerDay: number;
     dailyMax: number;
     rampStartedOn?: string;
-    /** When emails go out, Lagos time: minutes after midnight, and the days (0 = Sunday) */
+    /** When emails go out, each clinic's local time (Lagos in Nigeria): minutes after midnight, and the days (0 = Sunday) */
     windowStart: number;
     windowEnd: number;
     sendDays: number[];
+    /** Under emails to clinics outside Nigeria */
+    postalAddress: string;
     lastSendError: string | null;
     lastSendErrorAt: number | null;
   };
@@ -103,7 +112,11 @@ type Overview = {
     weekday: boolean;
     day: string;
     next: SendingDay;
+    /** Clinics abroad in their own working hours now */
+    abroadOpen: boolean;
   };
+  /** Clinics outside Nigeria in a sequence, and whether they wait for the business address */
+  abroad: { waiting: number; needsAddress: boolean };
   totals: Stats;
   numbers: OutreachNumbers;
   inboxShown: number;
@@ -116,12 +129,17 @@ type Overview = {
     updatedAt: number;
     stats: Stats;
   }[];
-  eligible: { total: number; cities: { name: string; count: number }[] };
+  eligible: {
+    total: number;
+    cities: { name: string; country: string; count: number }[];
+    countries: { name: string; count: number }[];
+  };
   enrollments: {
     _id: string;
     sequenceId: string;
     leadName: string;
     city: string;
+    country: string;
     email: string;
     status: EnrollStatus;
     sentSteps: number;
@@ -161,6 +179,7 @@ const saveSenderRef = makeFunctionReference<
     windowStart: number;
     windowEnd: number;
     sendDays: number[];
+    postalAddress: string;
   }>,
   null
 >("outreachSend:adminSaveSender");
@@ -171,7 +190,7 @@ const saveSequenceRef = makeFunctionReference<
 >("outreachSend:adminSaveSequence");
 const enrollRef = makeFunctionReference<
   "mutation",
-  { sequenceId: string; city?: string; limit?: number },
+  { sequenceId: string; city?: string; country?: string; limit?: number },
   { added: number; skipped: number }
 >("outreachSend:adminEnroll");
 const stopRef = makeFunctionReference<
@@ -181,7 +200,7 @@ const stopRef = makeFunctionReference<
 >("outreachSend:adminStopEnrollment");
 const testRef = makeFunctionReference<
   "action",
-  { sequenceId: string; to: string },
+  { sequenceId: string; to: string; country?: string },
   { sent: number }
 >("actions/outreachMail:adminSendTest");
 const checkInboxRef = makeFunctionReference<
@@ -191,7 +210,7 @@ const checkInboxRef = makeFunctionReference<
 >("actions/outreachMail:adminCheckInbox");
 
 /** A starting point the team edits: short, plain, one question, no attachments or images. */
-const DEFAULT_STEPS: Step[] = [
+const NIGERIA_STEPS: Step[] = [
   {
     subject: "A question for {clinic_name}",
     body: `Hello {clinic_name} team,
@@ -222,6 +241,48 @@ Clinic plans start at ₦25,000 a month for the whole clinic.`,
     waitDays: 4,
   },
 ];
+
+/**
+ * For clinics outside Nigeria (21 Dec 2026): no Naira prices, and nothing that only works in
+ * Nigeria (payment links, Rehabify Care patients). {country} is filled in per clinic.
+ */
+const ABROAD_STEPS: Step[] = [
+  {
+    subject: "A question for {clinic_name}",
+    body: `Hello {clinic_name} team,
+
+I'm writing from Rehabify, software built for physiotherapy clinics. We started in Nigeria and are now opening Rehabify to clinics in {country}.
+
+Clinics use it to keep patient records and SOAP notes in one place, book sessions, and give every patient a home exercise programme with 3D exercise videos they can follow on their phone. Rehabify Scribe also drafts your clinical note after a session.
+
+Would a 15-minute video call be useful, to see if it fits how {clinic_name} works?`,
+    waitDays: 0,
+  },
+  {
+    subject: "",
+    body: `Hello again,
+
+Following up on my note below. One thing clinics use Rehabify for is keeping patients doing their exercises between visits: each patient gets their programme on their phone, and you can see who is keeping up.
+
+Happy to show you in 15 minutes, or send a short video if that's easier.`,
+    waitDays: 3,
+  },
+  {
+    subject: "",
+    body: `Hello,
+
+I won't keep filling your inbox, so this is my last note. If an easier way to run {clinic_name}'s records, bookings and home programmes would help, just reply to this email and I'll set you up.`,
+    waitDays: 4,
+  },
+];
+
+const STARTERS = [
+  { label: "For clinics in Nigeria", name: "Clinics in Nigeria: first contact", steps: NIGERIA_STEPS },
+  { label: "For clinics in other countries", name: "Clinics abroad: first contact", steps: ABROAD_STEPS },
+];
+
+/** Words in a sequence that only make sense to a Nigerian clinic (₦ prices, "clinics in Nigeria") */
+const NIGERIA_ONLY = /₦|\bnaira\b|\bclinics in nigeria\b/i;
 
 const SEQ_TONE: Record<SeqStatus, "green" | "amber" | "neutral"> = {
   active: "green",
@@ -289,12 +350,15 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
     steps: Step[];
   } | null>(null);
   const [testTo, setTestTo] = useState(defaultTestTo ?? "");
+  // The test goes as a clinic in this country would get it
+  const [testCountry, setTestCountry] = useState(HOME_COUNTRY);
   useEffect(() => {
     if (!testTo && data?.connection.address) setTestTo(data.connection.address);
   }, [data?.connection.address, testTo]);
 
   // Adding clinics
   const [enrollSeq, setEnrollSeq] = useState("");
+  const [enrollCountry, setEnrollCountry] = useState("");
   const [enrollCity, setEnrollCity] = useState("");
   const [enrollLimit, setEnrollLimit] = useState(50);
   useEffect(() => {
@@ -331,12 +395,35 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
   }
 
   const s = data.settings;
+  // Adding clinics: the country first, then a city in it
+  const enrollCities = enrollCountry
+    ? data.eligible.cities.filter((c) => c.country === enrollCountry)
+    : data.eligible.cities;
   const eligibleHere = enrollCity
-    ? (data.eligible.cities.find((c) => c.name === enrollCity)?.count ?? 0)
-    : data.eligible.total;
+    ? (enrollCities.find((c) => c.name === enrollCity)?.count ?? 0)
+    : enrollCountry
+      ? (data.eligible.countries.find((c) => c.name === enrollCountry)?.count ?? 0)
+      : data.eligible.total;
+  const manyCountries =
+    data.eligible.countries.length > 1 ||
+    data.eligible.countries.some((c) => c.name !== HOME_COUNTRY);
+  // Clinics outside Nigeria in what would be added
+  const addingAbroad = enrollCountry
+    ? enrollCountry !== HOME_COUNTRY
+    : data.eligible.countries.some((c) => c.name !== HOME_COUNTRY);
+  const enrollSequence = data.sequences.find((q) => q._id === enrollSeq);
+  const nigeriaWords =
+    addingAbroad &&
+    Boolean(
+      enrollSequence?.steps.some((step) =>
+        NIGERIA_ONLY.test(`${step.subject} ${step.body}`),
+      ),
+    );
   const activeSequences = data.sequences.filter(
     (q) => q.status === "active",
   ).length;
+  const cityLabel = (city: string, country: string) =>
+    country && country !== HOME_COUNTRY ? `${city}, ${country}` : city;
 
   const saveEditing = (status?: SeqStatus) =>
     editing &&
@@ -403,16 +490,30 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                 audience="clinic"
                 hours={s}
               />{" "}
-              {!data.today.weekday
-                ? "Not a sending day."
-                : data.today.windowOpen
-                  ? ""
-                  : `Outside ${clockLabel(s.windowStart)}–${clockLabel(s.windowEnd)}, so nothing goes out now.`}
+              {data.today.abroadOpen && !data.today.windowOpen
+                ? "Clinics abroad are in their working hours now."
+                : !data.today.weekday
+                  ? data.abroad.waiting
+                    ? "Not a sending day in Nigeria."
+                    : "Not a sending day."
+                  : data.today.windowOpen
+                    ? ""
+                    : data.abroad.waiting
+                      ? `Outside ${clockLabel(s.windowStart)}–${clockLabel(s.windowEnd)} Lagos time, so nothing goes to Nigerian clinics now.`
+                      : `Outside ${clockLabel(s.windowStart)}–${clockLabel(s.windowEnd)}, so nothing goes out now.`}
             </span>
           </p>
           {s.sendingOn && activeSequences === 0 && (
             <p className="text-xs text-amber-700 dark:text-amber-300">
               No sequence is set to Sending yet, so nothing will go out.
+            </p>
+          )}
+          {data.abroad.needsAddress && (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              {data.abroad.waiting} clinic{data.abroad.waiting === 1 ? "" : "s"}{" "}
+              outside Nigeria {data.abroad.waiting === 1 ? "is" : "are"} waiting:
+              add your business address under Sender below. Nothing goes to
+              them until it&apos;s set.
             </p>
           )}
           <p className="text-xs text-neutral-500">
@@ -465,19 +566,35 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
         description="The first email and its follow-ups. A follow-up with no subject replies in the same thread. Any reply stops the rest."
         actions={
           !editing && (
-            <button
-              type="button"
-              className={softButtonClass}
-              onClick={() =>
-                setEditing({
-                  name: "Clinics: first contact",
-                  status: "draft",
-                  steps: DEFAULT_STEPS,
-                })
-              }
-            >
-              <Plus className="mr-1.5 h-4 w-4" /> New sequence
-            </button>
+            // Two starting points: Nigeria (₦ prices), or other countries (no prices, {country})
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className={softButtonClass}>
+                  <Plus className="mr-1.5 h-4 w-4" /> New sequence
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60 rounded-xl">
+                {STARTERS.map((starter) => (
+                  <DropdownMenuItem
+                    key={starter.label}
+                    onClick={() => {
+                      setEditing({
+                        name: starter.name,
+                        status: "draft",
+                        steps: starter.steps,
+                      });
+                      setTestCountry(
+                        starter.steps === ABROAD_STEPS
+                          ? (data.eligible.countries.find((c) => c.name !== HOME_COUNTRY)?.name ?? "Ghana")
+                          : HOME_COUNTRY,
+                      );
+                    }}
+                  >
+                    {starter.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )
         }
       >
@@ -510,10 +627,22 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
               </select>
             </div>
             <p className="text-xs text-neutral-500">
-              Fill-ins: <code>{"{clinic_name}"}</code> and{" "}
-              <code>{"{city}"}</code>. Your signature and the &ldquo;reply
-              stop&rdquo; line are added under every email.
+              Fill-ins: <code>{"{clinic_name}"}</code>,{" "}
+              <code>{"{city}"}</code> and <code>{"{country}"}</code>. Your
+              signature and the &ldquo;reply stop&rdquo; line are added under
+              every email, and your business address under emails to clinics
+              outside Nigeria.
             </p>
+            {editing.steps.some((step) =>
+              NIGERIA_ONLY.test(`${step.subject} ${step.body}`),
+            ) && (
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                This sequence mentions Naira prices or &ldquo;clinics in
+                Nigeria&rdquo;: use it for Nigerian clinics only. Start a
+                sequence &ldquo;For clinics in other countries&rdquo; for the
+                rest.
+              </p>
+            )}
             {editing.steps.map((step, i) => (
               <div
                 key={i}
@@ -639,6 +768,19 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                   aria-label="Send the test to"
                   className={cn(fieldClass, "h-9 w-60 py-1 text-sm")}
                 />
+                <select
+                  value={testCountry}
+                  onChange={(e) => setTestCountry(e.target.value)}
+                  aria-label="Send the test as a clinic in"
+                  title="The test fills in {country} and {city} as a clinic there would see them"
+                  className={cn(fieldClass, "h-9 w-auto py-1 text-sm")}
+                >
+                  {OUTREACH_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.name}>
+                      As a clinic in {c.name}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   className={softButtonClass}
@@ -650,6 +792,7 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                       const res = await sendTest({
                         sequenceId: editing.id!,
                         to: testTo,
+                        country: testCountry,
                       });
                       toast.success(
                         `Sent ${res.sent} test email${res.sent === 1 ? "" : "s"} to ${testTo}`,
@@ -778,16 +921,40 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                 </option>
               ))}
             </select>
+            {manyCountries && (
+              <select
+                value={enrollCountry}
+                onChange={(e) => {
+                  setEnrollCountry(e.target.value);
+                  setEnrollCity("");
+                }}
+                aria-label="Country"
+                className={cn(fieldClass, "h-9 w-auto py-1")}
+              >
+                <option value="">All countries ({data.eligible.total})</option>
+                {data.eligible.countries.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name} ({c.count})
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               value={enrollCity}
               onChange={(e) => setEnrollCity(e.target.value)}
               aria-label="City"
               className={cn(fieldClass, "h-9 w-auto py-1")}
             >
-              <option value="">All cities ({data.eligible.total})</option>
-              {data.eligible.cities.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name} ({c.count})
+              <option value="">
+                All cities (
+                {enrollCountry
+                  ? (data.eligible.countries.find((c) => c.name === enrollCountry)?.count ?? 0)
+                  : data.eligible.total}
+                )
+              </option>
+              {enrollCities.map((c) => (
+                <option key={`${c.name}|${c.country}`} value={c.name}>
+                  {enrollCountry ? c.name : cityLabel(c.name, c.country)} ({c.count})
                 </option>
               ))}
             </select>
@@ -809,8 +976,13 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
               disabled={busy !== null || !enrollSeq || eligibleHere === 0}
               onClick={() =>
                 run("enroll", async () => {
+                  // A city picked under "All countries" keeps its own country (two Kingstons)
+                  const country =
+                    enrollCountry ||
+                    (enrollCity ? enrollCities.find((c) => c.name === enrollCity)?.country : undefined);
                   const res = await enroll({
                     sequenceId: enrollSeq,
+                    ...(country ? { country } : {}),
                     ...(enrollCity ? { city: enrollCity } : {}),
                     limit: enrollLimit,
                   });
@@ -826,6 +998,22 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
               Add {Math.min(eligibleHere, enrollLimit)} clinic
               {Math.min(eligibleHere, enrollLimit) === 1 ? "" : "s"}
             </button>
+            {nigeriaWords && (
+              <p className="w-full text-xs text-amber-700 dark:text-amber-300">
+                &ldquo;{enrollSequence?.name}&rdquo; mentions Naira prices or
+                &ldquo;clinics in Nigeria&rdquo;
+                {enrollCountry ? `, but these clinics are in ${enrollCountry}` : ", and some of these clinics are outside Nigeria"}
+                . Choose a sequence written for other countries
+                {enrollCountry ? "" : ", or choose Nigeria above"}.
+              </p>
+            )}
+            {addingAbroad && !s.postalAddress.trim() && (
+              <p className="w-full text-xs text-amber-700 dark:text-amber-300">
+                Clinics outside Nigeria need your business address under their
+                emails (US and Canadian law ask for one). Add it under Sender
+                below first.
+              </p>
+            )}
           </div>
         )}
       </Panel>
@@ -935,7 +1123,7 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                     </StatusBadge>
                   </p>
                   <p className="text-xs text-neutral-500">
-                    {e.email} · {e.city} ·{" "}
+                    {e.email} · {cityLabel(e.city, e.country)} ·{" "}
                     {seqName.get(e.sequenceId) ?? "Sequence"} · {e.sentSteps}{" "}
                     sent
                     {e.status === "active" && e.nextSendAt
@@ -981,10 +1169,17 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                 limit never goes above this.
               </p>
               <p>
-                Sending hours: emails only go out between these times (Lagos
-                time) on the days ticked, spread evenly across the hours.
-                Clinic and employer emails both follow them. Business mornings
-                usually get the most replies.
+                Sending hours: emails only go out between these times on the
+                days ticked, spread evenly across the hours. They are each
+                clinic&apos;s own local time: Lagos time for Nigerian clinics
+                (and every employer), London time for a clinic in London, and
+                so on. Business mornings usually get the most replies.
+              </p>
+              <p>
+                Business address: goes under every email to a clinic outside
+                Nigeria. US and Canadian law ask for a postal address in
+                business emails, and it shows clinics abroad you&apos;re a real
+                company.
               </p>
               <p>
                 The limit is shared by clinic and employer emails. Start slowly:
@@ -1014,6 +1209,7 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                     windowStart: form.windowStart,
                     windowEnd: form.windowEnd,
                     sendDays: form.sendDays,
+                    postalAddress: form.postalAddress,
                   }),
                 "Saved",
               );
@@ -1024,7 +1220,7 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
               <p className="text-sm font-medium text-rh-ink dark:text-white">
                 Sending hours{" "}
                 <span className="font-normal text-neutral-500">
-                  (Lagos time) · now {sendingHoursLabel(form)}
+                  (each clinic&apos;s local time) · now {sendingHoursLabel(form)}
                 </span>
               </p>
               <div className="flex flex-wrap items-end gap-3">
@@ -1137,6 +1333,22 @@ export function OutreachSender({ defaultTestTo }: { defaultTestTo?: string }) {
                 rows={3}
                 value={form.optOut}
                 onChange={(e) => setForm({ ...form, optOut: e.target.value })}
+                className={textareaFieldClass}
+              />
+            </label>
+            <label className="space-y-1 text-sm text-rh-ink dark:text-white sm:col-span-2">
+              Business address{" "}
+              <span className="font-normal text-neutral-500">
+                (added under emails to clinics outside Nigeria; needed before
+                any are added)
+              </span>
+              <textarea
+                rows={2}
+                value={form.postalAddress}
+                onChange={(e) =>
+                  setForm({ ...form, postalAddress: e.target.value })
+                }
+                placeholder="Company name, street, city, country"
                 className={textareaFieldClass}
               />
             </label>

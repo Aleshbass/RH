@@ -39,7 +39,7 @@ const inboxErrorRef = makeFunctionReference<"mutation", { error: string }, null>
 const guardRef = makeFunctionReference<"query", Record<string, never>, { adminId: Id<"users"> }>("outreach:adminGuard");
 const testRef = makeFunctionReference<
   "query",
-  { sequenceId: Id<"outreachSequences">; leadId?: Id<"outreachLeads"> },
+  { sequenceId: Id<"outreachSequences">; leadId?: Id<"outreachLeads">; country?: string },
   { fromName: string; emails: { subject: string; text: string }[] }
 >("outreachSend:testPayload");
 
@@ -245,16 +245,19 @@ export const sendOne = internalAction({
   },
 });
 
-/** Admin › Send emails › Send me a test: every email of a sequence, to one address, now. */
+/**
+ * Admin › Send emails › Send me a test: every email of a sequence, to one address, now. `country`:
+ * as a clinic there would get it (its fill-ins, and the business address outside Nigeria).
+ */
 export const adminSendTest = action({
-  args: { sequenceId: v.id("outreachSequences"), to: v.string(), leadId: v.optional(v.id("outreachLeads")) },
+  args: { sequenceId: v.id("outreachSequences"), to: v.string(), leadId: v.optional(v.id("outreachLeads")), country: v.optional(v.string()) },
   handler: async (ctx, args): Promise<{ sent: number }> => {
     await ctx.runQuery(guardRef, {});
     const cfg = config();
     if (!cfg) throw new ConvexError("Connect the inbox first: OUTREACH_SMTP_USER and OUTREACH_SMTP_PASS on Convex.");
     const to = args.to.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new ConvexError("Type the email address to send the test to.");
-    const payload = await ctx.runQuery(testRef, { sequenceId: args.sequenceId, leadId: args.leadId });
+    const payload = await ctx.runQuery(testRef, { sequenceId: args.sequenceId, leadId: args.leadId, country: args.country });
     let sent = 0;
     for (const email of payload.emails) {
       try {
