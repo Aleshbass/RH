@@ -27,7 +27,7 @@ import { bookingLine } from "./careQueue";
 import { isAccountSuspended } from "./helpers/accountSuspension";
 import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { noteCareLinkForWellbeing } from "./wellbeing";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { normalizePhone } from "./helpers/partnerShared";
 import { patientsByPhone } from "./helpers/whatsappLink";
 import { ensureUserNumbers, findUserByRehabifyId } from "./helpers/rehabifyIds";
@@ -35,7 +35,7 @@ import { matchesRehabifyId, parseRehabifyId } from "./helpers/rehabifyIdFormat";
 import { issueReceipt } from "./helpers/receipts";
 import { loadTariffs } from "./helpers/rehabifyPricing";
 import { prepaidSessionsUsed } from "./helpers/prepaidCare";
-import { isIndependentPractice, isPhysioNetworkEligible } from "./physioSetup";
+import { isIndependentPractice, isPhysioNetworkEligible, servesRehabifyNetwork } from "./physioSetup";
 import { isRehabifyCare } from "./rehabifyFollowUps";
 import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId } from "../lib/rehabify-services";
 
@@ -855,16 +855,6 @@ const PAY_METHOD_LABEL: Record<Doc<"prepaidCare">["method"], string> = { bank_tr
 const MAX_PREPAID_SESSIONS = 30;
 const MAX_PREPAID_KOBO = 10_000_000 * 100; // ₦10m
 
-/** The physio's Rehabify services they can actually be booked for (video, or home visits where they cover an area). */
-async function physioOffersService(ctx: QueryCtx, physioId: Id<"users">, serviceId: string) {
-  if (!(await isPhysioNetworkEligible(ctx, physioId))) return false;
-  const profile = await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", physioId)).first();
-  const service = getService(serviceId);
-  if (!profile || !service) return false;
-  if (service.mode === "virtual") return profile.offersOnlineSessions !== false;
-  return Boolean(profile.offersInPersonSessions) && (profile.coveredZoneIds ?? []).length > 0;
-}
-
 /** The patient's physios who see them as Rehabify Care (sessions billed through Rehabify). */
 async function rehabifyPhysiosOf(ctx: QueryCtx, patientId: Id<"users">) {
   const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", patientId)).take(50);
@@ -953,11 +943,6 @@ export const recordPrepaidSessions = mutation({
     const { tariffs } = await loadTariffs(ctx);
     if (!tariffs[args.serviceId].active) throw new ConvexError("That service is switched off in Pricing.");
     const service = getService(args.serviceId)!;
-    if (!(await physioOffersService(ctx, physio._id, args.serviceId))) {
-      throw new ConvexError(
-        `${personName(physio, "This physio")} doesn't offer ${service.mode === "home" ? "home visits" : "video sessions"} on Rehabify right now, so they couldn't book these. Choose another service or physio.`
-      );
-    }
     if (!Number.isInteger(args.sessions) || args.sessions < 1 || args.sessions > MAX_PREPAID_SESSIONS) {
       throw new ConvexError(`Sessions must be a whole number from 1 to ${MAX_PREPAID_SESSIONS}.`);
     }
@@ -968,6 +953,10 @@ export const recordPrepaidSessions = mutation({
     const paidAt = Date.parse(`${args.paidOn}T12:00:00+01:00`);
     const now = Date.now();
     if (!Number.isFinite(paidAt) || paidAt > now + DAY || paidAt < now - 366 * DAY) throw new ConvexError("The payment date must be within the last year.");
+
+    // The money is already in, so it is always recorded. What would stop the physio booking these
+    // is fixed when it safely can be (the patient's area added to their home-visit areas), or named.
+    const { addedArea, warning } = await readyToBook(ctx, physio, patient, args.serviceId);
 
     const creditId = await ctx.db.insert("prepaidCare", {
       patientId: patient._id,
@@ -1031,9 +1020,88 @@ export const recordPrepaidSessions = mutation({
         buttonUrl: appLink(link),
       });
     }
-    return { ok: true, creditId, amountLabel: naira };
+    return { ok: true, creditId, amountLabel: naira, addedArea, warning };
   },
 });
+
+/**
+ * Before prepaid sessions are recorded: can this physio book them? Home visits are booked by travel
+ * area, and many physios have home visits on with no areas ticked (sign-up turns them on without
+ * asking). When the physio offers home visits, the patient's area is added to theirs and they're
+ * told, so they can book straight away. Anything else that would stop them is named for the admin.
+ * Working hours are not checked here: the physio picks a time when they book.
+ */
+async function readyToBook(
+  ctx: MutationCtx,
+  physio: Doc<"users">,
+  patient: Doc<"users">,
+  serviceId: string
+): Promise<{ addedArea: string | null; warning: string | null }> {
+  const service = getService(serviceId);
+  const name = personName(physio, "This physio");
+  const patientName = personName(patient, "the patient");
+  const saved = "The payment is saved; they can book once that's fixed.";
+  if (!service) return { addedArea: null, warning: null };
+  const profile = await ctx.db.query("physiotherapistProfiles").withIndex("by_user_id", (q) => q.eq("userId", physio._id)).first();
+  if (!profile) return { addedArea: null, warning: `${name} hasn't finished their profile. ${saved}` };
+  if (!servesRehabifyNetwork(profile)) {
+    const why = profile.clinicId ? "works under a clinic" : "is set to see only their own patients";
+    return { addedArea: null, warning: `${name} ${why}, so they can't take Rehabify bookings. ${saved}` };
+  }
+  if (!(await isPhysioNetworkEligible(ctx, physio._id))) {
+    const approval = await ctx.db.query("accountApprovalStatus").withIndex("by_user_id", (q) => q.eq("userId", physio._id)).first();
+    const why =
+      isAccountSuspended(physio)
+        ? "their account is suspended"
+        : approval?.status !== "approved"
+          ? "they aren't approved yet"
+          : profile.isAvailableOnMarketplace === false
+            ? "they're hidden from Find a Physio"
+            : "their profile setup isn't complete";
+    return { addedArea: null, warning: `${name} can't take Rehabify bookings right now: ${why}. ${saved}` };
+  }
+  if (service.mode === "virtual") {
+    return profile.offersOnlineSessions === false
+      ? { addedArea: null, warning: `${name} has video sessions switched off in their Marketplace settings. ${saved}` }
+      : { addedArea: null, warning: null };
+  }
+  if (!profile.offersInPersonSessions) {
+    return { addedArea: null, warning: `${name} has home visits switched off in their Marketplace settings. ${saved}` };
+  }
+
+  const facts = await patientFacts(ctx, patient);
+  const zones = (await ctx.db.query("travelZones").collect()).filter((z) => z.active);
+  const zone = facts.area
+    ? zoneForArea(zones, facts.city ?? facts.state ?? "", facts.area) ?? (facts.state ? zoneForArea(zones, facts.state, facts.area) : null)
+    : null;
+  const covered = profile.coveredZoneIds ?? [];
+  if (!zone) {
+    return {
+      addedArea: null,
+      warning: covered.length
+        ? null
+        : `${name} hasn't chosen any home-visit areas and ${patientName}'s area isn't on their record, so we couldn't add it. Add their area (Edit details), or ask ${physio.firstName || name} to tick it in Settings › Marketplace. ${saved}`,
+    };
+  }
+  if (covered.includes(zone._id)) return { addedArea: null, warning: null };
+
+  await ctx.db.patch(profile._id, { coveredZoneIds: [...covered, zone._id] });
+  const settings = "/dashboard/physiotherapist/settings/marketplace";
+  await insertNotification(ctx, {
+    userId: physio._id,
+    type: "marketplace_zones_review",
+    priority: "medium",
+    status: "pending",
+    payload: {
+      title: `${zone.name} added to your home-visit areas`,
+      body: `So you can book ${patientName}'s home visits, we added ${zone.name} to the areas you travel to. Change your areas any time in Settings › Marketplace.`,
+      link: settings,
+      data: { actionUrl: settings },
+    },
+    createdAt: Date.now(),
+  });
+  return { addedArea: zone.name, warning: null };
+}
 
 /** Undo a payment recorded by mistake. Only while none of its sessions has been booked. */
 export const cancelPrepaidSessions = mutation({

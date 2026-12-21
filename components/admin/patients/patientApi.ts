@@ -251,7 +251,7 @@ export const patientApi = {
       reference?: string
       note?: string
     },
-    { ok: boolean; amountLabel: string }
+    { ok: boolean; amountLabel: string; addedArea: string | null; warning: string | null }
   >('adminPatients:recordPrepaidSessions'),
   cancelPrepaidSessions: makeFunctionReference<'mutation', { creditId: Id<'prepaidCare'>; reason: string }, { ok: boolean }>(
     'adminPatients:cancelPrepaidSessions'

@@ -175,9 +175,18 @@ function RecordPayment({ record, data, onDone }: { record: PatientRecord; data: 
         note: note.trim() || undefined,
       })
       playSound('success')
-      toast.success(`${result.amountLabel} recorded`, {
-        description: `${physioName} can now book ${count} session${count === 1 ? '' : 's'} with no payment step.${record.email ? ' Their receipt is on its way.' : ''}`,
-      })
+      const receipt = record.email ? ' Their receipt is on its way.' : ''
+      if (result.warning) {
+        // Recorded, but the physio can't book them until this is fixed
+        toast.warning(`${result.amountLabel} recorded, but ${physioName} can't book these yet`, { description: result.warning, duration: 20_000 })
+      } else {
+        toast.success(`${result.amountLabel} recorded`, {
+          description: `${physioName} can now book ${count} session${count === 1 ? '' : 's'} with no payment step.${
+            result.addedArea ? ` We added ${result.addedArea} to their home-visit areas so they can.` : ''
+          }${receipt}`,
+          duration: result.addedArea ? 12_000 : undefined,
+        })
+      }
       onDone()
     } catch (error) {
       playSound('error')
