@@ -83,7 +83,9 @@ async function world(opts: { whatsapp?: boolean; demo?: boolean; phone?: string 
       startedAt: DAYTIME,
       lastActiveAt: DAYTIME,
     });
-    for (const type of ["health_data", "share_with_clinician", "share_outcome_with_hmo", ...(opts.whatsapp === false ? [] : ["whatsapp_followup"])] as const) {
+    const types: ("health_data" | "share_with_clinician" | "share_outcome_with_hmo" | "whatsapp_followup")[] = ["health_data", "share_with_clinician", "share_outcome_with_hmo"];
+    if (opts.whatsapp !== false) types.push("whatsapp_followup");
+    for (const type of types) {
       await ctx.db.insert("careConsents", { type, version: "v1", sessionId, orgId, patientId, grantedAt: DAYTIME });
     }
     return { versionId, patientId, sessionId };
