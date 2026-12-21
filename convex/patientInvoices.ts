@@ -718,7 +718,8 @@ async function makeSessions(ctx: MutationCtx, invoice: Invoice) {
       greetingName: physio.firstName,
       heading: "Prepaid sessions to book",
       paragraphs: [
-        `${patientName} has paid Rehabify (invoice ${invoice.invoiceNumber}) for ${what} with you.`,
+        // Nothing about how much or how they paid: billing stays with the care team (owner, 21 Dec 2026)
+        `${patientName} has paid for ${what} with you.`,
         "Book each one from their record. They're confirmed straight away, with no payment step, and you're paid your usual payout once each session is done.",
       ],
       buttonLabel: "Open their record",

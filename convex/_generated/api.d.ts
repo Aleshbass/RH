@@ -407,6 +407,7 @@ import type * as partnerWebhooks from "../partnerWebhooks.js";
 import type * as partnerWidget from "../partnerWidget.js";
 import type * as partners from "../partners.js";
 import type * as patientInvitations from "../patientInvitations.js";
+import type * as patientInvoices from "../patientInvoices.js";
 import type * as patientJoin from "../patientJoin.js";
 import type * as patients from "../patients.js";
 import type * as paymentMode from "../paymentMode.js";
@@ -911,6 +912,7 @@ declare const fullApi: ApiFromModules<{
   partnerWidget: typeof partnerWidget;
   partners: typeof partners;
   patientInvitations: typeof patientInvitations;
+  patientInvoices: typeof patientInvoices;
   patientJoin: typeof patientJoin;
   patients: typeof patients;
   paymentMode: typeof paymentMode;
