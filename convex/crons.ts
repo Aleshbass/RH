@@ -73,6 +73,9 @@ crons.daily(
   {}
 );
 
+// Admin invoices to patients (patientInvoices.ts): due-soon, due-today and late reminders, 9:00 WAT
+crons.daily("patient-invoice-reminders", { hourUTC: 8, minuteUTC: 0 }, internal.patientInvoices.runInvoiceReminders, {});
+
 // Send invoice payment reminders daily at 9:00 UTC (10:00 AM WAT)
 crons.daily(
   "send-invoice-payment-reminders",

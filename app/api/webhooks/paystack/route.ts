@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { makeFunctionReference } from 'convex/server'
 import crypto from 'crypto'
 import { log } from '@/lib/monitoring/logger'
 import { ErrorTracker } from '@/lib/monitoring/sentry'
@@ -26,8 +27,11 @@ import { SERVER_SECRET_HEADER } from '@/app/api/emails/_auth'
  * PAYSTACK_SECRET_KEY, so Vercel and Convex must hold the same key (same account and mode).
  */
 
-const OUR_PREFIXES = ['JOYREV_', 'JOY_', 'MKT_', 'VERIFICATION_', 'LEARNC_', 'LEARN_', 'FLEX_', 'CLINICSUB_', 'PHYSIOPRO_', 'INV_', 'CLN_', 'PHY_', 'RH_']
+const OUR_PREFIXES = ['PINV_', 'JOYREV_', 'JOY_', 'MKT_', 'VERIFICATION_', 'LEARNC_', 'LEARN_', 'FLEX_', 'CLINICSUB_', 'PHYSIOPRO_', 'INV_', 'CLN_', 'PHY_', 'RH_']
 const INVOICE_PREFIXES = ['INV_', 'CLN_', 'PHY_', 'RH_']
+const recordPatientInvoiceWebhook = makeFunctionReference<'mutation', { rawBody: string; signature: string }, unknown>(
+    'patientInvoices:recordInvoicePaystackWebhook'
+)
 const EMAIL_TIMEOUT_MS = 10_000
 
 const startsWithAny = (reference: string, prefixes: string[]) => prefixes.some((prefix) => reference.startsWith(prefix))
@@ -290,6 +294,17 @@ async function handlePaymentSuccess(data: {
             })
             log.info('Physio Pro payment processed', {
                 action: 'paystack_physio_pro_payment',
+                metadata: { reference, result },
+            })
+            return
+        }
+
+        // Admin invoices to patients (PINV_ references, convex/patientInvoices.ts): Convex re-verifies
+        // the signature, records the payment once per reference and, paid in full, makes the sessions
+        if (reference.startsWith('PINV_')) {
+            const result = await convex.mutation(recordPatientInvoiceWebhook, { rawBody, signature })
+            log.info('Patient invoice payment processed', {
+                action: 'paystack_patient_invoice_payment',
                 metadata: { reference, result },
             })
             return

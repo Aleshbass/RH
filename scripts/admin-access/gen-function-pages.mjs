@@ -38,6 +38,8 @@ const FULL_ONLY = [
   'learnAdmins:cancelInvite',
   // Signs in as someone else: full admins only
   'adminViewAs:createViewAsLink',
+  // The bank account printed on every patient invoice (where families send money): full admins only
+  'patientInvoices:saveBankDetails',
   // Money routing decides which bank account Rehabify's revenue is paid to: full admins only
   // (adminRoutingAccess is the check inside the account look-up and save actions)
   'paystackRouting:adminGetRouting',

@@ -851,12 +851,12 @@ export const createPatient = mutation({
 });
 
 const PAY_METHOD = v.union(v.literal("bank_transfer"), v.literal("cash"), v.literal("pos"));
-const PAY_METHOD_LABEL: Record<Doc<"prepaidCare">["method"], string> = { bank_transfer: "Bank transfer", cash: "Cash", pos: "Card at POS" };
+const PAY_METHOD_LABEL: Record<Doc<"prepaidCare">["method"], string> = { bank_transfer: "Bank transfer", cash: "Cash", pos: "Card at POS", paystack: "Paid online" };
 const MAX_PREPAID_SESSIONS = 30;
 const MAX_PREPAID_KOBO = 10_000_000 * 100; // ₦10m
 
 /** The patient's physios who see them as Rehabify Care (sessions billed through Rehabify). */
-async function rehabifyPhysiosOf(ctx: QueryCtx, patientId: Id<"users">) {
+export async function rehabifyPhysiosOf(ctx: QueryCtx, patientId: Id<"users">) {
   const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", patientId)).take(50);
   const ids = [...new Set(rels.filter((r) => r.status === "active" && !r.clinicId).map((r) => r.physiotherapistId))];
   const out: { physioId: Id<"users">; name: string }[] = [];
@@ -1031,7 +1031,7 @@ export const recordPrepaidSessions = mutation({
  * told, so they can book straight away. Anything else that would stop them is named for the admin.
  * Working hours are not checked here: the physio picks a time when they book.
  */
-async function readyToBook(
+export async function readyToBook(
   ctx: MutationCtx,
   physio: Doc<"users">,
   patient: Doc<"users">,

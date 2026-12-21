@@ -25,6 +25,9 @@ import type { Id } from "./_generated/dataModel";
 import { paystackEvidence } from "./payments";
 
 // By name: the generated api type is at TypeScript's depth limit (TS2589)
+const patientInvoicePaidRef = makeFunctionReference<"mutation", { reference: string; amountKobo: number; currency: string }, unknown>(
+  "patientInvoices:completeVerifiedInvoicePayment"
+);
 const flexCompleteRef = makeFunctionReference<"mutation", { reference: string; amountKobo: number; currency: string; channel?: string }, unknown>(
   "exercisePrograms:completeVerifiedFlexPayment"
 );
@@ -54,7 +57,10 @@ const PER_KIND = 12;
 const BATCH = 6;
 
 type Check =
-  | { kind: "joy_booking" | "joy_review" | "learn" | "invoice" | "flex" | "physio_pro" | "clinic_invoice" | "clinic_card_check"; reference: string }
+  | {
+      kind: "joy_booking" | "joy_review" | "learn" | "invoice" | "flex" | "physio_pro" | "clinic_invoice" | "clinic_card_check" | "patient_invoice";
+      reference: string;
+    }
   | { kind: "marketplace"; reference: string; bookingId: Id<"marketplaceBookings"> };
 
 /** When a Rehabify reference (…_<milliseconds>) was started, or null. */
@@ -176,6 +182,19 @@ export const unconfirmedCheckouts = internalQuery({
     }
     add(cardChecks);
 
+    // Admin invoices to patients (patientInvoices.ts): checkouts started for unpaid invoices
+    const patientInvoiceRefs: Check[] = [];
+    for (const status of ["sent", "part_paid"] as const) {
+      const invoices = await ctx.db.query("patientInvoices").withIndex("by_status_due", (q) => q.eq("status", status)).take(300);
+      for (const invoice of invoices) {
+        for (const reference of invoice.checkoutRefs ?? []) {
+          const t = startedAt(reference);
+          if (t !== null && inWindow(t)) patientInvoiceRefs.push({ kind: "patient_invoice", reference });
+        }
+      }
+    }
+    add(patientInvoiceRefs.sort((a, b) => (startedAt(b.reference) ?? 0) - (startedAt(a.reference) ?? 0)));
+
     return checks;
   },
 });
@@ -281,6 +300,9 @@ export const reconcilePaystackPayments = internalAction({
             });
             break;
           }
+          case "patient_invoice":
+            await ctx.runMutation(patientInvoicePaidRef, { reference: check.reference, amountKobo, currency });
+            break;
           case "clinic_card_check":
             await ctx.runMutation(clinicCardRef, {
               reference: check.reference,

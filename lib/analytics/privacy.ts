@@ -7,7 +7,7 @@
 
 // Patient care, private links (/v, /go, /x, /r, /track) and calls: never sent
 // care and hmo: Rehabify Care member pathway and HMO portal (tokens in URLs, health answers on screen)
-export const PRIVATE_PATHS = /^\/(?:dashboard\/patient|v|go|x|r|track|video-call|care|hmo)(?:\/|$)/
+export const PRIVATE_PATHS = /^\/(?:dashboard\/patient|v|go|x|r|track|video-call|care|hmo|invoice)(?:\/|$)/
 // Record ids, codes and tokens in a path (e.g. /patients/<id>) become ":id"
 const ID_SEGMENT = /^(?=.*\d)[A-Za-z0-9_-]{12,}$/
 

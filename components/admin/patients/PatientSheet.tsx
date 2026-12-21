@@ -18,6 +18,7 @@ import { ContactButtons, SourceTags } from './PatientBits'
 import { EditDetails } from './EditDetails'
 import { SuggestedPhysios } from './SuggestedPhysios'
 import { PaidSessions } from './PaidSessions'
+import { PatientInvoices } from '@/components/admin/invoices/PatientInvoices'
 import { JoyConversation } from './JoyConversation'
 import { NewTag } from '@/components/common/NewTag'
 import { LAST_WEEK_TAGGED_AT } from '@/lib/newFeature'
@@ -330,6 +331,11 @@ function Body({ record, onOpenPhysio }: { record: PatientRecord; onOpenPhysio: (
             <p className="mb-2 text-sm font-semibold text-rh-ink dark:text-white">{record.physios.length ? 'Pair with another physio' : 'Suggested physios'}</p>
             <SuggestedPhysios record={record} onOpenPhysio={onOpenPhysio} />
           </div>
+        </Section>
+
+        {/* Bill them before their sessions: paid in full, it becomes Paid sessions (below) */}
+        <Section title="Invoices">
+          <PatientInvoices patientId={record.userId} patientName={record.name} />
         </Section>
 
         {/* What they paid Rehabify outside the app: sessions their physio books with no payment step */}

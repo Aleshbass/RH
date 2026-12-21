@@ -260,7 +260,8 @@ export default defineSchema({
       v.literal("receipt"),
       v.literal("organisation"),
       v.literal("application"),
-      v.literal("case")
+      v.literal("case"),
+      v.literal("invoice") // RH-INV: admin invoices to patients (schema/care.ts patientInvoices)
     ),
     next: v.number(),
   }).index("by_kind", ["kind"]),
@@ -4352,10 +4353,11 @@ export default defineSchema({
     serviceId: v.string(), // lib/rehabify-services.ts BookableServiceId
     sessionsPaid: v.number(),
     amountPaidKobo: v.number(),
-    method: v.union(v.literal("bank_transfer"), v.literal("cash"), v.literal("pos")),
+    method: v.union(v.literal("bank_transfer"), v.literal("cash"), v.literal("pos"), v.literal("paystack")),
     paidAt: v.number(),
     reference: v.optional(v.string()),
     note: v.optional(v.string()),
+    invoiceId: v.optional(v.id("patientInvoices")), // made when this admin invoice was paid
     status: v.union(v.literal("active"), v.literal("cancelled")),
     recordedBy: v.id("users"),
     cancelledBy: v.optional(v.id("users")),

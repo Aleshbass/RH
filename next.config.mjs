@@ -249,6 +249,16 @@ const nextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],
       },
+      // Admin invoices to patients (/invoice/<token>): the token is the key, so never cached or
+      // indexed, and no referrer leaves the page (Paystack's checkout is opened, not linked with it)
+      {
+        source: '/invoice/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
       // Rehabify Care: member links (/care/<token>) and the HMO portal carry secrets or member data.
       // Never cached, never indexed, and no referrer leaves the page (a token can't leak to another site).
       {

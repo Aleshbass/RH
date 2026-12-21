@@ -21,7 +21,7 @@
     "test:player": "node --test \"tests/learn-player/*.test.mjs\"",
     "test:api": "node --test \"tests/partner-api/*.test.mjs\"",
     "test:money": "tsx scripts/money.test.ts && tsx scripts/rehabify-pricing.test.ts",
-    "test:unit": "tsx scripts/search-filters.test.ts && tsx scripts/self-guided.test.ts && tsx scripts/wellbeing.test.ts",
+    "test:unit": "tsx scripts/search-filters.test.ts && tsx scripts/self-guided.test.ts && tsx scripts/wellbeing.test.ts && tsx scripts/invoice-math.test.ts",
     "test:convex": "vitest run",
     "api:postman": "node scripts/partner-api/build-postman.mjs",
     "test": "playwright test",

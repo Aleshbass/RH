@@ -132,6 +132,7 @@ export const PRIVATE_PATHS = [
   '/partners/portal',
   '/hmo', // Rehabify Care HMO partner portal
   '/care/', // Rehabify Care member links and sessions (carry tokens)
+  '/invoice/', // admin invoices to patients (carry tokens)
   '/organisations/hmos/thanks',
   '/server',
   '/test',

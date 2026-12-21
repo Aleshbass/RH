@@ -255,6 +255,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     icon: ReceiptText,
     items: [
       { title: 'Transactions', href: a('/transactions'), icon: ReceiptText, keywords: ['payments', 'invoices', 'patient id'] },
+      { title: 'Patient invoices', href: a('/invoices'), icon: ReceiptText, newSince: '2026-12-21T12:00:00Z', keywords: ['invoice', 'bill', 'family', 'owed', 'overdue', 'bank details', 'prepaid', 'rh-inv'] },
       { title: 'Bank transfers', href: a('/bank-transfers'), icon: Landmark, badgeKey: 'bankTransfers', keywords: ['confirm', 'manual payment'] },
       { title: 'Refunds', href: a('/refunds'), icon: RotateCcw, badgeKey: 'refunds', keywords: ['refund', 'cancellation', 'paystack', 'money back'] },
       { title: 'Marketplace revenue', href: a('/marketplace-analytics'), icon: LineChart, keywords: ['earnings', 'packages', 'analytics'] },

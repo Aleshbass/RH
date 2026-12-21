@@ -740,4 +740,70 @@ export const careTables = {
   })
     .index("by_at", ["at"])
     .index("by_provider_at", ["provider", "at"]),
+
+  // Admin invoices to patients and families for Rehabify Care sessions (owner, 21 Dec 2026;
+  // convex/patientInvoices.ts). Paid online (Paystack) or by a transfer an admin marks received;
+  // once paid in full each line becomes prepaidCare sessions with the physio. Numbers RH-INV-######.
+  patientInvoices: defineTable({
+    invoiceNumber: v.string(),
+    patientId: v.id("users"),
+    physiotherapistId: v.id("users"),
+    lines: v.array(
+      v.object({
+        serviceId: v.string(),
+        description: v.string(),
+        sessions: v.number(),
+        unitKobo: v.number(), // per session, after any package price
+        listUnitKobo: v.number(), // the price list (with travel) when it was made, to show savings
+        payoutKobo: v.number(), // what the physio is paid per session, for the margin warning
+        travelZoneId: v.optional(v.id("travelZones")),
+      })
+    ),
+    subtotalKobo: v.number(),
+    discountKobo: v.number(),
+    totalKobo: v.number(),
+    paidKobo: v.number(),
+    status: v.union(v.literal("draft"), v.literal("sent"), v.literal("part_paid"), v.literal("paid"), v.literal("void")),
+    dueAt: v.number(),
+    noteToPatient: v.optional(v.string()),
+    internalNote: v.optional(v.string()),
+    // Paystack checkouts started for it (PINV_<id>_<ms>), newest last, so a lost webhook is caught
+    // by paymentReconciliation
+    checkoutRefs: v.optional(v.array(v.string())),
+    payments: v.array(
+      v.object({
+        amountKobo: v.number(),
+        method: v.union(v.literal("paystack"), v.literal("bank_transfer"), v.literal("cash"), v.literal("pos")),
+        reference: v.optional(v.string()),
+        paidAt: v.number(),
+        recordedBy: v.optional(v.id("users")),
+        paystackMode: v.optional(v.union(v.literal("test"), v.literal("live"))),
+      })
+    ),
+    creditIds: v.optional(v.array(v.id("prepaidCare"))), // the Paid sessions made when it was paid
+    remindersSent: v.array(v.string()), // lib/invoices/invoiceMath.ts REMINDER_STAGES
+    lastReminderAt: v.optional(v.number()),
+    sentAt: v.optional(v.number()),
+    paidAt: v.optional(v.number()),
+    voidedAt: v.optional(v.number()),
+    voidReason: v.optional(v.string()),
+    voidedBy: v.optional(v.id("users")),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_patient", ["patientId", "createdAt"])
+    .index("by_status_due", ["status", "dueAt"])
+    .index("by_number", ["invoiceNumber"])
+    .index("by_created", ["createdAt"]),
+
+  // Public links to an invoice (/invoice/<token>): only the SHA-256 of each token is kept. Every
+  // send or "Copy link" makes a new one, so links sent earlier keep working until it is voided.
+  patientInvoiceLinks: defineTable({
+    invoiceId: v.id("patientInvoices"),
+    tokenHash: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_invoice", ["invoiceId"]),
 };

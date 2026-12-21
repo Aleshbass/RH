@@ -1,7 +1,7 @@
 /**
  * Permanent Rehabify IDs: RH-P-###### (patients), RH-C-###### (clinicians), RH-CL-###### (clinics).
  * Rehabify Care adds RH-O-###### (HMO organisations), RH-APP-###### (organisation applications)
- * and RH-CASE-###### (clinician cases).
+ * and RH-CASE-###### (clinician cases). Admin invoices to patients are RH-INV-######.
  * Sequential from 100001 per kind. No digit means anything (clinic, place, year, condition).
  *
  * IDs are labels for finding and reporting on people, never credentials: they are guessable,
@@ -10,7 +10,7 @@
  * Pure functions only, so the browser can import this file too.
  */
 
-export type RehabifyIdKind = "patient" | "staff" | "clinic" | "organisation" | "application" | "case";
+export type RehabifyIdKind = "patient" | "staff" | "clinic" | "organisation" | "application" | "case" | "invoice";
 
 export const ID_START = 100001;
 
@@ -21,6 +21,7 @@ export const ID_PREFIX: Record<RehabifyIdKind, string> = {
   organisation: "RH-O",
   application: "RH-APP",
   case: "RH-CASE",
+  invoice: "RH-INV",
 };
 
 /** Roles that receive an RH-C staff number. */
@@ -41,6 +42,7 @@ const PREFIX_TO_KIND: Record<string, RehabifyIdKind> = {
   RHO: "organisation",
   RHAPP: "application",
   RHCASE: "case",
+  RHINV: "invoice",
 };
 
 /**
@@ -51,7 +53,7 @@ export function parseRehabifyId(input: string | undefined | null): { kind: Rehab
   if (!input) return null;
   const compact = input.toUpperCase().replace(/[\s_-]+/g, "");
   // Longest prefixes first, so RHCASE and RHCL never read as RHC
-  const match = /^(RHCASE|RHAPP|RHCL|RHP|RHC|RHO)(\d{6,})$/.exec(compact);
+  const match = /^(RHCASE|RHAPP|RHINV|RHCL|RHP|RHC|RHO)(\d{6,})$/.exec(compact);
   if (!match) return null;
   const kind = PREFIX_TO_KIND[match[1]];
   return { kind, value: formatRehabifyId(kind, Number(match[2])) };
