@@ -59,6 +59,30 @@ export function refreshAppSetup() {
 
 let started = false;
 
+/**
+ * A service worker we can use. Some in-app browsers (old Android WebViews) have
+ * navigator.serviceWorker without getRegistration or register, and calling them threw on every
+ * page (Sentry REHABIFY-HEALTH-3H).
+ */
+function swUsable(): boolean {
+  try {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+    return Boolean(sw && typeof sw.getRegistration === 'function' && typeof sw.register === 'function');
+  } catch {
+    return false;
+  }
+}
+
+/** The site's service worker registration, or undefined (never throws). */
+function swRegistration(): Promise<ServiceWorkerRegistration | undefined> {
+  if (!swUsable()) return Promise.resolve(undefined);
+  try {
+    return navigator.serviceWorker.getRegistration('/').catch(() => undefined);
+  } catch {
+    return Promise.resolve(undefined);
+  }
+}
+
 /** Once per page load: keep the install prompt and register the service worker. */
 export function startPwa() {
   if (started || typeof window === 'undefined') return;
@@ -76,7 +100,7 @@ export function startPwa() {
   });
 
   // A tapped notification asks an open window to show its page (public/sw.js)
-  if ('serviceWorker' in navigator) {
+  if (swUsable()) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       const data = event.data as { type?: string; url?: unknown } | null;
       if (data?.type !== 'rehabify:open' || typeof data.url !== 'string') return;
@@ -89,11 +113,10 @@ export function startPwa() {
     });
   }
 
-  if ('serviceWorker' in navigator && (process.env.NODE_ENV === 'production' || process.env.NEXT_PUBLIC_ENABLE_SW === '1')) {
+  if (swUsable() && (process.env.NODE_ENV === 'production' || process.env.NEXT_PUBLIC_ENABLE_SW === '1')) {
     // Returning visitors: set things up straight away. Registering waits for the page's "load",
     // which a slow script on a weak connection can hold back for a long time.
-    navigator.serviceWorker
-      .getRegistration('/')
+    swRegistration()
       .then((reg) => {
         if (!reg) return;
         keepUpToDate(reg);
@@ -325,7 +348,7 @@ export function detectDevice(): Device {
 export function pushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
-    'serviceWorker' in navigator &&
+    swUsable() &&
     'PushManager' in window &&
     'Notification' in window
   );
@@ -358,7 +381,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 
 /** The service worker, registered if needed. Fails instead of waiting forever. */
 async function registration(): Promise<ServiceWorkerRegistration> {
-  const existing = await navigator.serviceWorker.getRegistration('/');
+  if (!swUsable()) throw new Error('This browser can’t run the offline helper');
+  const existing = await swRegistration();
   if (existing?.active) return existing;
   if (!existing) await navigator.serviceWorker.register('/sw.js', { scope: '/' });
   return withTimeout(navigator.serviceWorker.ready, 15000, 'The service worker');
@@ -416,7 +440,7 @@ export async function pushDiagnostics(): Promise<[string, string][]> {
     rows.push(['Permission (live)', 'unknown']);
   }
   try {
-    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;
+    const reg = await swRegistration();
     rows.push([
       'Service worker',
       reg ? (reg.active ? 'Active' : reg.installing ? 'Installing' : reg.waiting ? 'Waiting' : 'Registered') : 'Missing',
@@ -511,7 +535,7 @@ export async function enablePush(
 /** This device's current subscription, if notifications are already on. */
 export async function currentDevice(): Promise<SavedDevice | null> {
   if (!pushSupported() || (await livePermission()) !== 'granted') return null;
-  const reg = await navigator.serviceWorker.getRegistration('/');
+  const reg = await swRegistration();
   const subscription = await reg?.pushManager.getSubscription();
   return subscription ? toSaved(subscription) : null;
 }
@@ -519,7 +543,7 @@ export async function currentDevice(): Promise<SavedDevice | null> {
 /** Turns notifications off on this device. Returns the endpoint to forget on the server. */
 export async function disablePush(): Promise<string | null> {
   if (!pushSupported()) return null;
-  const reg = await navigator.serviceWorker.getRegistration('/');
+  const reg = await swRegistration();
   const subscription = await reg?.pushManager.getSubscription();
   if (!subscription) return null;
   const endpoint = subscription.endpoint;

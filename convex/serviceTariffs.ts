@@ -7,7 +7,7 @@
  */
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { ensureUserRole, getAuthenticatedUser } from "./auth";
+import { ensureUserRole } from "./auth";
 import {
   BOOKABLE_SERVICE_IDS,
   REHABIFY_SERVICES,
@@ -59,7 +59,15 @@ export const getCatalogue = query({
 export const getPayoutSchedule = query({
   args: {},
   handler: async (ctx) => {
-    const user = await getAuthenticatedUser(ctx);
+    // Signed out for a moment (a phone coming back from the background while its sign-in
+    // refreshes): nothing yet instead of a "Server Error" (Sentry REHABIFY-HEALTH-3F)
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+    if (!user || user.adminSuspendedAt) return null;
     if (user.role !== "physiotherapist" && user.role !== "admin") return null;
     // Physios who see only their own patients never work under Rehabify payouts
     if (user.role === "physiotherapist") {

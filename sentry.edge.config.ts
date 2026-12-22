@@ -20,6 +20,11 @@ Sentry.init({
     Sentry.consoleLoggingIntegration({ levels: ["error", "warn"] }),
   ],
 
+  // Scanners POST a made-up Next-Action header to every site (partners, docs, status) looking for
+  // the late-2025 React Server Components bug; Rehabify has no server actions and Next 15.5.9 is
+  // patched, so Next's "Failed to find Server Action" is noise (Sentry REHABIFY-HEALTH-3K)
+  ignoreErrors: [/Failed to find Server Action/],
+
   // No request bodies, cookies, auth headers, URL secrets (tokens, invite codes) or user emails/IPs
   beforeSend: (event) => scrubEvent(event),
   beforeSendTransaction: (event) => scrubEvent(event),

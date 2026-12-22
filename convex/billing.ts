@@ -893,19 +893,18 @@ export const getMyInvoices = query({
     lastPaymentStatus: v.optional(v.string()),
   })),
   handler: async (ctx, args) => {
+    // Signed out for a moment (a phone coming back from the background while its sign-in
+    // refreshes): nothing yet instead of a "Server Error" that crashed Billing
+    // (Sentry REHABIFY-HEALTH-3G). It runs again once the sign-in is back.
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throw new Error("Not authenticated");
-    }
+    if (!identity) return [];
 
     const physiotherapist = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q: any) => q.eq("clerkId", identity.subject))
       .unique();
 
-    if (!physiotherapist || physiotherapist.role !== "physiotherapist") {
-      throw new Error("Only physiotherapists can view invoices");
-    }
+    if (!physiotherapist || physiotherapist.role !== "physiotherapist") return [];
 
     // Get physiotherapist's clinic
     const physiotherapistProfile = await ctx.db

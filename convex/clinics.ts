@@ -546,6 +546,9 @@ export const getClinicInvitations = query({
     isExpired: v.boolean(),
   })),
   handler: async (ctx) => {
+    // Signed out for a moment (a phone coming back from the background while its sign-in
+    // refreshes): nothing yet instead of a "Server Error" (Sentry REHABIFY-HEALTH-37)
+    if (!(await ctx.auth.getUserIdentity())) return [];
     // The owner, or a team member whose role includes the Team page
     const { clinic } = await getClinicMember(ctx, "team");
 
