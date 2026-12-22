@@ -601,12 +601,20 @@ export const adminOverview = query({
     const statuses = ["active", "completed", "referred", "stopped"] as const;
     const counts: Record<(typeof statuses)[number], number> = { active: 0, completed: 0, referred: 0, stopped: 0 };
     const recent: Doc<"selfGuidedEnrolments">[] = [];
+    // Demo accounts (which can start the drafts) are left out of the counts, as from the table
+    const demo = new Map<Id<"users">, boolean>();
+    const isDemoPatient = async (id: Id<"users">) => {
+      if (!demo.has(id)) demo.set(id, (await ctx.db.get(id))?.isDemo === true);
+      return demo.get(id)!;
+    };
     for (const status of statuses) {
-      const rows = await ctx.db
+      const all = await ctx.db
         .query("selfGuidedEnrolments")
         .withIndex("by_status", (q) => q.eq("status", status))
         .order("desc")
         .take(300);
+      const rows = [];
+      for (const row of all) if (!(await isDemoPatient(row.patientId))) rows.push(row);
       counts[status] = rows.length;
       recent.push(...rows.slice(0, 60));
     }
