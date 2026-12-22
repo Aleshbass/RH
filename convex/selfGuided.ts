@@ -65,6 +65,14 @@ const signedOff = (settings: Settings, programme: SelfGuidedProgramme) => settin
 /** What patients can start right now. */
 const offeredProgrammes = (settings: Settings) => (settings.enabled ? SELF_GUIDED_PROGRAMMES.filter((p) => signedOff(settings, p)) : []);
 
+/**
+ * What this person can start. Demo accounts (Admin › Demo, users.isDemo) also see the drafts, even
+ * while the switch is off, so the patient side can be shown in sales demos and training films.
+ * Real patients only ever get offeredProgrammes.
+ */
+const offeredFor = (settings: Settings, user: { isDemo?: boolean } | null) =>
+  user?.isDemo ? SELF_GUIDED_PROGRAMMES : offeredProgrammes(settings);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Content helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -174,7 +182,7 @@ export const available = query({
   handler: async (ctx) => {
     const user = await currentUser(ctx);
     if (!user || user.role !== "patient") return { on: false };
-    if (offeredProgrammes(await loadSettings(ctx)).length > 0) return { on: true };
+    if (offeredFor(await loadSettings(ctx), user).length > 0) return { on: true };
     return { on: (await latestEnrolment(ctx, user._id)) !== null };
   },
 });
@@ -186,7 +194,10 @@ export const myProgramme = query({
     if (!user || user.role !== "patient") return null;
     const now = Date.now();
     const settings = await loadSettings(ctx);
-    const offered = offeredProgrammes(settings).map(programmeView);
+    const offered = offeredFor(settings, user).map(programmeView);
+    // A demo account looking at drafts nobody has signed off: the page says so
+    const signedKeys = new Set(offeredProgrammes(settings).map((p) => p.key));
+    const demoPreview = user.isDemo === true && offered.some((p) => !signedKeys.has(p.key));
     const enrolment = await latestEnrolment(ctx, user._id);
 
     let current = null;
@@ -235,6 +246,7 @@ export const myProgramme = query({
 
     return {
       offered,
+      demoPreview,
       generalChecks: GENERAL_CHECKS,
       painGuide: PAIN_GUIDE,
       stopRules: STOP_RULES,
@@ -258,7 +270,7 @@ export const start = mutation({
     const now = Date.now();
     const settings = await loadSettings(ctx);
     const programme = programmeByKey(args.key);
-    if (!programme || !offeredProgrammes(settings).some((p) => p.key === programme.key)) {
+    if (!programme || !offeredFor(settings, user).some((p) => p.key === programme.key)) {
       throw new ConvexError("This programme isn't available yet.");
     }
     const pain = Math.round(args.pain);
@@ -463,6 +475,35 @@ export const stop = mutation({
       updatedAt: now,
     });
     return { ok: true };
+  },
+});
+
+/**
+ * Demo accounts only (CLI, for demos and training films): moves a demo patient's latest programme
+ * `days` into the past, so the next weekly check-in opens without waiting a week.
+ */
+export const demoShiftDaysInternal = internalMutation({
+  args: { patientId: v.id("users"), days: v.number() },
+  handler: async (ctx, args) => {
+    const patient = await ctx.db.get(args.patientId);
+    if (!patient?.isDemo) throw new ConvexError("Only for demo accounts.");
+    const days = Math.round(args.days);
+    if (!Number.isFinite(days) || days < 1 || days > 21) throw new ConvexError("Choose 1 to 21 days.");
+    const enrolment = await latestEnrolment(ctx, patient._id);
+    if (!enrolment) throw new ConvexError("This demo patient isn't on a programme.");
+    const shift = days * DAY_MS;
+    await ctx.db.patch(enrolment._id, {
+      startedAt: enrolment.startedAt - shift,
+      phaseStartedAt: enrolment.phaseStartedAt - shift,
+      ...(enrolment.lastCheckInAt ? { lastCheckInAt: enrolment.lastCheckInAt - shift } : {}),
+      ...(enrolment.endedAt ? { endedAt: enrolment.endedAt - shift } : {}),
+    });
+    const checkIns = await ctx.db
+      .query("selfGuidedCheckIns")
+      .withIndex("by_enrolment", (q) => q.eq("enrolmentId", enrolment._id))
+      .take(50);
+    for (const row of checkIns) await ctx.db.patch(row._id, { createdAt: row.createdAt - shift });
+    return { shiftedDays: days, checkIns: checkIns.length };
   },
 });
 

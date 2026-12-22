@@ -562,6 +562,9 @@ export const wipeExtrasStep = internalMutation({
     await del(await ctx.db.query("patientReferralCodes").withIndex("by_user", (q) => q.eq("userId", id)).take(5));
     await del(await ctx.db.query("promoRedemptions").withIndex("by_patient", (q) => q.eq("patientId", id)).take(50));
     await del(await ctx.db.query("adminSecurity").withIndex("by_user", (q) => q.eq("userId", id)).take(5));
+    // Self-guided programmes started during a demo (demo accounts can start the drafts)
+    await del(await ctx.db.query("selfGuidedCheckIns").withIndex("by_patient", (q) => q.eq("patientId", id)).take(100));
+    await del(await ctx.db.query("selfGuidedEnrolments").withIndex("by_patient", (q) => q.eq("patientId", id)).take(20));
     for (const r of await ctx.db.query("marketplaceReviews").withIndex("by_patient", (q) => q.eq("patientId", id)).take(50)) {
       await del(await ctx.db.query("reviewReports").withIndex("by_review", (q) => q.eq("reviewId", r._id)).take(50));
     }

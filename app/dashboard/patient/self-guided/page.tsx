@@ -119,6 +119,11 @@ function Choose({ data }: { data: MyProgramme }) {
         )
       ) : (
         <>
+          {data.demoPreview && (
+            <p className="rounded-2xl bg-pt-sunken px-4 py-3 text-xs text-pt-muted">
+              Demo account: you can see draft programmes that aren&apos;t signed off yet. Real patients only see signed-off programmes.
+            </p>
+          )}
           <Panel
             title="How it works"
             description="Free while we pilot it. It's general exercise advice, not a diagnosis."

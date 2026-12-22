@@ -39,6 +39,8 @@ export type CheckInRow = {
 
 export type MyProgramme = {
   offered: ProgrammeView[]
+  /** A demo account seeing drafts that aren't signed off yet */
+  demoPreview?: boolean
   generalChecks: { id: string; text: string; urgent?: boolean }[]
   painGuide: { band: string; meaning: string }[]
   stopRules: string[]
