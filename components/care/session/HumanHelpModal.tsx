@@ -9,14 +9,15 @@ import { Home, Loader2, MapPin, Video, WhatsApp, X } from "@/components/icons";
 import { careBtn, careField } from "@/components/care/CareFrame";
 import { BEST_TIMES, type ContactChannel } from "@/lib/care/session/view";
 import { cn } from "@/lib/utils";
+import { t, type UiKey } from "@/lib/care/i18n/ui";
 
-const CHANNELS: { id: ContactChannel; label: string; icon: typeof WhatsApp }[] = [
-  { id: "whatsapp_call", label: "WhatsApp call", icon: WhatsApp },
-  { id: "video", label: "Video call", icon: Video },
-  { id: "in_person", label: "At a clinic", icon: MapPin },
-  { id: "home", label: "Home visit", icon: Home },
+const CHANNELS: { id: ContactChannel; label: UiKey; icon: typeof WhatsApp }[] = [
+  { id: "whatsapp_call", label: "hc_whatsapp_call", icon: WhatsApp },
+  { id: "video", label: "hc_video", icon: Video },
+  { id: "in_person", label: "hc_in_person", icon: MapPin },
+  { id: "home", label: "hc_home", icon: Home },
 ];
-const TIME_LABELS: Record<(typeof BEST_TIMES)[number], string> = { morning: "Morning", afternoon: "Afternoon", evening: "Evening", any: "Any time" };
+const TIME_LABELS: Record<(typeof BEST_TIMES)[number], UiKey> = { morning: "bt_morning", afternoon: "bt_afternoon", evening: "bt_evening", any: "bt_any" };
 
 export type HelpRequest = { channel: ContactChannel; bestTime: (typeof BEST_TIMES)[number]; phone?: string };
 
@@ -26,12 +27,14 @@ export function HumanHelpModal({
   demo,
   onClose,
   onSend,
+  locale,
 }: {
   open: boolean;
   maskedPhone: string | null;
   demo: boolean;
   onClose: () => void;
   onSend: (req: HelpRequest) => Promise<void>;
+  locale?: string;
 }) {
   const [channel, setChannel] = useState<ContactChannel>("whatsapp_call");
   const [bestTime, setBestTime] = useState<(typeof BEST_TIMES)[number]>("any");
@@ -82,16 +85,16 @@ export function HumanHelpModal({
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id="care-help-title" className="text-[22px] font-bold leading-tight">
-            Talk to a physiotherapist
+            {t(locale, "helpTitle")}
           </h2>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="-mr-2 -mt-1 inline-flex h-12 w-12 items-center justify-center rounded-full hover:bg-rh-ink/5">
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
-        <p className="mt-1 text-[16px] text-rh-ink/70">A licensed Rehabify physiotherapist will contact you, usually within one working day. Your check pauses until then.</p>
+        <p className="mt-1 text-[16px] text-rh-ink/70">{t(locale, "helpLead")}</p>
 
         <fieldset className="mt-5">
-          <legend className="text-[16px] font-semibold">How would you like to talk?</legend>
+          <legend className="text-[16px] font-semibold">{t(locale, "howTalk")}</legend>
           <div className="mt-2 grid grid-cols-2 gap-2.5">
             {CHANNELS.map(({ id, label, icon: Icon }) => (
               <label
@@ -102,30 +105,30 @@ export function HumanHelpModal({
                 )}
               >
                 <input type="radio" name="care-help-channel" value={id} checked={channel === id} onChange={() => setChannel(id)} className="sr-only" />
-                <Icon className="h-5 w-5 shrink-0" aria-hidden /> {label}
+                <Icon className="h-5 w-5 shrink-0" aria-hidden /> {t(locale, label)}
               </label>
             ))}
           </div>
         </fieldset>
 
         <label htmlFor="care-help-time" className="mt-5 block text-[16px] font-semibold">
-          Best time to reach you
+          {t(locale, "bestTime")}
         </label>
         <select id="care-help-time" value={bestTime} onChange={(e) => setBestTime(e.target.value as (typeof BEST_TIMES)[number])} className={careField}>
-          {BEST_TIMES.map((t) => (
-            <option key={t} value={t}>
-              {TIME_LABELS[t]}
+          {BEST_TIMES.map((bt) => (
+            <option key={bt} value={bt}>
+              {t(locale, TIME_LABELS[bt])}
             </option>
           ))}
         </select>
 
         {!demo && (
           <div className="mt-5 space-y-2">
-            <p className="text-[16px] font-semibold">Your number</p>
-            {maskedPhone && !otherNumber && <p className="text-[16px] text-rh-ink/75">We&apos;ll use the number on your HMO record: {maskedPhone}</p>}
+            <p className="text-[16px] font-semibold">{t(locale, "yourNumber")}</p>
+            {maskedPhone && !otherNumber && <p className="text-[16px] text-rh-ink/75">{t(locale, "useHmoNumber", { phone: maskedPhone })}</p>}
             <label className="flex min-h-[48px] items-center gap-3 text-[16px]">
               <input type="checkbox" checked={otherNumber} onChange={(e) => setOtherNumber(e.target.checked)} className="h-5 w-5 accent-rh-ink" />
-              Use a different number
+              {t(locale, "useOtherNumber")}
             </label>
             {otherNumber && (
               <input
@@ -148,7 +151,7 @@ export function HumanHelpModal({
           </p>
         )}
         <button type="button" onClick={send} disabled={busy || (otherNumber && !phone.trim())} className={cn(careBtn, "mt-6")}>
-          {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Sending" /> : "Ask a physiotherapist to contact me"}
+          {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Sending" /> : t(locale, "askContact")}
         </button>
       </div>
     </div>

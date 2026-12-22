@@ -463,6 +463,14 @@ class RHClient:
             idempotency_key=f"joy-care-stop-{uuid4()}",
         )
 
+    def care_member_message(self, *, text: str, actor: RHActor) -> dict[str, Any]:
+        """A Rehabify Care member's message (RH convex/careJoyChat.ts): fixed answers about the
+        plan, or a case for a physiotherapist. Returns {handled, reply?, caseRef?}."""
+        return self.operational_mutation(
+            "care_member_message", actor=actor, data={"text": text},
+            idempotency_key=f"joy-care-message-{uuid4()}",
+        )
+
     def care_summary(self, *, patient_id: str, actor: RHActor) -> dict[str, Any]:
         """Who looks after the patient, today's programme and the next visit."""
         return self.operational_query("patient_care_summary", actor=actor, data={"patient_id": patient_id})

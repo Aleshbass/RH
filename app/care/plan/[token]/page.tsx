@@ -30,6 +30,7 @@ type Plan = {
   title: string;
   status: "active" | "completed" | "stopped" | "escalated";
   isDemo: boolean;
+  locale?: string;
   weeks: number;
   day: number;
   totalDays: number;
@@ -132,7 +133,7 @@ export default function CarePlanPage() {
   const frameOrg = plan.org ? { name: plan.org.name, logoUrl: null, primaryColor: plan.org.primaryColor, emergencyNumber: plan.org.emergencyNumber, memberWhatsapp: null, memberPhone: null } : null;
 
   return (
-    <CareFrame org={frameOrg} demo={plan.isDemo} onTalk={() => setTalking(true)}>
+    <CareFrame org={frameOrg} demo={plan.isDemo} onTalk={() => setTalking(true)} locale={plan.locale}>
       <div className="space-y-6">
         <header className="flex items-center gap-4">
           <JoyFace size={64} />

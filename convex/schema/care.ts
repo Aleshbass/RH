@@ -564,6 +564,10 @@ export const careTables = {
     // SLA breach alert sent to admins (once)
     breachAlertedAt: v.optional(v.number()),
     memberCancelledAt: v.optional(v.number()),
+    // The clinician's SOAP note, started from the handover ("Start SOAP note" in the console)
+    soapNote: v.optional(
+      v.object({ subjective: v.string(), objective: v.string(), assessment: v.string(), plan: v.string(), by: v.id("users"), at: v.number() })
+    ),
     isDemo: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),

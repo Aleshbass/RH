@@ -209,6 +209,7 @@ export const checkInView = query({
       planStatus: plan.status,
       planTitle: plan.title ?? "Your exercise plan",
       isDemo: plan.isDemo === true,
+      locale: session.locale ?? "en",
       org: org ? { name: org.name, emergencyNumber: org.emergencyNumber ?? null } : null,
       nodes,
       caseRef: openCase?.caseRef ?? null,

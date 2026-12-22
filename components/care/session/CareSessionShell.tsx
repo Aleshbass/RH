@@ -24,6 +24,7 @@ import { HumanHelpModal, type HelpRequest } from "./HumanHelpModal";
 import { OutcomeScreen } from "./OutcomeScreen";
 import { NetworkBanner, ProgressIndicator, QuestionSheet, SaverMenu, TranscriptDrawer } from "./SessionPanels";
 import { UrgentScreen } from "./UrgentScreen";
+import { t } from "@/lib/care/i18n/ui";
 
 const PENDING_KEY = "rh_care_pending";
 const SAVER_KEY = "rh_care_saver";
@@ -324,8 +325,8 @@ export function CareSessionShell() {
     return (
       <CareFrame>
         <section className="space-y-4 pt-6 text-center">
-          <h1 className="text-[26px] font-bold">This check has ended</h1>
-          <p className="text-[17px] text-rh-ink/70">Open the link from your HMO again to carry on.</p>
+          <h1 className="text-[26px] font-bold">{t(null, "checkEnded")}</h1>
+          <p className="text-[17px] text-rh-ink/70">{t(null, "checkEndedLead")}</p>
           <a href={`tel:${REHABIFY_PHONE_TEL}`} className={careBtnSecondary}>
             Call Rehabify on {REHABIFY_PHONE}
           </a>
@@ -344,10 +345,11 @@ export function CareSessionShell() {
   const videoVisible = inCheck && !!playerClip && (awaitingFirst || ["loading", "playing", "ended", "blocked"].includes(flow.clip));
   const node = view?.node ?? null;
   const script = node?.script ?? null;
+  const locale = view?.locale ?? "en";
 
   return (
     <div style={{ "--care-accent": accent } as CSSProperties}>
-      <CareFrame org={view?.org ?? null} demo={view?.isDemo ?? false} onTalk={openHelp} onUrgent={urgentHelp}>
+      <CareFrame org={view?.org ?? null} demo={view?.isDemo ?? false} onTalk={openHelp} onUrgent={urgentHelp} locale={locale}>
         {showUrgent && (
           <UrgentScreen
             explanation={decision?.level === "URGENT_MEDICAL" ? decision.explanation : URGENT_FALLBACK_TEXT}
@@ -355,19 +357,18 @@ export function CareSessionShell() {
             org={view?.org ?? null}
             demo={view?.isDemo ?? false}
             notified={!urgent || urgent.notified}
+            locale={locale}
           />
         )}
-        {!showUrgent && decision && <OutcomeScreen decision={decision} demo={view?.isDemo ?? false} />}
+        {!showUrgent && decision && <OutcomeScreen decision={decision} demo={view?.isDemo ?? false} locale={locale} />}
 
         {!showUrgent && !decision && view && !view.started && !startedHere && (
           <section className="space-y-4 pt-6 text-center">
             <JoyFace size={112} className="mx-auto ring-4 ring-white" />
-            <h1 className="text-[28px] font-bold tracking-tight">You&apos;re all set</h1>
-            <p className="text-[17px] leading-relaxed text-rh-ink/70">
-              Joy will guide you through short questions. Captions are on, and you can switch to text only at any time.
-            </p>
+            <h1 className="text-[28px] font-bold tracking-tight">{t(locale, "allSet")}</h1>
+            <p className="text-[17px] leading-relaxed text-rh-ink/70">{t(locale, "allSetLead")}</p>
             <button type="button" onClick={start} className={careBtn}>
-              <Play className="h-5 w-5" aria-hidden /> Start my check
+              <Play className="h-5 w-5" aria-hidden /> {t(locale, "startMyCheck")}
             </button>
             <div className="flex justify-center">
               <SaverMenu saver={saver} onChange={changeSaver} />
@@ -377,7 +378,7 @@ export function CareSessionShell() {
 
         {inCheck && (
           <div className="mb-1 flex items-start justify-between gap-2">
-            <div className="flex-1">{view?.progress && <ProgressIndicator progress={view.progress} />}</div>
+            <div className="flex-1">{view?.progress && <ProgressIndicator progress={view.progress} locale={locale} />}</div>
             <SaverMenu saver={saver} onChange={changeSaver} />
           </div>
         )}
@@ -409,7 +410,7 @@ export function CareSessionShell() {
             {node && !flow.sheetOpen && (flow.clip === "playing" || flow.clip === "blocked") && (
               <div className="mt-3 text-center">
                 <button type="button" onClick={() => dispatch({ type: "SHOW_QUESTION" })} className="min-h-[44px] text-[15px] font-semibold text-rh-ink/75 underline underline-offset-2">
-                  Show the question now
+                  {t(locale, "showQuestionNow")}
                 </button>
               </div>
             )}
@@ -422,7 +423,7 @@ export function CareSessionShell() {
             <div className="flex items-start gap-3">
               <JoyFace size={48} />
               <div className="flex-1">
-                <p className="text-sm font-semibold text-rh-ink/60">Joy · AI guide</p>
+                <p className="text-sm font-semibold text-rh-ink/60">{t(locale, "joyGuide")}</p>
                 <p className="mt-1 text-[17px] leading-relaxed">{script ?? node.prompt}</p>
               </div>
             </div>
@@ -435,7 +436,7 @@ export function CareSessionShell() {
                 }}
                 className="mt-4 min-h-[44px] text-[15px] font-semibold underline underline-offset-2"
               >
-                The video didn&apos;t load. Try it again
+                {t(locale, "videoFailed")}
               </button>
             )}
           </section>
@@ -456,12 +457,13 @@ export function CareSessionShell() {
             onUndo={undo}
             onTranscript={node.transcript || script ? () => setTranscriptOpen(true) : null}
             onReplay={videoVisible ? replay : null}
+            locale={locale}
           >
-            <AnswerControls node={node} busy={flow.submitting || !!flow.queued} onAnswer={answer} />
+            <AnswerControls node={node} busy={flow.submitting || !!flow.queued} onAnswer={answer} locale={locale} />
           </QuestionSheet>
         )}
 
-        <HumanHelpModal open={helpOpen} maskedPhone={view?.maskedPhone ?? null} demo={view?.isDemo ?? false} onClose={() => setHelpOpen(false)} onSend={sendHelp} />
+        <HumanHelpModal open={helpOpen} maskedPhone={view?.maskedPhone ?? null} demo={view?.isDemo ?? false} onClose={() => setHelpOpen(false)} onSend={sendHelp} locale={locale} />
         <TranscriptDrawer open={transcriptOpen} text={node?.transcript ?? script ?? ""} onClose={() => setTranscriptOpen(false)} />
       </CareFrame>
     </div>

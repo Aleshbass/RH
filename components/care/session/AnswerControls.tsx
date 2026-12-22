@@ -11,17 +11,18 @@ import { careBtn } from "@/components/care/CareFrame";
 import { toggleMulti } from "@/lib/care/session/flow";
 import type { NodeView } from "@/lib/care/session/view";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/care/i18n/ui";
 
 export type AnswerValue = string | string[] | number | boolean;
 
-type Props = { node: NodeView; busy: boolean; onAnswer: (value: AnswerValue) => void };
+type Props = { node: NodeView; busy: boolean; onAnswer: (value: AnswerValue) => void; locale?: string };
 
-export function AnswerControls({ node, busy, onAnswer }: Props) {
+export function AnswerControls({ node, busy, onAnswer, locale }: Props) {
   switch (node.kind) {
     case "info":
-      return <ContinueButton busy={busy} onClick={() => onAnswer(true)} label="Continue" />;
+      return <ContinueButton busy={busy} onClick={() => onAnswer(true)} label={t(locale, "continue")} />;
     case "consent":
-      return <ContinueButton busy={busy} onClick={() => onAnswer(true)} label="I agree" />;
+      return <ContinueButton busy={busy} onClick={() => onAnswer(true)} label={t(locale, "iAgree")} />;
     case "yes_no":
       return <YesNo node={node} busy={busy} onAnswer={onAnswer} />;
     case "single_select":
@@ -29,11 +30,11 @@ export function AnswerControls({ node, busy, onAnswer }: Props) {
     case "movement_check":
       return <ChoiceList node={node} busy={busy} onAnswer={onAnswer} />;
     case "multi_select":
-      return <MultiSelect key={node.id} node={node} busy={busy} onAnswer={onAnswer} />;
+      return <MultiSelect key={node.id} node={node} busy={busy} onAnswer={onAnswer} locale={locale} />;
     case "scale":
-      return <Scale key={node.id} node={node} busy={busy} onAnswer={onAnswer} />;
+      return <Scale key={node.id} node={node} busy={busy} onAnswer={onAnswer} locale={locale} />;
     case "number":
-      return <NumberAnswer key={node.id} node={node} busy={busy} onAnswer={onAnswer} />;
+      return <NumberAnswer key={node.id} node={node} busy={busy} onAnswer={onAnswer} locale={locale} />;
   }
 }
 
@@ -84,7 +85,7 @@ function YesNo({ node, busy, onAnswer }: Props) {
   );
 }
 
-function MultiSelect({ node, busy, onAnswer }: Props) {
+function MultiSelect({ node, busy, onAnswer, locale }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   return (
     <div className="space-y-4">
@@ -116,12 +117,12 @@ function MultiSelect({ node, busy, onAnswer }: Props) {
           );
         })}
       </ul>
-      <ContinueButton busy={busy} disabled={!selected.length} onClick={() => onAnswer(selected)} label={selected.length ? "Continue" : "Tick at least one"} />
+      <ContinueButton busy={busy} disabled={!selected.length} onClick={() => onAnswer(selected)} label={selected.length ? t(locale, "continue") : t(locale, "tickAtLeastOne")} />
     </div>
   );
 }
 
-function Scale({ node, busy, onAnswer }: Props) {
+function Scale({ node, busy, onAnswer, locale }: Props) {
   const min = node.min ?? 0;
   const max = node.max ?? 10;
   const [value, setValue] = useState<number | null>(null);
@@ -131,7 +132,7 @@ function Scale({ node, busy, onAnswer }: Props) {
     <div className="space-y-4">
       <div role="radiogroup" aria-labelledby={labelId} className="grid grid-cols-6 gap-2">
         <span id={labelId} className="sr-only">
-          {`Choose a number from ${min} to ${max}`}
+          {t(locale, "chooseRange", { min, max })}
         </span>
         {values.map((n) => (
           <button
@@ -152,15 +153,15 @@ function Scale({ node, busy, onAnswer }: Props) {
         ))}
       </div>
       <div className="flex justify-between text-sm text-rh-ink/60" aria-hidden>
-        <span>{min} = none</span>
-        <span>{max} = the worst</span>
+        <span>{t(locale, "scaleNone", { n: min })}</span>
+        <span>{t(locale, "scaleWorst", { n: max })}</span>
       </div>
-      <ContinueButton busy={busy} disabled={value === null} onClick={() => value !== null && onAnswer(value)} label={value === null ? "Choose a number" : `Continue with ${value}`} />
+      <ContinueButton busy={busy} disabled={value === null} onClick={() => value !== null && onAnswer(value)} label={value === null ? t(locale, "chooseNumber") : t(locale, "continueWith", { n: value })} />
     </div>
   );
 }
 
-function NumberAnswer({ node, busy, onAnswer }: Props) {
+function NumberAnswer({ node, busy, onAnswer, locale }: Props) {
   const [text, setText] = useState("");
   const id = useId();
   const n = text.trim() === "" ? null : Number(text);
@@ -168,7 +169,7 @@ function NumberAnswer({ node, busy, onAnswer }: Props) {
   return (
     <div className="space-y-4">
       <label htmlFor={id} className="block text-sm font-semibold text-rh-ink/70">
-        {node.min !== null && node.max !== null ? `A number from ${node.min} to ${node.max}` : "A number"}
+        {node.min !== null && node.max !== null ? t(locale, "numberRange", { min: node.min, max: node.max }) : t(locale, "aNumber")}
       </label>
       <input
         id={id}
@@ -180,7 +181,7 @@ function NumberAnswer({ node, busy, onAnswer }: Props) {
         onChange={(e) => setText(e.target.value)}
         className="block w-full rounded-xl border-0 bg-white px-4 py-3.5 text-2xl font-semibold text-rh-ink ring-1 ring-inset ring-rh-ink/15 focus:outline-none focus:ring-2 focus:ring-rh-ink"
       />
-      <ContinueButton busy={busy} disabled={!valid} onClick={() => valid && n !== null && onAnswer(n)} label="Continue" />
+      <ContinueButton busy={busy} disabled={!valid} onClick={() => valid && n !== null && onAnswer(n)} label={t(locale, "continue")} />
     </div>
   );
 }

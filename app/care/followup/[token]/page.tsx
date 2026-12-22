@@ -27,6 +27,7 @@ type CheckIn = {
   planStatus: string;
   planTitle: string;
   isDemo: boolean;
+  locale?: string;
   org: { name: string; emergencyNumber: string | null } | null;
   nodes: { node: NodeView; clip: ClipView | null }[];
   caseRef: string | null;
@@ -131,7 +132,7 @@ export default function CareCheckInPage() {
   if (done) {
     const urgent = done.level === "URGENT_MEDICAL";
     return (
-      <CareFrame org={frameOrg} demo={data.isDemo}>
+      <CareFrame org={frameOrg} demo={data.isDemo} locale={data.locale}>
         <section className="space-y-5 pt-2 text-center" aria-live="polite">
           {urgent ? <AlertTriangle className="mx-auto h-14 w-14 text-red-700" aria-hidden /> : <JoyFace size={88} className="mx-auto" />}
           <h1 className="text-[26px] font-bold leading-tight">
@@ -169,7 +170,7 @@ export default function CareCheckInPage() {
   const current = step >= 0 && step < n ? data.nodes[step] : null;
 
   return (
-    <CareFrame org={frameOrg} demo={data.isDemo}>
+    <CareFrame org={frameOrg} demo={data.isDemo} locale={data.locale}>
       <div className="space-y-5">
         <div className="flex items-center gap-2" aria-hidden>
           {Array.from({ length: n + (data.final ? 2 : 1) }, (_, i) => (

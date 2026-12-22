@@ -9,12 +9,13 @@ import { FileText, Settings2, Undo2, WifiOff, X } from "@/components/icons";
 import type { ProgressView } from "@/lib/care/session/view";
 import type { Saver } from "./GuidePlayer";
 import { cn } from "@/lib/utils";
+import { stageLabel, t } from "@/lib/care/i18n/ui";
 
-export function ProgressIndicator({ progress }: { progress: ProgressView }) {
+export function ProgressIndicator({ progress, locale }: { progress: ProgressView; locale?: string }) {
   return (
     <nav aria-label="Progress" className="mb-3">
       <p className="text-sm font-semibold text-rh-ink/70">
-        Step {progress.step} of {progress.total}: {progress.label}
+        {t(locale, "step", { n: progress.step, total: progress.total })}: {stageLabel(locale, progress.label)}
       </p>
       <ol className="mt-2 flex gap-1.5" aria-hidden>
         {Array.from({ length: progress.total }, (_, i) => (
@@ -152,6 +153,7 @@ export function QuestionSheet({
   onTranscript,
   onReplay,
   children,
+  locale,
 }: {
   open: boolean;
   prompt: string;
@@ -162,6 +164,7 @@ export function QuestionSheet({
   onTranscript: (() => void) | null;
   onReplay: (() => void) | null;
   children: ReactNode;
+  locale?: string;
 }) {
   return (
     <div
@@ -182,7 +185,7 @@ export function QuestionSheet({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[15px]">
           {canUndo ? (
             <button type="button" onClick={onUndo} disabled={busy} className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-rh-ink/75 underline-offset-2 hover:underline">
-              <Undo2 className="h-4 w-4" aria-hidden /> Change my last answer
+              <Undo2 className="h-4 w-4" aria-hidden /> {t(locale, "changeLastAnswer")}
             </button>
           ) : (
             <span />
@@ -190,12 +193,12 @@ export function QuestionSheet({
           <span className="flex items-center gap-3">
             {onReplay && (
               <button type="button" onClick={onReplay} className="min-h-[44px] font-semibold text-rh-ink/75 underline-offset-2 hover:underline">
-                Watch Joy again
+                {t(locale, "watchJoyAgain")}
               </button>
             )}
             {onTranscript && (
               <button type="button" onClick={onTranscript} className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-rh-ink/75 underline-offset-2 hover:underline">
-                <FileText className="h-4 w-4" aria-hidden /> Transcript
+                <FileText className="h-4 w-4" aria-hidden /> {t(locale, "transcript")}
               </button>
             )}
           </span>

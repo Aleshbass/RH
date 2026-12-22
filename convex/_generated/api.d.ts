@@ -126,6 +126,7 @@ import type * as careClipsWebhooks from "../careClipsWebhooks.js";
 import type * as careDemo from "../careDemo.js";
 import type * as careFollowUps from "../careFollowUps.js";
 import type * as careHmo from "../careHmo.js";
+import type * as careJoyChat from "../careJoyChat.js";
 import type * as careMember from "../careMember.js";
 import type * as careMoments from "../careMoments.js";
 import type * as careOrgs from "../careOrgs.js";
@@ -631,6 +632,7 @@ declare const fullApi: ApiFromModules<{
   careDemo: typeof careDemo;
   careFollowUps: typeof careFollowUps;
   careHmo: typeof careHmo;
+  careJoyChat: typeof careJoyChat;
   careMember: typeof careMember;
   careMoments: typeof careMoments;
   careOrgs: typeof careOrgs;

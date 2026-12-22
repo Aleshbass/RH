@@ -9,6 +9,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { AlertTriangle, MessageCircle } from "@/components/icons";
+import { t } from "@/lib/care/i18n/ui";
 
 export type CareOrgBranding = {
   name: string;
@@ -25,8 +26,11 @@ export function CareFrame({
   children,
   onTalk,
   onUrgent,
+  locale,
 }: {
   org?: CareOrgBranding;
+  /** The member's language (Rehabify Care in Nigerian languages) */
+  locale?: string | null;
   demo?: boolean;
   children: ReactNode;
   /** Opens "talk to a person"; without it the link goes to the contact page */
@@ -38,7 +42,7 @@ export function CareFrame({
     <div className="min-h-screen bg-rh-canvas text-rh-ink">
       {demo && (
         <p role="note" className="bg-rh-ink px-4 py-2 text-center text-sm font-semibold text-rh-lime">
-          Demo. Not medical advice.
+          {t(locale, "demoBanner")}
         </p>
       )}
       <header className="mx-auto flex w-full max-w-[460px] items-center justify-between gap-3 px-4 pt-4">
@@ -53,26 +57,26 @@ export function CareFrame({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-red-700 underline-offset-2 hover:underline"
           >
             <AlertTriangle className="h-4 w-4" aria-hidden />
-            Urgent help
+            {t(locale, "urgentHelp")}
           </button>
         ) : (
           <Link href="/care/urgent" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-red-700 underline-offset-2 hover:underline">
             <AlertTriangle className="h-4 w-4" aria-hidden />
-            Urgent help
+            {t(locale, "urgentHelp")}
           </Link>
         )}
       </header>
       <main className="mx-auto w-full max-w-[460px] px-4 pb-28 pt-4">{children}</main>
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-rh-ink/10 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <div className="mx-auto flex max-w-[460px] items-center justify-between gap-3">
-          <p className="text-xs leading-snug text-rh-ink/60">Joy is an AI guide. A licensed physiotherapist is always one tap away.</p>
+          <p className="text-xs leading-snug text-rh-ink/60">{t(locale, "footerLine")}</p>
           {onTalk ? (
             <button type="button" onClick={onTalk} className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-full bg-rh-ink px-4 text-sm font-semibold text-white">
-              <MessageCircle className="h-4 w-4" aria-hidden /> Talk to a person
+              <MessageCircle className="h-4 w-4" aria-hidden /> {t(locale, "talkToPerson")}
             </button>
           ) : (
             <Link href="/care/talk" className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-full bg-rh-ink px-4 text-sm font-semibold text-white">
-              <MessageCircle className="h-4 w-4" aria-hidden /> Talk to a person
+              <MessageCircle className="h-4 w-4" aria-hidden /> {t(locale, "talkToPerson")}
             </Link>
           )}
         </div>

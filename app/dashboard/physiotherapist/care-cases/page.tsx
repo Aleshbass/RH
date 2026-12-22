@@ -85,6 +85,8 @@ type Detail = {
   } | null
   notes: { author: string; by: string | null; text: string; at: number }[]
   canRelease: boolean
+  soapNote: { subjective: string; objective: string; assessment: string; plan: string; at: number } | null
+  canRefer: boolean
 }
 
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
@@ -98,10 +100,13 @@ const refs = {
   note: makeFunctionReference<'mutation', { caseRef: string; note: string }, { ok: boolean }>('careClinician:addNote'),
   resolve: makeFunctionReference<'mutation', { caseRef: string; disposition: string; note?: string }, { ok: boolean }>('careClinician:resolve'),
   release: makeFunctionReference<'mutation', { caseRef: string; note: string }, { ok: boolean }>('careClinician:releaseToPlan'),
+  saveSoap: makeFunctionReference<'mutation', { caseRef: string; subjective: string; objective: string; assessment: string; plan: string }, { ok: boolean }>('careClinician:saveSoapNote'),
+  refer: makeFunctionReference<'mutation', { caseRef: string; mode: 'video' | 'in_person' | 'home'; note: string }, { ok: boolean }>('careClinician:referForVisit'),
 }
 
 /** When the Care cases console went live (the "New" tag shows for 72 hours) */
 const CARE_CASES_SINCE = '2026-12-18T15:00:00Z'
+const SOAP_REFER_SINCE = '2026-12-22T06:00:00Z'
 
 const PRIORITY: Record<Row['priority'], { label: string; tone: 'red' | 'amber' | 'blue' | 'neutral' }> = {
   urgent: { label: 'Urgent', tone: 'red' },
@@ -291,10 +296,12 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
   const addNote = useMutation(refs.note)
   const resolve = useMutation(refs.resolve)
   const release = useMutation(refs.release)
+  const refer = useMutation(refs.refer)
+  const [visitMode, setVisitMode] = useState<'video' | 'in_person' | 'home'>('video')
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [panel, setPanel] = useState<'none' | 'schedule' | 'resolve' | 'release'>('none')
+  const [panel, setPanel] = useState<'none' | 'schedule' | 'resolve' | 'release' | 'refer'>('none')
   const [note, setNote] = useState('')
   const [at, setAt] = useState('')
   const [disposition, setDisposition] = useState('resolved')
@@ -395,6 +402,7 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
             </button>
             <button type="button" className={soft} onClick={() => setPanel(panel === 'schedule' ? 'none' : 'schedule')}>Schedule</button>
             <button type="button" className={soft} onClick={() => setPanel(panel === 'resolve' ? 'none' : 'resolve')}>Close case</button>
+            {d.canRefer && <button type="button" className={soft} onClick={() => setPanel(panel === 'refer' ? 'none' : 'refer')}>Refer for a visit <NewTag since={SOAP_REFER_SINCE} /></button>}
             {d.canRelease && <button type="button" className={soft} onClick={() => setPanel(panel === 'release' ? 'none' : 'release')}>Release to a self-guided plan</button>}
           </div>
           {panel !== 'none' && (
@@ -404,6 +412,19 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
                   When
                   <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="mt-1 block w-full rounded-xl border border-pt-line bg-pt-surface px-3 py-2 text-sm text-pt-ink" />
                 </label>
+              )}
+              {panel === 'refer' && (
+                <div className="space-y-2">
+                  <p className="text-sm text-pt-muted">Rehabify&apos;s care team pairs the member with a nearby physio and books the visit. The case closes as referred.</p>
+                  <label className="block text-sm font-medium text-pt-ink">
+                    Visit
+                    <select value={visitMode} onChange={(e) => setVisitMode(e.target.value as typeof visitMode)} className="mt-1 block w-full rounded-xl border border-pt-line bg-pt-surface px-3 py-2 text-sm text-pt-ink">
+                      <option value="video">Video visit</option>
+                      <option value="in_person">Clinic visit</option>
+                      <option value="home">Home visit</option>
+                    </select>
+                  </label>
+                </div>
               )}
               {panel === 'resolve' && (
                 <label className="block text-sm font-medium text-pt-ink">
@@ -416,7 +437,7 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
                 </label>
               )}
               <label className="block text-sm font-medium text-pt-ink">
-                {panel === 'release' ? 'Why a self-guided plan is right' : panel === 'resolve' ? 'Closing note' : 'Note (optional)'}
+                {panel === 'release' ? 'Why a self-guided plan is right' : panel === 'resolve' ? 'Closing note' : panel === 'refer' ? 'What the visit is for' : 'Note (optional)'}
                 <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 block w-full rounded-xl border border-pt-line bg-pt-surface px-3 py-2 text-sm text-pt-ink" />
               </label>
               <div className="flex gap-2">
@@ -429,6 +450,7 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
                       const ms = at ? new Date(at).getTime() : NaN
                       void run('schedule', () => schedule({ caseRef, at: ms, note: note || undefined }), 'Scheduled')
                     } else if (panel === 'resolve') void run('resolve', () => resolve({ caseRef, disposition, note }), 'Case closed')
+                    else if (panel === 'refer') void run('refer', () => refer({ caseRef, mode: visitMode, note }), 'Referred: the care team books the visit')
                     else void run('release', () => release({ caseRef, note }), 'Released: Joy sends the plan')
                   }}
                 >
@@ -467,6 +489,8 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
           </div>
         </Section>
       )}
+
+      <SoapNote d={d} closed={closed} onSaved={reload} />
 
       {d.answers.length > 0 && (
         <Section title="Answers already collected" icon={<CheckCircle2 />}>
@@ -530,5 +554,96 @@ function CaseDetail({ caseRef, onClose, now }: { caseRef: string; onClose: () =>
         )}
       </Section>
     </Panel>
+  )
+}
+
+const SOAP_PARTS = [
+  { key: 'subjective', label: 'S · Subjective' },
+  { key: 'objective', label: 'O · Objective' },
+  { key: 'assessment', label: 'A · Assessment' },
+  { key: 'plan', label: 'P · Plan' },
+] as const
+type SoapKey = (typeof SOAP_PARTS)[number]['key']
+
+/** "Start SOAP note": the handover, prefilled into an editable S/O/A/P note saved on the case. */
+function SoapNote({ d, closed, onSaved }: { d: Detail; closed: boolean; onSaved: () => Promise<void> }) {
+  const save = useMutation(refs.saveSoap)
+  const prefill = (): Record<SoapKey, string> =>
+    d.soapNote
+      ? { subjective: d.soapNote.subjective, objective: d.soapNote.objective, assessment: d.soapNote.assessment, plan: d.soapNote.plan }
+      : {
+          subjective: (d.handover?.subjective ?? []).join('\n'),
+          objective: (d.handover?.objective ?? []).join('\n'),
+          assessment: (d.handover?.assessment ?? []).join('\n'),
+          plan: (d.handover?.plan ?? []).join('\n'),
+        }
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState<Record<SoapKey, string>>(prefill)
+  const [busy, setBusy] = useState(false)
+  const asText = (t: Record<SoapKey, string>) => SOAP_PARTS.map((p) => `${p.label}\n${t[p.key]}`).join('\n\n')
+  return (
+    <Section title="SOAP note" icon={<FileText />}>
+      {!editing ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {d.soapNote ? (
+            <p className="text-sm text-pt-muted">Saved {when(d.soapNote.at)}.</p>
+          ) : (
+            <p className="text-sm text-pt-muted">Start from the handover: the member&apos;s answers are already filled in.</p>
+          )}
+          {!closed && (
+            <button type="button" className={cn(primaryButtonClass, 'h-9 gap-2 px-4 text-sm')} onClick={() => { setText(prefill()); setEditing(true) }}>
+              {d.soapNote ? 'Edit SOAP note' : 'Start SOAP note'} <NewTag since={SOAP_REFER_SINCE} />
+            </button>
+          )}
+          {d.soapNote && (
+            <button type="button" className={cn(softButtonClass, 'h-9 px-4 text-sm')} onClick={() => void navigator.clipboard.writeText(asText(prefill())).then(() => toast.success('SOAP note copied'))}>
+              Copy
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {SOAP_PARTS.map((p) => (
+            <label key={p.key} className="block text-sm font-medium text-pt-ink">
+              {p.label}
+              <textarea
+                rows={p.key === 'subjective' ? 6 : 3}
+                value={text[p.key]}
+                onChange={(e) => setText((t) => ({ ...t, [p.key]: e.target.value }))}
+                className="mt-1 block w-full rounded-xl border border-pt-line bg-pt-surface px-3 py-2 text-sm text-pt-ink"
+              />
+            </label>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={cn(primaryButtonClass, 'h-10 gap-2 px-4 text-sm')}
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await save({ caseRef: d.caseRef, ...text })
+                  toast.success('SOAP note saved')
+                  setEditing(false)
+                  await onSaved()
+                } catch (e) {
+                  toast.error((e as { data?: string })?.data ?? 'Couldn’t save the note.')
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save note
+            </button>
+            <button type="button" className={cn(softButtonClass, 'h-10 px-4 text-sm')} onClick={() => void navigator.clipboard.writeText(asText(text)).then(() => toast.success('SOAP note copied'))}>
+              Copy
+            </button>
+            <button type="button" className={cn(softButtonClass, 'h-10 px-4 text-sm')} onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </Section>
   )
 }

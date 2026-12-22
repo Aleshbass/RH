@@ -13,6 +13,7 @@ import { careField } from "@/components/care/CareFrame";
 import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
 import { NIGERIAN_STATES } from "@/lib/care/hmoApplication";
 import type { OrgBrandingView } from "@/lib/care/session/view";
+import { t } from "@/lib/care/i18n/ui";
 
 type Facility = { name: string; type: string; address: string | null; phone: string | null };
 
@@ -22,6 +23,7 @@ export function UrgentScreen({
   org,
   demo,
   notified,
+  locale = "en",
 }: {
   explanation: string;
   caseRef: string | null;
@@ -29,6 +31,8 @@ export function UrgentScreen({
   demo: boolean;
   /** The clinician alert went through (false while it's on its way or if it failed) */
   notified: boolean;
+  /** Static words only: the screen still shows at once, whatever the network is doing */
+  locale?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [state, setState] = useState("");
@@ -49,19 +53,19 @@ export function UrgentScreen({
   return (
     <section className="space-y-6 rounded-3xl bg-white p-5 ring-2 ring-red-700" aria-labelledby="care-urgent-heading">
       <h1 id="care-urgent-heading" ref={heading} tabIndex={-1} className="text-[28px] font-bold leading-tight text-red-800 focus:outline-none">
-        Get medical help now
+        {t(locale, "getHelpNow")}
       </h1>
       <p className="text-[18px] leading-relaxed">{explanation}</p>
       <a href={`tel:${REHABIFY_PHONE_TEL}`} className="flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl bg-red-700 px-6 text-xl font-bold text-white">
-        <Phone className="h-5 w-5" aria-hidden /> Call Rehabify on {REHABIFY_PHONE}
+        <Phone className="h-5 w-5" aria-hidden /> {locale === "en" ? `Call Rehabify on ${REHABIFY_PHONE}` : t(locale, "callRehabify")}
       </a>
       {org?.emergencyNumber && (
         <a href={`tel:${org.emergencyNumber.replace(/[^\d+]/g, "")}`} className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 text-lg font-semibold text-red-800 ring-2 ring-inset ring-red-700">
-          <Phone className="h-5 w-5" aria-hidden /> Call {org.name}&apos;s emergency line: {org.emergencyNumber}
+          <Phone className="h-5 w-5" aria-hidden /> {t(locale, "orgEmergency", { org: org.name, phone: org.emergencyNumber })}
         </a>
       )}
       <p className="text-[17px] leading-relaxed">
-        Or go to the nearest hospital emergency department straight away. In Lagos, you can also call{" "}
+        {t(locale, "orHospital")}{" "}
         <a href="tel:767" className="font-bold underline">
           767
         </a>
@@ -69,25 +73,25 @@ export function UrgentScreen({
       </p>
       <p className="rounded-2xl bg-red-50 px-4 py-3 text-[16px] font-semibold text-red-900" role="status">
         {demo
-          ? "Demo: in a real check, a Rehabify clinician would be told now. No one is told in a demo."
+          ? t(locale, "urgentDemo")
           : notified
-            ? `A Rehabify clinician has been told.${caseRef ? ` Your reference is ${caseRef}.` : ""}`
-            : "We're telling a Rehabify clinician now. Don't wait for them: call or go to a hospital if you need to."}
+            ? `${t(locale, "urgentTold")}${caseRef ? ` ${t(locale, "yourReference")} ${caseRef}.` : ""}`
+            : t(locale, "urgentTelling")}
       </p>
       {org && (
         <div className="space-y-3 border-t border-rh-ink/10 pt-5">
           <label htmlFor="care-urgent-state" className="block text-[16px] font-semibold">
-            Find a hospital in {org.name}&apos;s network
+            {t(locale, "findHospital", { org: org.name })}
           </label>
           <select id="care-urgent-state" value={state} onChange={(e) => setState(e.target.value)} className={careField}>
-            <option value="">Choose your state</option>
+            <option value="">{t(locale, "chooseState")}</option>
             {NIGERIAN_STATES.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
             ))}
           </select>
-          {facilities && facilities.length === 0 && <p className="text-[15px] text-rh-ink/70">No facilities listed for this state. Go to the nearest hospital.</p>}
+          {facilities && facilities.length === 0 && <p className="text-[15px] text-rh-ink/70">{t(locale, "noFacilities")}</p>}
           {facilities && facilities.length > 0 && (
             <ul className="space-y-2">
               {facilities.map((f) => (
@@ -98,7 +102,7 @@ export function UrgentScreen({
                   {f.address && <p className="text-[15px] text-rh-ink/70">{f.address}</p>}
                   {f.phone && (
                     <a href={`tel:${f.phone}`} className="mt-1 inline-block text-[15px] font-semibold underline">
-                      Call {f.phone}
+                      {t(locale, "callNumber", { phone: f.phone })}
                     </a>
                   )}
                 </li>

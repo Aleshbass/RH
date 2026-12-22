@@ -59,6 +59,21 @@ def care_stop_turn(phone: str, user_text: str) -> TurnResult | None:
     return TurnResult(reply_text=STOPPED_REPLY, language="en", phase=PatientPhase.FIRST_CONTACT)
 
 
+def care_chat_turn(phone: str, user_text: str) -> TurnResult | None:
+    """A message from a Rehabify Care member with an active plan (RH convex/careJoyChat.ts): RH
+    answers from fixed rules (approved plan questions, or "I'll ask a physiotherapist" and a case),
+    never Joy's own model. None when the number has no active plan, so Joy carries on as usual."""
+    if not (user_text or "").strip():
+        return None
+    try:
+        result = configured_rh_client().care_member_message(text=user_text[:2000], actor=RHActor(persona="patient", sender_phone=phone))
+    except RHIntegrationError:
+        return None
+    if not result.get("handled") or not result.get("reply"):
+        return None
+    return TurnResult(reply_text=str(result["reply"]), language="en", phase=PatientPhase.FIRST_CONTACT)
+
+
 def care_verify_turn(phone: str, user_text: str) -> TurnResult | None:
     """Joy's reply to a verification message, or None when the message isn't one."""
     code = care_verify_code(user_text)

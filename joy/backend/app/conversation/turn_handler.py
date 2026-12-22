@@ -104,7 +104,7 @@ from app.booking.paystack_client import initialize_transaction
 from app.booking.step_help import booking_step_help
 from app.conversation.check_in import check_in_turn
 from app.conversation import wellbeing as wb
-from app.conversation.care_verify import care_stop_turn, care_verify_turn
+from app.conversation.care_verify import care_chat_turn, care_stop_turn, care_verify_turn
 from app.conversation.companion import companion_turn, connect_turn, in_care, repoint_patient_mapping
 from app.conversation.invites import invite_turn
 from app.exercises.questions import exercise_question_turn
@@ -2884,6 +2884,12 @@ def handle_turn(
     care_stopped = care_stop_turn(phone, user_text)
     if care_stopped is not None:
         return care_stopped
+    # Rehabify Care: a member with an active plan who isn't a Joy patient gets RH's fixed answers or a
+    # physiotherapist, never Joy's own model (care_verify.py, RH convex/careJoyChat.ts)
+    if identity is None:
+        care_chat = care_chat_turn(phone, user_text)
+        if care_chat is not None:
+            return care_chat
     # `PT` is discovery, never local physiotherapist provisioning. RH's exact
     # verified phone lookup is the only way an unknown sender enters this flow.
     # A physio answering Joy's booking request ("ACCEPT <booking ID>") may never have written to

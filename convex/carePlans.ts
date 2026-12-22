@@ -308,10 +308,12 @@ export const planView = query({
       (c) => c.status !== "resolved" && c.status !== "cancelled"
     );
     const dayNumber = Math.max(1, Math.floor((todayStart - startOfZonedDay(plan.startedAt, "Africa/Lagos")) / DAY) + 1);
+    const session = await ctx.db.get(plan.sessionId);
     return {
       title: plan.title ?? "Your exercise plan",
       status: plan.status,
       isDemo: plan.isDemo === true,
+      locale: session?.locale ?? "en",
       weeks: plan.weeks,
       day: Math.min(dayNumber, plan.weeks * 7),
       totalDays: plan.weeks * 7,

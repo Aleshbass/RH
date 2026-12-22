@@ -21,6 +21,7 @@ import { notifyAllAdmins } from "./helpers/adminAlerts";
 import { assertServerCaller } from "./helpers/serverSecret";
 import { getMemberSessionFromToken } from "./helpers/careOrg";
 import { createCarePlan } from "./carePlans";
+import { raiseCareSignal } from "./helpers/careSignals";
 import { buildClinicianSummary, selectCarePlan, type PathwayNode } from "../lib/care/engine";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -220,6 +221,8 @@ export const openCase = mutation({
         : null,
       notes: notes.map((n) => ({ author: n.author, by: n.authorId ? noteAuthors.get(n.authorId) ?? null : null, text: n.text, at: n.createdAt })),
       canRelease: !plan && !!def?.carePlanTemplates.length && c.priority !== "urgent",
+      soapNote: c.soapNote ? { subjective: c.soapNote.subjective, objective: c.soapNote.objective, assessment: c.soapNote.assessment, plan: c.soapNote.plan, at: c.soapNote.at } : null,
+      canRefer: !!c.patientId,
     };
   },
 });
@@ -324,6 +327,71 @@ export const releaseToPlan = mutation({
     await appendCareEvent(ctx, session._id, { type: "case_resolved", actor: "clinician", payload: { caseRef: c.caseRef, disposition: "sent_to_autonomous_plan" } }, now);
     await logCareAudit(ctx, { actorUserId: user._id, actorKind: "clinician", orgId: c.orgId, action: "case_released_to_plan", entity: "careCase", entityId: c.caseRef }, now);
     return { ok: true, planId };
+  },
+});
+
+/**
+ * "Start SOAP note": the clinician's SOAP note for this case, started from the handover and edited
+ * in the console. Saved on the case (and kept with it for the member's record).
+ */
+export const saveSoapNote = mutation({
+  args: { caseRef: v.string(), subjective: v.string(), objective: v.string(), assessment: v.string(), plan: v.string() },
+  handler: async (ctx, args) => {
+    const user = await requireCareClinician(ctx);
+    const c = await caseOrThrow(ctx, user, args.caseRef);
+    const clean = (s: string) => s.trim().slice(0, 4000);
+    if (![args.subjective, args.objective, args.assessment, args.plan].some((s) => s.trim())) throw new ConvexError("Write at least one part of the note.");
+    const now = Date.now();
+    await ctx.db.patch(c._id, {
+      soapNote: { subjective: clean(args.subjective), objective: clean(args.objective), assessment: clean(args.assessment), plan: clean(args.plan), by: user._id, at: now },
+      assignedClinicianId: c.assignedClinicianId ?? user._id,
+      acceptedAt: c.acceptedAt ?? now,
+      status: c.status === "open" ? "accepted" : c.status,
+      updatedAt: now,
+    });
+    await logCareAudit(ctx, { actorUserId: user._id, actorKind: "clinician", orgId: c.orgId, action: "case_soap_saved", entity: "careCase", entityId: c.caseRef }, now);
+    return { ok: true };
+  },
+});
+
+/**
+ * "Refer for a visit": hands the member to Rehabify's care team (Admin › Care queue), who pair a
+ * nearby physio and book a video, clinic or home visit (the same flow as any patient who needs a
+ * physio). The case closes as referred. Demo cases close without alerting the real team.
+ */
+export const referForVisit = mutation({
+  args: { caseRef: v.string(), mode: v.union(v.literal("video"), v.literal("in_person"), v.literal("home")), note: v.string() },
+  handler: async (ctx, args) => {
+    if (!args.note.trim()) throw new ConvexError("Say what the visit is for, for the physio who takes it.");
+    const user = await requireCareClinician(ctx);
+    const c = await caseOrThrow(ctx, user, args.caseRef);
+    if (c.status === "resolved" || c.status === "cancelled") throw new ConvexError("This case is closed.");
+    if (!c.patientId) throw new ConvexError("This member hasn't confirmed their number yet, so they can't be booked.");
+    const now = Date.now();
+    const org = c.orgId ? await ctx.db.get(c.orgId) : null;
+    const where = args.mode === "home" ? "home visit" : args.mode === "in_person" ? "clinic visit" : "video visit";
+    const note = args.note.trim().slice(0, 2000);
+    if (!c.isDemo) {
+      await raiseCareSignal(ctx, {
+        kind: "care_referral",
+        patientId: c.patientId,
+        detail: `${c.caseRef} (${org?.name ?? "Rehabify Care"}): ${where}. ${note}`.slice(0, 240),
+      });
+    }
+    await ctx.db.patch(c._id, {
+      status: "resolved",
+      disposition: "referred",
+      resolvedAt: now,
+      resolutionNote: `Referred for a ${where}: ${note}`,
+      mode: args.mode,
+      assignedClinicianId: c.assignedClinicianId ?? user._id,
+      acceptedAt: c.acceptedAt ?? now,
+      updatedAt: now,
+    });
+    await ctx.db.insert("careCaseNotes", { caseId: c._id, author: "clinician", authorId: user._id, text: `Referred for a ${where}: ${note}`, createdAt: now });
+    if (c.sessionId) await appendCareEvent(ctx, c.sessionId, { type: "case_resolved", actor: "clinician", payload: { caseRef: c.caseRef, disposition: "referred", mode: args.mode } }, now);
+    await logCareAudit(ctx, { actorUserId: user._id, actorKind: "clinician", orgId: c.orgId, action: "case_referred", entity: "careCase", entityId: c.caseRef, metadata: { mode: args.mode } }, now);
+    return { ok: true };
   },
 });
 

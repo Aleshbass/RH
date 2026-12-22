@@ -611,7 +611,9 @@ export default defineSchema({
       // self_guided: a self-guided programme sent them to a physio, or its safety check refused a start (selfGuided.ts)
       v.literal("self_guided"),
       // wellbeing: Joy Wellbeing screening or a check-in said a physio should see them (wellbeing.ts)
-      v.literal("wellbeing")
+      v.literal("wellbeing"),
+      // care_referral: a Rehabify Care clinician referred an HMO member for a visit (careClinician.referForVisit)
+      v.literal("care_referral")
     ),
     // What they told us in "Help me choose a physio" (guests have no record to save it to)
     request: v.optional(v.object({

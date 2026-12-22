@@ -13,31 +13,34 @@ import { JoyFace } from "@/components/care/JoyFace";
 import { careApi, careBtn, careBtnSecondary, careField } from "@/components/care/CareFrame";
 import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
 import type { DecisionView } from "@/lib/care/session/view";
+import { t, type UiKey } from "@/lib/care/i18n/ui";
 
-const CHANNEL_TEXT: Record<string, string> = {
-  whatsapp_call: "a WhatsApp call",
-  video: "a video call",
-  in_person: "a visit to a clinic",
-  home: "a home visit",
+const CHANNEL_KEY: Record<string, UiKey> = {
+  whatsapp_call: "ch_whatsapp_call",
+  video: "ch_video",
+  in_person: "ch_in_person",
+  home: "ch_home",
 };
-const TIME_TEXT: Record<string, string> = { morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", any: "at any time" };
+const TIME_KEY: Record<string, UiKey> = { morning: "tm_morning", afternoon: "tm_afternoon", evening: "tm_evening", any: "tm_any" };
 
 const STEPS = [
-  { key: "open", label: "We have your request" },
-  { key: "accepted", label: "A physiotherapist has your case" },
-  { key: "contacted", label: "They've contacted you" },
-  { key: "scheduled", label: "Your appointment is booked" },
-] as const;
+  { key: "open", label: "stepReceived" },
+  { key: "accepted", label: "stepAccepted" },
+  { key: "contacted", label: "stepContacted" },
+  { key: "scheduled", label: "stepScheduled" },
+] as const satisfies readonly { key: string; label: UiKey }[];
 const ORDER = ["open", "accepted", "contacted", "scheduled", "resolved"];
 
-function contactByText(at: number) {
+function contactByText(at: number, locale: string) {
   const d = new Date(at);
   const sameDay = new Date().toDateString() === d.toDateString();
   const time = d.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" });
-  return sameDay ? `today by ${time}` : `by ${d.toLocaleDateString("en-NG", { weekday: "long", timeZone: "Africa/Lagos" })}, ${time}`;
+  return sameDay
+    ? t(locale, "todayBy", { time })
+    : t(locale, "dayBy", { day: d.toLocaleDateString("en-NG", { weekday: "long", timeZone: "Africa/Lagos" }), time });
 }
 
-function OpenPlanButton() {
+function OpenPlanButton({ locale }: { locale: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +63,7 @@ function OpenPlanButton() {
         }}
       >
         {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Dumbbell className="h-5 w-5" aria-hidden />}
-        Open my plan
+        {t(locale, "openMyPlan")}
       </button>
       {error && (
         <p role="alert" className="text-center text-[15px] text-red-700">
@@ -71,7 +74,7 @@ function OpenPlanButton() {
   );
 }
 
-function CaseActions({ urgent }: { urgent: boolean }) {
+function CaseActions({ urgent, locale }: { urgent: boolean; locale: string }) {
   const [mode, setMode] = useState<"idle" | "note" | "cancel">("idle");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -82,7 +85,7 @@ function CaseActions({ urgent }: { urgent: boolean }) {
     setError(null);
     try {
       await careApi("case-update", { action, note });
-      setDone(action === "cancel" ? "Your request is cancelled. If you need help later, open your link again or message Joy." : "Thanks. Your note is with the physiotherapist.");
+      setDone(action === "cancel" ? t(locale, "cancelledDone") : t(locale, "noteDone"));
       setMode("idle");
       setNote("");
     } catch (e) {
@@ -97,18 +100,18 @@ function CaseActions({ urgent }: { urgent: boolean }) {
       {mode === "idle" ? (
         <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-[15px] font-semibold">
           <button type="button" className="min-h-[44px] underline underline-offset-4" onClick={() => setMode("note")}>
-            Add a note for the physiotherapist
+            {t(locale, "addNote")}
           </button>
           {!urgent && (
             <button type="button" className="min-h-[44px] text-rh-ink/70 underline underline-offset-4" onClick={() => setMode("cancel")}>
-              Cancel my request
+              {t(locale, "cancelRequest")}
             </button>
           )}
         </div>
       ) : (
         <div className="space-y-3 rounded-3xl bg-white p-4 ring-1 ring-rh-ink/10">
           <label className="block text-[15px] font-semibold" htmlFor="care-case-note">
-            {mode === "note" ? "Your note" : "Why are you cancelling? (optional)"}
+            {mode === "note" ? t(locale, "yourNote") : t(locale, "whyCancel")}
           </label>
           <textarea id="care-case-note" rows={3} maxLength={1000} className={careField} value={note} onChange={(e) => setNote(e.target.value)} />
           {error && (
@@ -118,11 +121,11 @@ function CaseActions({ urgent }: { urgent: boolean }) {
           )}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className={careBtnSecondary} onClick={() => setMode("idle")} disabled={busy}>
-              Back
+              {t(locale, "back")}
             </button>
             <button type="button" className={careBtn} onClick={() => void send(mode)} disabled={busy || (mode === "note" && !note.trim())}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              {mode === "note" ? "Send note" : "Cancel request"}
+              {mode === "note" ? t(locale, "sendNote") : t(locale, "cancelRequestBtn")}
             </button>
           </div>
         </div>
@@ -131,7 +134,7 @@ function CaseActions({ urgent }: { urgent: boolean }) {
   );
 }
 
-export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo: boolean }) {
+export function OutcomeScreen({ decision, demo, locale = "en" }: { decision: DecisionView; demo: boolean; locale?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
@@ -140,12 +143,12 @@ export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo
       <section className="space-y-5 pt-2" aria-labelledby="care-outcome-heading">
         <JoyFace size={72} />
         <h1 id="care-outcome-heading" ref={heading} tabIndex={-1} className="text-[26px] font-bold leading-tight focus:outline-none">
-          Your exercise plan
+          {t(locale, "yourPlan")}
         </h1>
         <p className="text-[17px] leading-relaxed text-rh-ink/75">{decision.explanation}</p>
-        {decision.planReady && <OpenPlanButton />}
+        {decision.planReady && <OpenPlanButton locale={locale} />}
         <div className="rounded-3xl bg-white p-4 ring-1 ring-rh-ink/10">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-rh-ink/55">For {decision.plan.weeks} weeks</p>
+          <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-rh-ink/55">{t(locale, "forWeeks", { n: decision.plan.weeks })}</p>
           <ul className="divide-y divide-rh-ink/10">
             {decision.plan.exercises.map((e) => (
               <li key={e.name} className="flex items-start gap-3 py-3">
@@ -165,12 +168,10 @@ export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo
         <div className="flex gap-3 rounded-3xl bg-rh-lime/15 p-4">
           <ArrowRight className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
           <p className="text-[15px] leading-relaxed">
-            {decision.planReady
-              ? "Joy will check in on WhatsApp on day 2, 7 and 14. Your plan shows each exercise, with a 3D demonstration where we have one."
-              : "In a real check, the plan opens here and Joy checks in on WhatsApp on day 2, 7 and 14."}
+            {decision.planReady ? t(locale, "planCheckins") : t(locale, "planDemoCheckins")}
           </p>
         </div>
-        <p className="text-[15px] text-rh-ink/65">Stop any exercise that causes sharp pain. If anything gets worse, tap &quot;Talk to a person&quot;.</p>
+        <p className="text-[15px] text-rh-ink/65">{t(locale, "stopSharpPain")}</p>
       </section>
     );
   }
@@ -183,21 +184,21 @@ export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo
       <JoyFace size={88} className="mx-auto" />
       <h1 id="care-outcome-heading" ref={heading} tabIndex={-1} className="text-[26px] font-bold leading-tight focus:outline-none">
         {status === "cancelled"
-          ? "Your request is cancelled"
+          ? t(locale, "requestCancelled")
           : decision.humanRequested
-            ? "A physiotherapist will contact you"
-            : "A physiotherapist will look at this with you"}
+            ? t(locale, "physioWillContact")
+            : t(locale, "physioWillLook")}
       </h1>
       <p className="text-[17px] leading-relaxed text-rh-ink/75">
-        {decision.humanRequested ? "We've paused your check. A licensed Rehabify physiotherapist will contact you." : decision.explanation}
-        {decision.contactBy && status !== "cancelled" ? ` Expect to hear from them ${contactByText(decision.contactBy)}.` : ""}
+        {decision.humanRequested ? t(locale, "pausedCheck") : decision.explanation}
+        {decision.contactBy && status !== "cancelled" ? ` ${t(locale, "expectHear", { when: contactByText(decision.contactBy, locale) })}` : ""}
       </p>
       {decision.contact && status !== "cancelled" && (
         <p className="flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-[16px] ring-1 ring-rh-ink/10">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-rh-ink/70" aria-hidden />
           <span>
-            By {CHANNEL_TEXT[decision.contact.channel] ?? "phone"}
-            {decision.contact.bestTime ? `, ${TIME_TEXT[decision.contact.bestTime] ?? ""}` : ""}
+            {t(locale, CHANNEL_KEY[decision.contact.channel] ?? "ch_phone")}
+            {decision.contact.bestTime && TIME_KEY[decision.contact.bestTime] ? `, ${t(locale, TIME_KEY[decision.contact.bestTime])}` : ""}
           </span>
         </p>
       )}
@@ -218,19 +219,19 @@ export function OutcomeScreen({ decision, demo }: { decision: DecisionView; demo
                   {done && <CheckCircle2 className="h-4 w-4" />}
                 </span>
                 <span className={done ? "font-semibold" : "text-rh-ink/60"}>
-                  {step.label}
-                  <span className="sr-only">{done ? " (done)" : " (not yet)"}</span>
+                  {t(locale, step.label)}
+                  <span className="sr-only">{done ? t(locale, "stepDoneSr") : t(locale, "stepNotYetSr")}</span>
                 </span>
               </li>
             );
           })}
         </ol>
       )}
-      {decision.caseRef && <p className="text-[16px] text-rh-ink/70">Your reference is <span className="font-semibold text-rh-ink">{decision.caseRef}</span>.</p>}
-      {demo && <p className="text-sm text-rh-ink/60">Demo: no one will contact you.</p>}
-      {decision.caseRef && status && status !== "cancelled" && status !== "resolved" && <CaseActions urgent={urgent} />}
+      {decision.caseRef && <p className="text-[16px] text-rh-ink/70">{t(locale, "yourReference")} <span className="font-semibold text-rh-ink">{decision.caseRef}</span>.</p>}
+      {demo && <p className="text-sm text-rh-ink/60">{t(locale, "demoNoContact")}</p>}
+      {decision.caseRef && status && status !== "cancelled" && status !== "resolved" && <CaseActions urgent={urgent} locale={locale} />}
       <a href={`tel:${REHABIFY_PHONE_TEL}`} className={careBtnSecondary}>
-        <Phone className="h-5 w-5" aria-hidden /> Call Rehabify on {REHABIFY_PHONE}
+        <Phone className="h-5 w-5" aria-hidden /> {locale === "en" ? `Call Rehabify on ${REHABIFY_PHONE}` : t(locale, "callRehabify")}
       </a>
     </section>
   );

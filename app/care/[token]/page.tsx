@@ -13,6 +13,9 @@ import { JoyFace } from "@/components/care/JoyFace";
 import { CareFrame, careApi, careBtn, careBtnSecondary, careField, type CareOrgBranding } from "@/components/care/CareFrame";
 import { MEMBER_CONSENTS, MEMBER_NOTICE, type MemberConsentKey } from "@/lib/care/memberNotice";
 import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
+import { t, type UiKey } from "@/lib/care/i18n/ui";
+
+const NOTICE_KEYS: UiKey[] = ["notice1", "notice2", "notice3", "notice4", "notice5", "notice6"];
 
 type OpenResult = {
   state: "ok" | "not_found" | "revoked" | "expired" | "used_up" | "full" | "resume" | "completed" | "opening_soon" | "care_disabled";
@@ -117,7 +120,7 @@ export default function CareEntryPage() {
   if (step === "closed") return <ClosedLink result={link ?? { state: "not_found" }} headingRef={headingRef} />;
 
   return (
-    <CareFrame org={org} demo={link?.kind === "demo"}>
+    <CareFrame org={org} demo={link?.kind === "demo"} locale={locale}>
       {error && (
         <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-[15px] font-medium text-red-800">
           {error}
@@ -129,22 +132,22 @@ export default function CareEntryPage() {
           <JoyFace size={112} className="mx-auto ring-4 ring-white" />
           <div>
             <h1 ref={headingRef} tabIndex={-1} className="text-[30px] font-bold leading-tight tracking-tight focus:outline-none">
-              {link?.state === "resume" ? "Welcome back" : "Start your rehabilitation check"}
+              {link?.state === "resume" ? t(locale, "welcomeBack") : t(locale, "startTitle")}
             </h1>
             <p className="mt-3 text-[17px] leading-relaxed text-rh-ink/70">
               {link?.state === "resume"
-                ? "Confirm your phone number to carry on where you stopped."
-                : `Hello, I'm Joy, an AI guide. With ${org?.name ?? "your HMO"}, I'll ask you a few short questions so you get the right care. It takes about ten minutes.`}
+                ? t(locale, "resumeText")
+                : t(locale, "startIntro", { org: org?.name ?? t(locale, "yourHmo") })}
             </p>
           </div>
           {link?.state !== "resume" && (
             <label className="mx-auto block max-w-xs text-left text-sm font-semibold">
-              Language
+              {t(locale, "language")}
               <select className={careField} value={locale} onChange={(e) => setLocale(e.target.value)}>
                 {LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code} disabled={!(link?.languages ?? ["en"]).includes(l.code)}>
                     {l.label}
-                    {(link?.languages ?? ["en"]).includes(l.code) ? "" : " (coming soon)"}
+                    {(link?.languages ?? ["en"]).includes(l.code) ? "" : ` (${t(locale, "comingSoon")})`}
                   </option>
                 ))}
               </select>
@@ -152,7 +155,7 @@ export default function CareEntryPage() {
           )}
           <button type="button" className={careBtn} disabled={busy} onClick={() => (link?.state === "resume" ? resume() : setStep("notice"))}>
             {busy && <Loader2 className="h-5 w-5 animate-spin" />}
-            {link?.state === "resume" ? "Carry on" : "Start"}
+            {link?.state === "resume" ? t(locale, "carryOn") : t(locale, "start")}
           </button>
         </section>
       )}
@@ -160,13 +163,13 @@ export default function CareEntryPage() {
       {step === "notice" && (
         <section className="space-y-5">
           <h1 ref={headingRef} tabIndex={-1} className="text-[26px] font-bold tracking-tight focus:outline-none">
-            {MEMBER_NOTICE.title}
+            {t(locale, "noticeTitle")}
           </h1>
           <ul className="space-y-3">
-            {MEMBER_NOTICE.points.map((point) => (
+            {MEMBER_NOTICE.points.map((point, i) => (
               <li key={point} className="flex gap-3 text-[16px] leading-relaxed text-rh-ink/80">
                 <Check className="mt-1 h-4 w-4 shrink-0 text-rh-ink" aria-hidden />
-                <span>{point}</span>
+                <span>{NOTICE_KEYS[i] ? t(locale, NOTICE_KEYS[i]) : point}</span>
               </li>
             ))}
           </ul>
@@ -182,19 +185,19 @@ export default function CareEntryPage() {
                   aria-required={c.required}
                 />
                 <span>
-                  {c.label}
-                  {c.required && <span className="text-rh-ink/50"> (required)</span>}
+                  {t(locale, `consent_${c.key}` as UiKey)}
+                  {c.required && <span className="text-rh-ink/50"> {t(locale, "required")}</span>}
                 </span>
               </label>
             ))}
           </fieldset>
           <label className="block text-[16px] font-semibold">
-            What year were you born?
-            <input className={careField} inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 1985" value={birthYear} onChange={(e) => setBirthYear(e.target.value.replace(/\D/g, ""))} />
+            {t(locale, "yearBorn")}
+            <input className={careField} inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder={t(locale, "yearExample")} value={birthYear} onChange={(e) => setBirthYear(e.target.value.replace(/\D/g, ""))} />
           </label>
           <button type="button" className={careBtn} disabled={!required || !yearOk || busy} onClick={begin}>
             {busy && <Loader2 className="h-5 w-5 animate-spin" />}
-            Continue
+            {t(locale, "continue")}
           </button>
         </section>
       )}
@@ -204,6 +207,7 @@ export default function CareEntryPage() {
           headingRef={headingRef}
           cohort={link.kind === "cohort" && link.state !== "resume"}
           maskedPhone={link.maskedPhone}
+          locale={locale}
           onDone={(next) => {
             if (next === "escalated") setStep("escalated");
             else if (next === "over_cap") setStep("over_cap");
@@ -250,9 +254,11 @@ function VerifyPhone({
   maskedPhone,
   onDone,
   headingRef,
+  locale,
 }: {
   cohort: boolean;
   maskedPhone?: string;
+  locale: string;
   onDone: (next: "session" | "escalated" | "over_cap") => void;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
@@ -321,12 +327,14 @@ function VerifyPhone({
   return (
     <section className="space-y-5">
       <h1 ref={headingRef} tabIndex={-1} className="text-[26px] font-bold tracking-tight focus:outline-none">
-        Confirm your phone number
+        {t(locale, "verifyTitle")}
       </h1>
       <p className="text-[16px] leading-relaxed text-rh-ink/70">
         {cohort
           ? "Enter your member ID from your HMO card and your phone number."
-          : `We'll confirm it's you on ${masked || "the number your HMO has for you"}.`}
+          : masked
+            ? t(locale, "verifyLead", { phone: masked })
+            : `We'll confirm it's you on the number your HMO has for you.`}
       </p>
       {error && (
         <p role="alert" className="rounded-xl bg-red-50 p-3 text-[15px] font-medium text-red-800">
@@ -350,11 +358,11 @@ function VerifyPhone({
           )}
           <button type="button" className={careBtn} disabled={busy || (cohort && (!enroleeRef.trim() || !phone.trim()))} onClick={() => start("whatsapp")}>
             {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <WhatsApp className="h-5 w-5" />}
-            Verify with WhatsApp
+            {t(locale, "verifyWhatsApp")}
           </button>
           <button type="button" className={careBtnSecondary} disabled={busy || (cohort && (!enroleeRef.trim() || !phone.trim()))} onClick={() => start("sms")}>
             <MessageSquare className="h-5 w-5" />
-            Send me a text instead
+            {t(locale, "sendText")}
           </button>
         </>
       )}
@@ -362,16 +370,16 @@ function VerifyPhone({
       {mode === "whatsapp" && wa && (
         <div className="space-y-4 rounded-2xl bg-white p-5 ring-1 ring-inset ring-rh-ink/[0.06]">
           <p className="text-[16px] leading-relaxed">
-            WhatsApp should have opened with a message to Joy. <strong>Press send</strong>, then come back here. This page moves on by itself.
+            {t(locale, "waInstructions")}
           </p>
           <p className="text-center font-mono text-2xl font-bold tracking-[0.3em]" aria-label={`Your code is ${wa.code.split("").join(" ")}`}>
             {wa.code}
           </p>
           <a href={wa.url} target="_blank" rel="noopener" className={careBtn}>
-            <WhatsApp className="h-5 w-5" /> Open WhatsApp again
+            <WhatsApp className="h-5 w-5" /> {t(locale, "openWhatsAppAgain")}
           </a>
           <p className="flex items-center justify-center gap-2 text-sm text-rh-ink/60" aria-live="polite">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Waiting for your message…
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t(locale, "waitingMessage")}
           </p>
           <button
             type="button"
@@ -381,7 +389,7 @@ function VerifyPhone({
               setMode("choose");
             }}
           >
-            Use a text message instead
+            {t(locale, "useTextInstead")}
           </button>
           {note && <p className="text-sm">{note}</p>}
         </div>

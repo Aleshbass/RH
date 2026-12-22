@@ -7,6 +7,7 @@ import { anyApi } from "convex/server";
 import { hashCareToken } from "../../convex/helpers/careOrg";
 import { computeDay, dayKey, summarise, emptyMetrics, type DayMetrics } from "../../convex/careAnalytics";
 import { stopCareMessages } from "../../convex/careFollowUps";
+import { careMemberMessage } from "../../convex/careJoyChat";
 import { MSK_LOW_BACK_PAIN_V0 } from "../../lib/care/pathways/mskLowBackPainV0";
 import { newTest, seedMembership, seedOrg, seedUser, type TestConvex } from "./setup";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -317,6 +318,48 @@ describe("the clinician console", () => {
     expect(await t.run((ctx) => ctx.db.query("carePlans").first())).toMatchObject({ status: "active" });
   });
 
+  it("saves a SOAP note started from the handover, and takes the case", async () => {
+    const { t } = await world();
+    await runCheck(t, NEEDS_PHYSIO);
+    const kemi = await withClinician(t, "clerk_kemi");
+    const [row] = await kemi.query(clinician.queue, { view: "open" });
+    const detail = await kemi.mutation(clinician.openCase, { caseRef: row.caseRef });
+    expect(detail.soapNote).toBeNull();
+    expect(detail.canRefer).toBe(true);
+    await expect(kemi.mutation(clinician.saveSoapNote, { caseRef: row.caseRef, subjective: " ", objective: "", assessment: "", plan: "" })).rejects.toThrow(/at least one part/);
+    await kemi.mutation(clinician.saveSoapNote, { caseRef: row.caseRef, subjective: detail.handover.subjective.join("\n"), objective: "Not examined yet", assessment: "Possible nerve root irritation", plan: "Video visit this week" });
+    const again = await kemi.mutation(clinician.openCase, { caseRef: row.caseRef });
+    expect(again.soapNote).toMatchObject({ assessment: "Possible nerve root irritation", plan: "Video visit this week" });
+    expect((await allCases(t))[0]).toMatchObject({ status: "accepted" });
+    const audits = await t.run((ctx) => ctx.db.query("careAuditLogs").collect());
+    expect(audits.some((a) => a.action === "case_soap_saved")).toBe(true);
+  });
+
+  it("refers a member for a visit: closes the case and puts them on the care team's queue", async () => {
+    const { t, patientId } = await world();
+    await runCheck(t, NEEDS_PHYSIO);
+    const kemi = await withClinician(t, "clerk_kemi");
+    const [row] = await kemi.query(clinician.queue, { view: "open" });
+    await expect(kemi.mutation(clinician.referForVisit, { caseRef: row.caseRef, mode: "home", note: " " })).rejects.toThrow(/what the visit is for/);
+    await kemi.mutation(clinician.referForVisit, { caseRef: row.caseRef, mode: "home", note: "Leg symptoms, needs hands-on assessment" });
+    expect((await allCases(t))[0]).toMatchObject({ status: "resolved", disposition: "referred", mode: "home" });
+    const signals = await t.run((ctx) => ctx.db.query("careSignals").collect());
+    expect(signals).toHaveLength(1);
+    expect(signals[0]).toMatchObject({ kind: "care_referral", patientId });
+    expect(signals[0].detail).toContain(row.caseRef);
+    await expect(kemi.mutation(clinician.referForVisit, { caseRef: row.caseRef, mode: "video", note: "Again" })).rejects.toThrow(/closed/);
+  });
+
+  it("a demo referral closes the case without telling the real care team", async () => {
+    const { t } = await world({ demo: true });
+    await runCheck(t, NEEDS_PHYSIO);
+    const demoKemi = await withClinician(t, "clerk_demo_kemi", true);
+    const [row] = await demoKemi.query(clinician.queue, { view: "open" });
+    await demoKemi.mutation(clinician.referForVisit, { caseRef: row.caseRef, mode: "video", note: "Demo referral" });
+    expect((await allCases(t))[0]).toMatchObject({ status: "resolved", disposition: "referred" });
+    expect(await t.run((ctx) => ctx.db.query("careSignals").collect())).toHaveLength(0);
+  });
+
   it("a case past its response time alerts the admins once", async () => {
     const { t, admin } = await world();
     await runCheck(t, NEEDS_PHYSIO);
@@ -364,5 +407,59 @@ describe("made-up demo numbers", () => {
     const plan = await t.run((ctx) => ctx.db.query("carePlans").first());
     expect(plan).toMatchObject({ isDemo: true, status: "active" });
     void (plan?._id as Id<"carePlans">);
+  });
+});
+
+describe("Joy chat with Care members on WhatsApp", () => {
+  it("answers plan questions from fixed replies, with no case", async () => {
+    const { t } = await world();
+    await runCheck(t, SELF_MANAGEABLE);
+    const r = await t.run((ctx) => careMemberMessage(ctx, { phone: PHONE, text: "When is the next check-in?" }));
+    expect(r).toMatchObject({ handled: true, topic: "faq_checkins" });
+    expect(r.caseRef).toBeUndefined();
+    expect(await allCases(t)).toHaveLength(0);
+    const events = await t.run((ctx) => ctx.db.query("careEvents").collect());
+    expect(events.some((e) => e.type === "joy_chat")).toBe(true);
+    expect(events.some((e) => e.type === "joy_reply")).toBe(true);
+  });
+
+  it("a health question opens a case with the member's words, and Joy gives the reference", async () => {
+    const { t } = await world();
+    await runCheck(t, SELF_MANAGEABLE);
+    const r = await t.run((ctx) => careMemberMessage(ctx, { phone: PHONE, text: "Can I take ibuprofen for this?" }));
+    expect(r).toMatchObject({ handled: true, topic: "clinical" });
+    expect(r.reply).toContain(r.caseRef!);
+    const [c] = await allCases(t);
+    expect(c).toMatchObject({ priority: "high", caseRef: r.caseRef });
+    const notes = await t.run((ctx) => ctx.db.query("careCaseNotes").collect());
+    expect(notes.some((n) => n.author === "member" && n.text.includes("ibuprofen"))).toBe(true);
+  });
+
+  it("urgent words open an urgent case and pause the self-guided plan", async () => {
+    const { t } = await world();
+    await runCheck(t, SELF_MANAGEABLE);
+    const r = await t.run((ctx) => careMemberMessage(ctx, { phone: PHONE, text: "I can't control my bladder since this morning" }));
+    expect(r).toMatchObject({ handled: true, topic: "urgent" });
+    expect((await allCases(t))[0]).toMatchObject({ priority: "urgent" });
+    expect(await t.run((ctx) => ctx.db.query("carePlans").first())).toMatchObject({ status: "escalated" });
+  });
+
+  it("LINK sends a fresh plan link on WhatsApp", async () => {
+    const { t } = await world();
+    await runCheck(t, SELF_MANAGEABLE);
+    const before = (await outbox(t)).length;
+    const r = await t.run((ctx) => careMemberMessage(ctx, { phone: PHONE, text: "link" }));
+    expect(r).toMatchObject({ handled: true, topic: "resend_link" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const msgs = await outbox(t);
+    expect(msgs.length).toBe(before + 1);
+    expect((msgs.at(-1)!.payload as { data: { kind: string; text: string } }).data).toMatchObject({ kind: "plan_link_resent" });
+    expect((msgs.at(-1)!.payload as { data: { text: string } }).data.text).toMatch(/\/care\/plan\//);
+  });
+
+  it("leaves numbers with no Care plan to Joy's normal flow", async () => {
+    const { t } = await world();
+    expect(await t.run((ctx) => careMemberMessage(ctx, { phone: "+2348099999999", text: "hello" }))).toEqual({ handled: false });
+    expect(await t.run((ctx) => careMemberMessage(ctx, { phone: PHONE, text: "hello" }))).toEqual({ handled: false });
   });
 });

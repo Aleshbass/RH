@@ -27,6 +27,7 @@ import { enrolFromJoy, programmeActionFromJoy, programmesForJoy, screeningFormFo
 import { REHABIFY_PHONE } from "../lib/rehabifyContact";
 import { confirmWhatsAppCode } from "./careMember";
 import { stopCareMessages } from "./careFollowUps";
+import { careMemberMessage } from "./careJoyChat";
 
 type Operation =
   | "physio_work_summary" | "physio_update_availability" | "physio_session_note"
@@ -68,6 +69,8 @@ type Operation =
   | "care_verify"
   // Additive (18 Dec 2026): STOP to Rehabify Care check-ins (careFollowUps.stopCareMessages)
   | "care_stop"
+  // Additive (22 Dec 2026): a Rehabify Care member's message (careJoyChat.careMemberMessage)
+  | "care_member_message"
   // Additive (11 Dec 2026): Joy Wellbeing for direct Rehabify users (wellbeing.ts)
   | "wellbeing_status" | "wellbeing_update"
   | "wellbeing_programmes" | "wellbeing_screening_form" | "wellbeing_screening_submit" | "wellbeing_enrol" | "wellbeing_programme_action";
@@ -634,6 +637,13 @@ export const executeMutation = internalMutation({
         });
       }
       return result;
+    }
+    if (op === "care_member_message") {
+      // A message from a number with an active Rehabify Care plan (Joy only asks for numbers it
+      // doesn't know as a patient). Fixed answers or a clinician, never Joy's LLM. { text }
+      const phone = normalizePhone(String(data.actor?.sender_phone ?? ""));
+      if (!phone) return { handled: false };
+      return await careMemberMessage(ctx, { phone, text: String(data.text ?? "").slice(0, 2000) });
     }
     if (op === "care_stop") {
       // STOP from a Rehabify Care member's number: Joy's check-in messages stop for their active

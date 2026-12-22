@@ -124,3 +124,36 @@ def test_a_question_never_calls_rh(monkeypatch):
     monkeypatch.setattr(care_verify, "configured_rh_client", lambda: fake)
     assert care_verify.care_stop_turn("+2348031234567", "Can I stop the exercises?") is None
     assert fake.calls == []
+
+
+# ── Messages from Rehabify Care members ──────────────────────────────────────────────────────────
+
+class FakeChatRH:
+    def __init__(self, result=None, error=False):
+        self.result = result or {}
+        self.error = error
+        self.calls = []
+
+    def care_member_message(self, *, text, actor):
+        self.calls.append((text, actor.sender_phone))
+        if self.error:
+            raise RHIntegrationError("unavailable", "RH is down")
+        return self.result
+
+
+def test_a_care_member_gets_rh_reply(monkeypatch):
+    fake = FakeChatRH({"handled": True, "reply": "I've asked a Rehabify physiotherapist to look at this. Your reference is RH-CASE-1."})
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: fake)
+    result = care_verify.care_chat_turn("+2348031234567", "My back hurts more today")
+    assert result is not None and "RH-CASE-1" in result.reply_text
+    assert fake.calls == [("My back hurts more today", "+2348031234567")]
+
+
+def test_a_number_without_a_plan_carries_on_as_usual(monkeypatch):
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: FakeChatRH({"handled": False}))
+    assert care_verify.care_chat_turn("+2348031234567", "Hello") is None
+
+
+def test_rh_down_carries_on_as_usual(monkeypatch):
+    monkeypatch.setattr(care_verify, "configured_rh_client", lambda: FakeChatRH(error=True))
+    assert care_verify.care_chat_turn("+2348031234567", "Hello") is None
