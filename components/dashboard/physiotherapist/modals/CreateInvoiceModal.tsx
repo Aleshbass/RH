@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, FileText, Loader2, Mail, Plus, Receipt, Search, Trash2, WhatsApp } from '@/components/icons';
+import { Copy, FileText, Loader2, Mail, Plus, Receipt, Search, WhatsApp } from '@/components/icons';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { currencySymbol } from '@/lib/practiceCountries';
 import { practiceDisplay } from '@/lib/practiceDisplay';
 import { displayTimeZone } from '@/convex/helpers/lagosTime';
+import { ChargeRows, InvoiceLinesEditor, blankLine, filledLines, lineSums, rememberPrices, toInvoiceItems, type InvoiceLine } from '@/components/physio/billing/InvoiceLines';
 
 interface CreateInvoiceModalProps {
     isOpen: boolean;
@@ -30,7 +31,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type PatientOption = { _id: string; firstName?: string; lastName?: string; email?: string; phoneNumber?: string; patientNumber?: string };
 type Visit = { _id: string; patientId: string; startTime: number; status: string; serviceType?: string };
-type Item = { description: string; amount: string };
 
 const DUE_OPTIONS = [
     { value: '0', label: 'Today' },
@@ -40,7 +40,6 @@ const DUE_OPTIONS = [
 ] as const;
 type DueIn = (typeof DUE_OPTIONS)[number]['value'];
 
-const ITEM_SUGGESTIONS = ['Physiotherapy session', 'Initial assessment', 'Home visit', 'Video consultation'];
 
 const nameOf = (p?: Pick<PatientOption, 'firstName' | 'lastName'> | null) => [p?.firstName, p?.lastName].filter(Boolean).join(' ') || 'Patient';
 
@@ -59,7 +58,8 @@ function Section({ label, info, children }: { label: string; info?: React.ReactN
 /**
  * Request a payment from one of your patients: who, what it's for and the amount, when to pay by.
  * Shows exactly what the patient pays and what you receive, then sends the pay link by WhatsApp,
- * email or copy. (One amount per line: there's no quantity to fill in.)
+ * email or copy. Each line has a number of sessions and the price of one (10 × ₦20,000), with an
+ * optional package discount (components/physio/billing/InvoiceLines.tsx).
  */
 export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: CreateInvoiceModalProps) {
     const patients = useQueryUntyped(root.patients.getMyPatientOptions, isOpen ? {} : 'skip') as PatientOption[] | undefined;
@@ -69,7 +69,8 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
 
     const [patientId, setPatientId] = useState(preselectedPatientId ?? '');
     const [search, setSearch] = useState('');
-    const [items, setItems] = useState<Item[]>([{ description: '', amount: '' }]);
+    const [items, setItems] = useState<InvoiceLine[]>([blankLine()]);
+    const [discount, setDiscount] = useState('');
     const [dueIn, setDueIn] = useState<DueIn>('7');
     const [visitId, setVisitId] = useState('');
     const [notes, setNotes] = useState('');
@@ -83,7 +84,8 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
         if (!isOpen) return;
         setPatientId(preselectedPatientId ?? '');
         setSearch('');
-        setItems([{ description: '', amount: '' }]);
+        setItems([blankLine()]);
+        setDiscount('');
         setDueIn('7');
         setVisitId('');
         setNotes('');
@@ -105,10 +107,11 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
         return (patients ?? []).filter((p) => !q || `${nameOf(p)} ${p.email ?? ''} ${p.patientNumber ?? ''}`.toLowerCase().includes(q)).slice(0, 30);
     }, [patients, search]);
 
-    const subtotal = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     // Same sums as billing.createInvoice: Rehabify takes nothing from a physio's own invoice; their
     // patient pays only Paystack's 1.5% + ₦100 on top. A clinic's patient pays the quoted price.
     const throughClinic = Boolean(me?.clinicId);
+    // A package discount is for your own patients; a clinic sets its own prices
+    const { charged, sessions, discountValue, subtotal } = lineSums(items, discount, !throughClinic);
     // Outside Nigeria there's no payment link (it charges Naira and pays Nigerian banks): the
     // patient pays the physio directly, with no card fee, and the physio records it
     const online = practiceDisplay().onlinePayments;
@@ -117,14 +120,12 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
     const patientPays = subtotal + processing;
     const first = patient?.firstName || 'The patient';
 
-    const setItem = (index: number, patch: Partial<Item>) => setItems((list) => list.map((item, i) => (i === index ? { ...item, ...patch } : item)));
 
     const submit = async () => {
         if (!patientId) return toast.error('Choose who the payment is from.');
-        const clean = items.filter((item) => item.description.trim() || Number(item.amount) > 0);
-        if (clean.length === 0 || clean.some((item) => !item.description.trim() || !(Number(item.amount) > 0))) {
-            return toast.error('Each line needs what it’s for and an amount.');
-        }
+        const { filled: clean, complete } = filledLines(items);
+        if (!complete) return toast.error('Each line needs what it’s for and a price.');
+        if (discountValue > 0 && discountValue >= charged) return toast.error('The discount must be less than the total.');
         setSaving(true);
         try {
             const due = new Date(Date.now() + Number(dueIn) * DAY_MS);
@@ -132,12 +133,13 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
             const result = (await createInvoice({
                 patientId: patientId as Id<'users'>,
                 appointmentIds: visitId ? [visitId as Id<'appointments'>] : [],
-                items: clean.map((item) => ({ description: item.description.trim(), quantity: 1, unitPrice: Number(item.amount), totalPrice: Number(item.amount) })),
-                discountAmount: 0,
+                items: toInvoiceItems(clean),
+                discountAmount: discountValue,
                 notes: notes.trim(),
                 dueDate: due.getTime(),
             })) as { success: boolean; invoiceId?: Id<'invoices'>; invoiceNumber?: string; message: string };
             if (!result.success || !result.invoiceId) throw new Error(result.message);
+            rememberPrices(clean);
             playSound('success');
             setSent({ invoiceId: result.invoiceId, invoiceNumber: result.invoiceNumber, total: subtotal });
         } catch (error) {
@@ -283,46 +285,16 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
                         )}
                     </Section>
 
-                    <Section label="What it’s for" info="One line per thing you’re charging for, with its amount. Add more lines for a package or several sessions.">
-                        <div className="space-y-2">
-                            {items.map((item, index) => (
-                                <div key={index} className="flex gap-2">
-                                    <Input
-                                        className={cn(fieldClass, 'min-w-0 flex-1')}
-                                        value={item.description}
-                                        onChange={(e) => setItem(index, { description: e.target.value })}
-                                        placeholder="e.g. Physiotherapy session"
-                                        aria-label={`Line ${index + 1}`}
-                                        list="invoice-item-suggestions"
-                                    />
-                                    <div className="relative w-32 shrink-0">
-                                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-pt-muted">{symbol}</span>
-                                        <Input
-                                            className={cn(fieldClass, symbol.length > 1 ? 'pl-12' : 'pl-7', 'tabular-nums')}
-                                            inputMode="numeric"
-                                            value={item.amount}
-                                            onChange={(e) => setItem(index, { amount: e.target.value.replace(/[^\d]/g, '') })}
-                                            placeholder="15000"
-                                            aria-label={`Amount for line ${index + 1}`}
-                                        />
-                                    </div>
-                                    {items.length > 1 && (
-                                        <Button type="button" variant="ghost" size="icon" className="shrink-0 text-pt-faint hover:text-pt-rose-fg" onClick={() => setItems((list) => list.filter((_, i) => i !== index))} aria-label={`Remove line ${index + 1}`}>
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                    )}
-                                </div>
-                            ))}
-                            <datalist id="invoice-item-suggestions">
-                                {ITEM_SUGGESTIONS.map((s) => (
-                                    <option key={s} value={s} />
-                                ))}
-                            </datalist>
-                        </div>
-                        <Button type="button" variant="ghost" size="sm" className="mt-1 h-8 rounded-lg px-2 text-pt-ink hover:bg-pt-hover" onClick={() => setItems((list) => [...list, { description: '', amount: '' }])}>
-                            <Plus className="mr-1 h-4 w-4" />
-                            Add another line
-                        </Button>
+                    <Section label="What it’s for" info="What you’re charging for, how many sessions and the price of one. A course of 10 sessions is one line: 10 × your price.">
+                        <InvoiceLinesEditor
+                            lines={items}
+                            onChange={setItems}
+                            discount={discount}
+                            onDiscountChange={setDiscount}
+                            allowDiscount={!throughClinic}
+                            symbol={symbol}
+                            listId="invoice-item-suggestions"
+                        />
                     </Section>
 
                     <Section label="Pay by">
@@ -376,10 +348,7 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
                     )}
 
                     <div className="rounded-2xl bg-pt-sunken p-4 text-sm">
-                        <div className="flex justify-between text-pt-muted">
-                            <span>You charge</span>
-                            <span className="tabular-nums text-pt-ink">{formatNaira(subtotal)}</span>
-                        </div>
+                        <ChargeRows charged={charged} sessions={sessions} discountValue={discountValue} />
                         {!throughClinic && online && (
                             <div className="mt-1.5 flex justify-between text-pt-muted">
                                 <span className="flex items-center gap-1">

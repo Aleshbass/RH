@@ -119,6 +119,7 @@ import { autoTargetText, goalTemplate, type GoalMeasure, type MeasuredNote } fro
 import { fullName, workspaceApi, type CarePlanTemplate, type Workspace } from './shared'
 import { GoalMeasureField, linkFromDraft, measureDraftFromLink, type MeasureDraft } from './GoalMeasureField'
 import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
+import { ChargeRows, InvoiceLinesEditor, blankLine, filledLines, lineSums, rememberPrices, toInvoiceItems, type InvoiceLine } from '@/components/physio/billing/InvoiceLines'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -1625,8 +1626,6 @@ export function SaveTemplateDrawer({ plan, open, onOpenChange }: { plan: NonNull
 // Request a payment
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Item = { description: string; amount: string }
-
 const DUE_OPTIONS = [
   { value: '0', label: 'Today' },
   { value: '3', label: 'In 3 days' },
@@ -1636,8 +1635,6 @@ const DUE_OPTIONS = [
 
 type DueIn = (typeof DUE_OPTIONS)[number]['value']
 
-const ITEM_SUGGESTIONS = ['Physiotherapy session', 'Initial assessment', 'Home visit', 'Video consultation']
-
 export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { workspace: Workspace; open: boolean; onOpenChange: (open: boolean) => void }) {
   const createInvoice = useMutationUntyped(workspaceApi.billing.createInvoice)
   const createLink = useActionUntyped(workspaceApi.physioBilling.createPhysioPaymentLink)
@@ -1646,7 +1643,8 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
   // Independent physios only have their own patients (always "own").
   const billing = useCareBillingMode(open ? workspace.patient._id : null)
   const openBooking = useBooking()
-  const [items, setItems] = useState<Item[]>([{ description: '', amount: '' }])
+  const [items, setItems] = useState<InvoiceLine[]>([blankLine()])
+  const [discount, setDiscount] = useState('')
   const [dueIn, setDueIn] = useState<DueIn>('7')
   const [saving, setSaving] = useState(false)
   const [sent, setSent] = useState<{ invoiceId: Id<'invoices'>; invoiceNumber?: string; total: number } | null>(null)
@@ -1655,15 +1653,17 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
 
   useEffect(() => {
     if (!open) return
-    setItems([{ description: '', amount: '' }])
+    setItems([blankLine()])
+    setDiscount('')
     setDueIn('7')
     setSent(null)
   }, [open])
 
-  const subtotal = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
   // Same sums as billing.createInvoice: Rehabify takes nothing from a physio's own invoice; their
   // patient pays only Paystack's 1.5% + ₦100 on top. A clinic's patient pays the quoted price.
   const throughClinic = Boolean(me?.clinicId)
+  // Sessions × the price of one, less a package discount (your own patients only)
+  const { charged, sessions, discountValue, subtotal } = lineSums(items, discount, !throughClinic)
   // Outside Nigeria there's no payment link (it charges Naira and pays Nigerian banks): the
   // patient pays the physio directly, with no card fee, and the physio records it
   const online = practiceDisplay().onlinePayments
@@ -1671,13 +1671,10 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
   const processing = throughClinic || !online || subtotal <= 0 ? 0 : Math.round(subtotal * 0.015) + 100
   const patientPays = subtotal + processing
 
-  const setItem = (index: number, patch: Partial<Item>) => setItems((list) => list.map((item, i) => (i === index ? { ...item, ...patch } : item)))
-
   const submit = async () => {
-    const clean = items.filter((item) => item.description.trim() || Number(item.amount) > 0)
-    if (clean.length === 0 || clean.some((item) => !item.description.trim() || !(Number(item.amount) > 0))) {
-      return toast.error('Each item needs a description and an amount.')
-    }
+    const { filled: clean, complete } = filledLines(items)
+    if (!complete) return toast.error('Each line needs what it’s for and a price.')
+    if (discountValue > 0 && discountValue >= charged) return toast.error('The discount must be less than the total.')
     setSaving(true)
     try {
       const due = new Date(Date.now() + Number(dueIn) * DAY_MS)
@@ -1685,12 +1682,13 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
       const result = (await createInvoice({
         patientId: workspace.patient._id,
         appointmentIds: [],
-        items: clean.map((item) => ({ description: item.description.trim(), quantity: 1, unitPrice: Number(item.amount), totalPrice: Number(item.amount) })),
-        discountAmount: 0,
+        items: toInvoiceItems(clean),
+        discountAmount: discountValue,
         notes: '',
         dueDate: due.getTime(),
       })) as { success: boolean; invoiceId?: Id<'invoices'>; invoiceNumber?: string; message: string }
       if (!result.success || !result.invoiceId) throw new Error(result.message)
+      rememberPrices(clean)
       playSound('success')
       setSent({ invoiceId: result.invoiceId, invoiceNumber: result.invoiceNumber, total: subtotal })
     } catch (error) {
@@ -1824,45 +1822,17 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
         <div className="space-y-5">
           <div>
             <p className="text-sm font-medium text-pt-ink">What it’s for</p>
-            <div className="mt-2 space-y-2">
-              {items.map((item, index) => (
-                <div key={index} className="flex gap-2">
-                  <Input
-                    className={cn(fieldClass, 'min-w-0 flex-1')}
-                    value={item.description}
-                    onChange={(e) => setItem(index, { description: e.target.value })}
-                    placeholder="e.g. Physiotherapy session"
-                    aria-label={`Item ${index + 1}`}
-                    list="payment-item-suggestions"
-                  />
-                  <div className="relative w-32 shrink-0">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-pt-muted">{symbol}</span>
-                    <Input
-                      className={cn(fieldClass, symbol.length > 1 ? 'pl-12' : 'pl-7', 'tabular-nums')}
-                      inputMode="numeric"
-                      value={item.amount}
-                      onChange={(e) => setItem(index, { amount: e.target.value.replace(/[^\d]/g, '') })}
-                      placeholder="15000"
-                      aria-label={`Amount for item ${index + 1}`}
-                    />
-                  </div>
-                  {items.length > 1 && (
-                    <Button type="button" variant="ghost" size="icon" className="shrink-0 text-pt-faint hover:text-pt-rose-fg" onClick={() => setItems((list) => list.filter((_, i) => i !== index))} aria-label="Remove item">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              <datalist id="payment-item-suggestions">
-                {ITEM_SUGGESTIONS.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
+            <div className="mt-2">
+              <InvoiceLinesEditor
+                lines={items}
+                onChange={setItems}
+                discount={discount}
+                onDiscountChange={setDiscount}
+                allowDiscount={!throughClinic}
+                symbol={symbol}
+                listId="payment-item-suggestions"
+              />
             </div>
-            <Button type="button" variant="ghost" size="sm" className="mt-1 h-8 rounded-lg px-2 text-pt-ink hover:bg-pt-hover" onClick={() => setItems((list) => [...list, { description: '', amount: '' }])}>
-              <Plus className="mr-1 h-4 w-4" />
-              Add another item
-            </Button>
           </div>
 
           <Field label="Pay by">
@@ -1870,10 +1840,7 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
           </Field>
 
           <div className="rounded-2xl bg-pt-sunken p-4 text-sm">
-            <div className="flex justify-between text-pt-muted">
-              <span>You charge</span>
-              <span className="tabular-nums text-pt-ink">{formatNaira(subtotal)}</span>
-            </div>
+            <ChargeRows charged={charged} sessions={sessions} discountValue={discountValue} />
             {!throughClinic && online && (
               <div className="mt-1.5 flex justify-between text-pt-muted">
                 <span className="flex items-center gap-1">

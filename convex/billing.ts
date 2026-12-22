@@ -131,8 +131,24 @@ export const createInvoice = mutation({
     if (!Number.isFinite(args.dueDate) || args.dueDate < Date.now() - 24 * 60 * 60 * 1000) {
       throw new ConvexError("Pick a due date from today onwards.");
     }
-    if (args.items.length === 0 || args.items.some((item) => !item.description.trim() || !(item.totalPrice > 0))) {
+    if (args.items.length === 0 || args.items.some((item) => !item.description.trim() || !(item.unitPrice > 0))) {
       throw new ConvexError("Each item needs a description and an amount.");
+    }
+    // Sessions × the price of one (owner, 22 Dec 2026: 10 sessions on one line). The line total is
+    // worked out here, never taken from the page
+    if (args.items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100)) {
+      throw new ConvexError("Sessions must be a whole number from 1 to 100.");
+    }
+    const items = args.items.map((item) => ({
+      description: item.description.trim(),
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      totalPrice: item.quantity * item.unitPrice,
+    }));
+    const linesTotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const discount = args.discountAmount ?? 0;
+    if (!Number.isFinite(discount) || discount < 0 || (discount > 0 && discount >= linesTotal)) {
+      throw new ConvexError("The discount must be less than the total.");
     }
     // A payment request can be for specific visits: they must be this patient's visits with you
     for (const appointmentId of args.appointmentIds) {
@@ -147,15 +163,17 @@ export const createInvoice = mutation({
     // patients billing is allowed while the clinic is read-only for Rehabify's own invoice
     if (relationship.clinicId) {
       await requireClinicCareAccess(ctx, physiotherapist, relationship.clinicId, { area: "billing", allowBillingReadOnly: true });
+      // The clinic sets its prices; a discount here would be dropped without a word
+      if (discount > 0) throw new ConvexError("Your clinic sets its prices, so there’s no discount on a clinic patient’s request.");
       const clinic = await ctx.db.get(relationship.clinicId);
       if (clinic) {
         const created = await insertClinicInvoice(ctx, clinic, {
           patientId: args.patientId,
-          items: args.items.map((item) => ({
-            description: item.description.trim(),
+          items: items.map((item) => ({
+            description: item.description,
             quantity: item.quantity,
             unitPrice: Math.round(item.unitPrice * 100),
-            totalPrice: Math.round(item.totalPrice * 100),
+            totalPrice: Math.round(item.unitPrice * 100) * item.quantity,
           })),
           notes: args.notes,
           dueDate: args.dueDate,
@@ -173,12 +191,12 @@ export const createInvoice = mutation({
 
     const created = await insertPhysioInvoice(ctx, physiotherapist, {
       patientId: args.patientId,
-      items: args.items.map((item) => ({
+      items: items.map((item) => ({
         ...item,
         unitPrice: Math.round(item.unitPrice * 100),
-        totalPrice: Math.round(item.totalPrice * 100),
+        totalPrice: Math.round(item.unitPrice * 100) * item.quantity,
       })),
-      discountKobo: Math.round((args.discountAmount || 0) * 100),
+      discountKobo: Math.round(discount * 100),
       notes: args.notes,
       dueDate: args.dueDate,
       appointmentIds: args.appointmentIds,
