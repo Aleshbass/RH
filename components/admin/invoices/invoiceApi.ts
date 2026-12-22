@@ -26,6 +26,8 @@ export type InvoiceSetup =
       zoneName: string | null
       needsArea: boolean
       physios: { physioId: Id<'users'>; name: string }[]
+      /** Physios who added them as their own patient: Rehabify doesn't bill those */
+      ownLinks: { physioId: Id<'users'>; name: string }[]
       services: InvoiceService[]
       suggested: { physioId: Id<'users'> | null; serviceId: string | null; reason: string }
       unpaid: { id: Id<'patientInvoices'>; number: string; totalKobo: number; paidKobo: number; status: InvoiceShownStatus }[]

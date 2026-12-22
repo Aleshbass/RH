@@ -216,6 +216,8 @@ export type PaidSessions =
   | {
       allowed: true
       physios: { physioId: Id<'users'>; name: string }[]
+      /** Physios who added them as their own patient: Rehabify doesn't bill those */
+      ownLinks: { physioId: Id<'users'>; name: string }[]
       services: { id: string; name: string; mode: 'virtual' | 'home'; priceKobo: number; payoutKobo: number; travelApplies: boolean }[]
       credits: {
         id: Id<'prepaidCare'>
@@ -253,6 +255,11 @@ export const patientApi = {
     },
     { ok: boolean; amountLabel: string; addedArea: string | null; warning: string | null }
   >('adminPatients:recordPrepaidSessions'),
+  makeRehabifyCare: makeFunctionReference<
+    'mutation',
+    { patientId: Id<'users'>; physiotherapistId: Id<'users'>; reason: string },
+    { ok: boolean; already: boolean }
+  >('adminPatients:makeRehabifyCare'),
   cancelPrepaidSessions: makeFunctionReference<'mutation', { creditId: Id<'prepaidCare'>; reason: string }, { ok: boolean }>(
     'adminPatients:cancelPrepaidSessions'
   ),

@@ -159,6 +159,7 @@ export const ADMIN_FUNCTION_PAGES: Readonly<Record<string, readonly number[] | "
   "adminPatients:cancelPrepaidSessions": [20, 22, 28, 38, 39, 56, 79],
   "adminPatients:createPatient": [20, 22, 28, 38, 39, 56, 79],
   "adminPatients:directory": [20, 22, 28, 38, 39, 56, 79],
+  "adminPatients:makeRehabifyCare": [20, 22, 28, 38, 39, 56, 79],
   "adminPatients:pairWithPhysio": [20, 22, 28, 38, 39, 56, 79],
   "adminPatients:prepaidSessions": [20, 22, 28, 38, 39, 56, 79],
   "adminPatients:record": [20, 22, 28, 38, 39, 56, 79],

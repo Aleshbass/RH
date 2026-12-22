@@ -68,7 +68,14 @@ export function PatientInvoices({ patientId, patientName }: { patientId: Id<'use
       {creating ? (
         <NewInvoice patientId={patientId} setup={setup} onDone={() => setCreating(false)} />
       ) : setup.physios.length === 0 ? (
+        setup.ownLinks.length > 0 ? (
+        <p className="text-sm font-medium text-[#b4690e] dark:text-amber-300">
+          {setup.ownLinks.map((p) => p.name).join(' and ')} added them as their own patient, so Rehabify doesn&apos;t bill them. If Rehabify sent them,
+          use <span className="font-semibold">Make Rehabify Care</span> next to the physio in Their physio above, then invoice them.
+        </p>
+      ) : (
         <p className="text-sm font-medium text-[#b4690e] dark:text-amber-300">Pair them with a physio first (Their physio), then invoice them.</p>
+      )
       ) : (
         <Button type="button" variant="outline" className={cn(softButtonClass, 'h-9')} onClick={() => setCreating(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> New invoice <NewTag since={INVOICES_LIVE_SINCE} />

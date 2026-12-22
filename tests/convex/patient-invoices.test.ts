@@ -182,6 +182,63 @@ describe("patient invoices", () => {
     expect(await t.run((ctx) => ctx.db.query("receipts").collect())).toHaveLength(2);
   });
 
+  it("a physio's own patient becomes Rehabify Care only when an admin says so, and then can be invoiced", async () => {
+    const t = newTest();
+    await seedUser(t, "clerk_admin", { role: "admin" });
+    const physioId = await seedUser(t, "clerk_physio", { role: "physiotherapist", firstName: "Funmi" });
+    const patientId = await seedUser(t, "clerk_patient", { role: "patient" });
+    const linkId = await t.run((ctx) =>
+      ctx.db.insert("patientPhysiotherapistRelationships", {
+        patientId,
+        physiotherapistId: physioId,
+        status: "active",
+        isPrimaryPhysiotherapist: true,
+        startDate: NOW,
+        source: "existing_patient",
+      })
+    );
+    const asAdmin = t.withIdentity({ subject: "clerk_admin" });
+    let setup = await asAdmin.query(anyApi.patientInvoices.invoiceSetup, { patientId });
+    expect(setup.physios).toHaveLength(0);
+    expect(setup.ownLinks.map((p: { physioId: string }) => p.physioId)).toEqual([physioId]);
+
+    const args = { patientId, physiotherapistId: physioId, reason: "Paired by Miracle on WhatsApp" };
+    await expect(t.withIdentity({ subject: "clerk_physio" }).mutation(anyApi.adminPatients.makeRehabifyCare, args)).rejects.toThrow();
+    await expect(asAdmin.mutation(anyApi.adminPatients.makeRehabifyCare, { ...args, reason: "" })).rejects.toThrow(/how Rehabify sent them/);
+    expect((await asAdmin.mutation(anyApi.adminPatients.makeRehabifyCare, args)).already).toBe(false);
+
+    const link = await t.run((ctx) => ctx.db.get(linkId));
+    expect(link?.source).toBe("marketplace");
+    expect(link?.notes).toMatch(/was existing_patient/);
+    setup = await asAdmin.query(anyApi.patientInvoices.invoiceSetup, { patientId });
+    expect(setup.physios.map((p: { physioId: string }) => p.physioId)).toEqual([physioId]);
+    expect(setup.ownLinks).toHaveLength(0);
+    expect((await asAdmin.mutation(anyApi.adminPatients.makeRehabifyCare, args)).already).toBe(true);
+  });
+
+  it("a clinic's patient is never made Rehabify Care", async () => {
+    const t = newTest();
+    await seedUser(t, "clerk_admin", { role: "admin" });
+    const physioId = await seedUser(t, "clerk_physio", { role: "physiotherapist" });
+    const patientId = await seedUser(t, "clerk_patient", { role: "patient" });
+    const ownerId = await seedUser(t, "clerk_owner");
+    await t.run(async (ctx) => {
+      const clinicId = await ctx.db.insert("clinics", { name: "Test Clinic", ownerId } as never);
+      await ctx.db.insert("patientPhysiotherapistRelationships", {
+        patientId,
+        physiotherapistId: physioId,
+        status: "active",
+        isPrimaryPhysiotherapist: true,
+        startDate: NOW,
+        source: "clinic_direct",
+        clinicId,
+      });
+    });
+    await expect(
+      t.withIdentity({ subject: "clerk_admin" }).mutation(anyApi.adminPatients.makeRehabifyCare, { patientId, physiotherapistId: physioId, reason: "Testing it" })
+    ).rejects.toThrow(/clinic/);
+  });
+
   it("an admin can't record more than is owed, or pay a cancelled invoice", async () => {
     const t = newTest();
     const { invoiceId } = await seedInvoice(t);

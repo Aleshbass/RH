@@ -94,7 +94,14 @@ export function PaidSessions({ record }: { record: PatientRecord }) {
       {adding ? (
         <RecordPayment record={record} data={data} onDone={() => setAdding(false)} />
       ) : data.physios.length === 0 ? (
+        data.ownLinks.length > 0 ? (
+        <p className="text-sm font-medium text-[#b4690e] dark:text-amber-300">
+          {data.ownLinks.map((p) => p.name).join(' and ')} added them as their own patient, so Rehabify doesn&apos;t bill them. If Rehabify sent them,
+          use <span className="font-semibold">Make Rehabify Care</span> next to the physio in Their physio above, then record what they paid.
+        </p>
+      ) : (
         <p className="text-sm font-medium text-[#b4690e] dark:text-amber-300">Pair them with a physio first (Their physio), then record what they paid.</p>
+      )
       ) : (
         <Button type="button" variant="outline" className={cn(softButtonClass, 'h-9')} onClick={() => setAdding(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> Record a payment

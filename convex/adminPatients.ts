@@ -674,7 +674,14 @@ export const pairWithPhysio = mutation({
       .withIndex("by_patient", (q) => q.eq("patientId", patient._id))
       .take(50);
     const existing = relationships.filter((r) => r.physiotherapistId === physio._id).sort((a, b) => b.startDate - a.startDate)[0];
-    if (existing?.status === "active") throw new ConvexError(`${facts.name} is already with ${personName(physio, "this physio")}.`);
+    if (existing?.status === "active") {
+      const own = !existing.clinicId && !(await isRehabifyCare(ctx, patient._id, physio._id));
+      throw new ConvexError(
+        own
+          ? `${facts.name} is already with ${personName(physio, "this physio")} as their own patient. If Rehabify sent them, use "Make Rehabify Care" next to the physio in Their physio.`
+          : `${facts.name} is already with ${personName(physio, "this physio")}.`
+      );
+    }
     const otherActive = relationships.some((r) => r.status === "active" && r.physiotherapistId !== physio._id);
     const pairedNote = `Paired by the Rehabify care team (${personName(admin, "Admin")})${note ? `: ${note}` : ""}`;
     const source = facts.fromJoy ? ("joy_whatsapp" as const) : ("marketplace" as const);
@@ -856,6 +863,86 @@ const MAX_PREPAID_SESSIONS = 30;
 const MAX_PREPAID_KOBO = 10_000_000 * 100; // ₦10m
 
 /** The patient's physios who see them as Rehabify Care (sessions billed through Rehabify). */
+/**
+ * The patient's active physios who added them as their own patient (not Rehabify Care, not a
+ * clinic's): Rehabify doesn't bill those, so invoices and Paid sessions explain why and point to
+ * "Make Rehabify Care".
+ */
+export async function ownPatientPhysiosOf(ctx: QueryCtx, patientId: Id<"users">) {
+  const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", patientId)).take(50);
+  const ids = [...new Set(rels.filter((r) => r.status === "active" && !r.clinicId).map((r) => r.physiotherapistId))];
+  const out: { physioId: Id<"users">; name: string }[] = [];
+  for (const id of ids) {
+    if (await isRehabifyCare(ctx, patientId, id)) continue;
+    out.push({ physioId: id, name: personName(await ctx.db.get(id), "Physiotherapist") });
+  }
+  return out;
+}
+
+/**
+ * Rehabify sent this patient, but their physio added them as their own: make the link Rehabify
+ * Care, so their sessions are booked and paid through Rehabify (invoices, Paid sessions, Rehabify
+ * prices) and the physio earns their usual payout. The physio is told. Visits already booked
+ * between them stay as they were. A clinic's patient is never changed here.
+ */
+export const makeRehabifyCare = mutation({
+  args: { patientId: v.id("users"), physiotherapistId: v.id("users"), reason: v.string() },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireAdmin(ctx, "adminPatients:makeRehabifyCare");
+    const patient = await ctx.db.get(args.patientId);
+    if (!patient || patient.role !== "patient" || patient.deletedAt) throw new ConvexError("Patient not found.");
+    if ((await adminPatientPrivacy(ctx).of(patient)).view !== "open") {
+      throw new ConvexError("This patient belongs to a clinic that keeps its patients private. The clinic can refer them to Rehabify.");
+    }
+    const physio = await ctx.db.get(args.physiotherapistId);
+    if (!physio || physio.role !== "physiotherapist" || physio.deletedAt) throw new ConvexError("Physiotherapist not found.");
+    const reason = clean(args.reason, 300);
+    if (!reason || reason.length < 3) throw new ConvexError("Say how Rehabify sent them (e.g. \"Paired by Miracle on WhatsApp, paid by transfer\").");
+
+    const rows = await ctx.db
+      .query("patientPhysiotherapistRelationships")
+      .withIndex("by_patient_and_physiotherapist", (q) => q.eq("patientId", patient._id).eq("physiotherapistId", physio._id))
+      .take(10);
+    const link = rows.filter((r) => r.status === "active").sort((a, b) => b.startDate - a.startDate)[0];
+    if (!link) throw new ConvexError(`${personName(patient, "They")} aren't with ${personName(physio, "this physio")}. Pair them instead.`);
+    if (link.clinicId) throw new ConvexError("This is a clinic's patient. The clinic bills them itself.");
+    if (await isRehabifyCare(ctx, patient._id, physio._id)) return { ok: true, already: true };
+
+    const now = Date.now();
+    const note = `Made Rehabify Care by ${personName(admin, "the Rehabify team")} on ${new Date(now).toISOString().slice(0, 10)} (was ${link.source ?? "linked"}): ${reason}`;
+    await ctx.db.patch(link._id, { source: "marketplace", notes: [link.notes, note].filter(Boolean).join("\n").slice(-1000) });
+
+    const patientName = personName(patient, "Your patient");
+    const recordLink = `/dashboard/physiotherapist/patients/${patient._id}`;
+    const body = `Rehabify arranged your care for ${patientName}, so they're now a Rehabify Care patient: their sessions are booked and paid through Rehabify, and you're paid your usual payout for each one. Visits already booked stay as they are.`;
+    await insertNotification(ctx, {
+      userId: physio._id,
+      type: "referral_assigned",
+      priority: "high",
+      status: "pending",
+      payload: { title: `${patientName} is now a Rehabify Care patient`, body, link: recordLink, data: { entityType: "patient", entityId: patient._id, actionUrl: recordLink } },
+      createdAt: now,
+    });
+    const physioEmail = reachableEmail(physio.email);
+    if (physioEmail) {
+      await ctx.scheduler.runAfter(0, sendEmail, {
+        to: physioEmail,
+        subject: `${patientName} is now a Rehabify Care patient`,
+        greetingName: physio.firstName,
+        heading: "A Rehabify Care patient",
+        paragraphs: [
+          `Rehabify arranged your care for ${patientName}, so we've marked them as a Rehabify Care patient.`,
+          "Their sessions are now booked and paid through Rehabify at Rehabify's prices, and you're paid your usual payout once each session is done. Visits already booked between you stay as they are.",
+          "If you think this is a mistake, reply to this email or call the care team on 0806 152 5811.",
+        ],
+        buttonLabel: "Open their record",
+        buttonUrl: appLink(recordLink),
+      });
+    }
+    return { ok: true, already: false };
+  },
+});
+
 export async function rehabifyPhysiosOf(ctx: QueryCtx, patientId: Id<"users">) {
   const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", patientId)).take(50);
   const ids = [...new Set(rels.filter((r) => r.status === "active" && !r.clinicId).map((r) => r.physiotherapistId))];
@@ -906,7 +993,7 @@ export const prepaidSessions = query({
         };
       })
     );
-    return { allowed: true as const, physios: await rehabifyPhysiosOf(ctx, patient._id), services, credits: rows };
+    return { allowed: true as const, physios: await rehabifyPhysiosOf(ctx, patient._id), ownLinks: await ownPatientPhysiosOf(ctx, patient._id), services, credits: rows };
   },
 });
 
@@ -937,7 +1024,9 @@ export const recordPrepaidSessions = mutation({
     const physio = await ctx.db.get(args.physiotherapistId);
     if (!physio || physio.role !== "physiotherapist" || physio.deletedAt) throw new ConvexError("Physiotherapist not found.");
     if (!(await rehabifyPhysiosOf(ctx, patient._id)).some((p) => p.physioId === physio._id)) {
-      throw new ConvexError(`Pair ${personName(patient, "them")} with ${personName(physio, "this physio")} first (Their physio), then record the payment.`);
+      throw new ConvexError(
+        `${personName(physio, "This physio")} isn't their Rehabify Care physio. Pair them, or if the physio added them as their own patient, use "Make Rehabify Care" in Their physio.`
+      );
     }
     if (!isBookableServiceId(args.serviceId)) throw new ConvexError("Choose a Rehabify service.");
     const { tariffs } = await loadTariffs(ctx);

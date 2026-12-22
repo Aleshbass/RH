@@ -2,13 +2,17 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
+import { toast } from 'sonner'
 import { format, formatDistanceToNowStrict } from 'date-fns'
 import { AlertTriangle, ArrowUpRight, Pencil, SearchX } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, StatusBadge, cardClass, primaryButtonClass, softButtonClass } from '@/components/admin/ui'
+import { ConfirmDialog, EmptyState, StatusBadge, cardClass, inputClass, primaryButtonClass, softButtonClass } from '@/components/admin/ui'
+import { Textarea } from '@/components/ui/textarea'
+import { errorMessage } from '@/components/partners/portal/shared'
+import type { Id } from '@/convex/_generated/dataModel'
 import { PhysioSheet } from '@/components/admin/physios/PhysioSheet'
 import { RehabifyId } from '@/components/shared/RehabifyId'
 import { cn } from '@/lib/utils'
@@ -126,6 +130,54 @@ export function PatientSheet({ patientId, onClose }: { patientId: string | null;
         </SheetContent>
       </Sheet>
       <PhysioSheet physioId={physioId} preview={null} onClose={() => setPhysioId(null)} />
+    </>
+  )
+}
+
+/** Links that make a patient Rehabify Care (convex/rehabifyFollowUps.ts REHABIFY_SOURCES) */
+const REHABIFY_CARE_SOURCES = new Set(['marketplace', 'joy_whatsapp', 'booking_link'])
+
+/**
+ * The physio added them as their own patient, but Rehabify sent them: make it Rehabify Care so
+ * invoices, Paid sessions and Rehabify prices apply (owner, 22 Dec 2026). The physio is told.
+ */
+function MakeRehabifyCare({ patientId, patientName, physioId, physioName }: { patientId: string; patientName: string; physioId: string; physioName: string }) {
+  const make = useMutation(patientApi.makeRehabifyCare)
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  return (
+    <>
+      <StatusBadge tone="amber">Their own patient</StatusBadge>
+      <Button size="sm" variant="outline" className={cn(softButtonClass, 'h-7 px-2.5 text-xs')} onClick={() => setOpen(true)}>
+        Make Rehabify Care <NewTag since="2026-12-22T09:00:00Z" />
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Make ${patientName} a Rehabify Care patient?`}
+        description={`Do this only if Rehabify sent them to ${physioName}. Their sessions are then booked and paid through Rehabify at Rehabify prices (invoices and Paid sessions work), and ${physioName} earns their usual payout per session. Visits already booked stay as they are. We tell ${physioName} by app and email.`}
+        confirmLabel="Make Rehabify Care"
+        onConfirm={async () => {
+          try {
+            const result = await make({ patientId: patientId as Id<'users'>, physiotherapistId: physioId as Id<'users'>, reason: reason.trim() })
+            toast.success(result.already ? `Already Rehabify Care` : `${patientName} is now a Rehabify Care patient`, {
+              description: result.already ? undefined : `${physioName} has been told. You can invoice them or record what they paid now.`,
+            })
+            setOpen(false)
+          } catch (error) {
+            toast.error(errorMessage(error, 'That didn’t go through. Please try again.'))
+            throw error
+          }
+        }}
+      >
+        <Textarea
+          rows={2}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="How did Rehabify send them? (e.g. paired by Miracle on WhatsApp, paid by transfer)"
+          className={inputClass}
+        />
+      </ConfirmDialog>
     </>
   )
 }
@@ -317,7 +369,12 @@ function Body({ record, onOpenPhysio }: { record: PatientRecord; onOpenPhysio: (
                         .join(' · ')}
                     </p>
                   </div>
-                  {p.primary && <StatusBadge tone="green">Main physio</StatusBadge>}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {p.primary && <StatusBadge tone="green">Main physio</StatusBadge>}
+                    {!p.clinicId && !REHABIFY_CARE_SOURCES.has(p.source ?? '') && (
+                      <MakeRehabifyCare patientId={record.userId} patientName={record.name} physioId={p.physioId} physioName={p.name} />
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

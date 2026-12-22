@@ -34,7 +34,7 @@ import { randomToken, sha256Hex } from "./helpers/exerciseCrypto";
 import { normalizePhone } from "./helpers/partnerShared";
 import { paystackRequest } from "./clinicBilling";
 import { queueJoyCareMessage } from "./carePlans";
-import { readyToBook, rehabifyPhysiosOf } from "./adminPatients";
+import { ownPatientPhysiosOf, readyToBook, rehabifyPhysiosOf } from "./adminPatients";
 import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId, quoteService, type BookableServiceId } from "../lib/rehabify-services";
 import {
   belowPayoutLines,
@@ -162,6 +162,8 @@ export const invoiceSetup = query({
       // Home-visit prices include travel only when we know their area
       needsArea: mode === "home" && !zone,
       physios,
+      // Physios who added them as their own patient: Rehabify doesn't bill those (Make Rehabify Care)
+      ownLinks: await ownPatientPhysiosOf(ctx, patient._id),
       services,
       suggested: {
         physioId: physios[0]?.physioId ?? null,
@@ -335,7 +337,9 @@ export const createInvoiceRecord = internalMutation({
     const physio = await ctx.db.get(args.physiotherapistId);
     if (!physio || physio.role !== "physiotherapist" || physio.deletedAt) throw new ConvexError("Physiotherapist not found.");
     if (!(await rehabifyPhysiosOf(ctx, patient._id)).some((p) => p.physioId === physio._id)) {
-      throw new ConvexError(`Pair ${personName(patient, "them")} with ${personName(physio, "this physio")} first (Their physio), then invoice them.`);
+      throw new ConvexError(
+        `${personName(physio, "This physio")} isn't their Rehabify Care physio. Pair them, or if the physio added them as their own patient, use "Make Rehabify Care" in Their physio.`
+      );
     }
 
     // Prices are checked here, never trusted from the screen: the list price and payout come from the tariffs
