@@ -20,7 +20,9 @@ import { errorMessage } from '@/components/partners/portal/shared'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import type { Id } from '@/convex/_generated/dataModel'
-import { patientApi, type PaidSessions as PaidSessionsData, type PatientRecord, type PayMethod } from './patientApi'
+import { patientApi, type PaidSessions as PaidSessionsData, type PatientRecord, type PayMethod, type PracticePackage } from './patientApi'
+import { NewTag } from '@/components/common/NewTag'
+import { SESSION_TAGS_SINCE } from '@/components/sessions/SessionTag'
 
 const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`
 
@@ -91,6 +93,8 @@ export function PaidSessions({ record }: { record: PatientRecord }) {
         </ul>
       )}
 
+      <PracticePackages packages={data.packages ?? []} />
+
       {adding ? (
         <RecordPayment record={record} data={data} onDone={() => setAdding(false)} />
       ) : data.physios.length === 0 ? (
@@ -127,6 +131,69 @@ export function PaidSessions({ record }: { record: PatientRecord }) {
           }
         }}
       />
+    </div>
+  )
+}
+
+/**
+ * Packages they bought from their clinic or physio (22 Dec 2026): the same counts the clinicians
+ * see as "3/10" on their calendars, so everyone works from one number.
+ */
+function PracticePackages({ packages }: { packages: PracticePackage[] }) {
+  if (packages.length === 0) return null
+  return (
+    <div className="space-y-2">
+      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+        Packages with their clinic or physio <NewTag since={SESSION_TAGS_SINCE} />
+      </p>
+      <ul className="space-y-2">
+        {packages.map((p) => {
+          const left = Math.max(0, p.sessionsTotal - p.sessionsUsed)
+          const live = p.status === 'active'
+          return (
+            <li key={p.id} className={cn('rounded-xl bg-rh-canvas px-3 py-2.5 dark:bg-white/[0.04]', !live && 'opacity-75')}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 truncate text-sm font-semibold text-rh-ink dark:text-white">
+                  {p.name} <span className="font-normal text-neutral-500">· {p.practice}</span>
+                </p>
+                <span className="flex flex-wrap gap-1">
+                  {p.paid === false && <StatusBadge tone="amber">Awaiting payment</StatusBadge>}
+                  {p.status === 'cancelled' ? (
+                    <StatusBadge tone="neutral">Cancelled</StatusBadge>
+                  ) : p.status === 'expired' ? (
+                    <StatusBadge tone="neutral">Expired</StatusBadge>
+                  ) : left === 0 ? (
+                    <StatusBadge tone="neutral">All used</StatusBadge>
+                  ) : (
+                    <StatusBadge tone={left === 1 ? 'amber' : 'green'}>{left} left</StatusBadge>
+                  )}
+                </span>
+              </div>
+              <div className="mt-2 flex gap-[3px]" aria-hidden>
+                {p.sessionsTotal <= 30 ? (
+                  Array.from({ length: p.sessionsTotal }, (_, i) => (
+                    <span key={i} className={cn('h-1.5 flex-1 rounded-full', i < p.sessionsUsed ? 'bg-rh-ink dark:bg-rh-lime' : 'bg-black/[0.08] dark:bg-white/10')} />
+                  ))
+                ) : (
+                  <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/10">
+                    <span className="absolute inset-y-0 left-0 rounded-full bg-rh-ink dark:bg-rh-lime" style={{ width: `${(p.sessionsUsed / p.sessionsTotal) * 100}%` }} />
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                {[
+                  `${p.sessionsUsed} of ${p.sessionsTotal} used`,
+                  naira(p.priceKobo),
+                  `sold ${format(p.soldAt, 'd MMM yyyy')}`,
+                  p.expiresAt ? `use by ${format(p.expiresAt, 'd MMM yyyy')}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

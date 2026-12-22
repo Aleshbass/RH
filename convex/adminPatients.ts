@@ -35,6 +35,7 @@ import { matchesRehabifyId, parseRehabifyId } from "./helpers/rehabifyIdFormat";
 import { issueReceipt } from "./helpers/receipts";
 import { loadTariffs } from "./helpers/rehabifyPricing";
 import { prepaidSessionsUsed } from "./helpers/prepaidCare";
+import { packagesForAdmin } from "./sessionTags";
 import { isIndependentPractice, isPhysioNetworkEligible, servesRehabifyNetwork } from "./physioSetup";
 import { isRehabifyCare } from "./rehabifyFollowUps";
 import { BOOKABLE_SERVICE_IDS, getService, isBookableServiceId } from "../lib/rehabify-services";
@@ -993,7 +994,15 @@ export const prepaidSessions = query({
         };
       })
     );
-    return { allowed: true as const, physios: await rehabifyPhysiosOf(ctx, patient._id), ownLinks: await ownPatientPhysiosOf(ctx, patient._id), services, credits: rows };
+    return {
+      allowed: true as const,
+      physios: await rehabifyPhysiosOf(ctx, patient._id),
+      ownLinks: await ownPatientPhysiosOf(ctx, patient._id),
+      services,
+      credits: rows,
+      // Session packages bought from their clinic or physio (sessionTags.ts: the calendars' "3/10")
+      packages: await packagesForAdmin(ctx, patient._id),
+    };
   },
 });
 

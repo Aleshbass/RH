@@ -119,7 +119,7 @@ import { autoTargetText, goalTemplate, type GoalMeasure, type MeasuredNote } fro
 import { fullName, workspaceApi, type CarePlanTemplate, type Workspace } from './shared'
 import { GoalMeasureField, linkFromDraft, measureDraftFromLink, type MeasureDraft } from './GoalMeasureField'
 import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
-import { ChargeRows, InvoiceLinesEditor, blankLine, filledLines, lineSums, rememberPrices, toInvoiceItems, type InvoiceLine } from '@/components/physio/billing/InvoiceLines'
+import { ChargeRows, CountAsPackage, InvoiceLinesEditor, blankLine, filledLines, lineSums, packageFromLines, rememberPrices, toInvoiceItems, type InvoiceLine } from '@/components/physio/billing/InvoiceLines'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -1646,6 +1646,8 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
   const [items, setItems] = useState<InvoiceLine[]>([blankLine()])
   const [discount, setDiscount] = useState('')
   const [dueIn, setDueIn] = useState<DueIn>('7')
+  // Several sessions are tracked as a package unless the physio unticks it (sessionTags.ts)
+  const [trackSessions, setTrackSessions] = useState(true)
   const [saving, setSaving] = useState(false)
   const [sent, setSent] = useState<{ invoiceId: Id<'invoices'>; invoiceNumber?: string; total: number } | null>(null)
   const [linkBusy, setLinkBusy] = useState<'copy' | 'email' | 'whatsapp' | null>(null)
@@ -1656,6 +1658,7 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
     setItems([blankLine()])
     setDiscount('')
     setDueIn('7')
+    setTrackSessions(true)
     setSent(null)
   }, [open])
 
@@ -1686,6 +1689,7 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
         discountAmount: discountValue,
         notes: '',
         dueDate: due.getTime(),
+        ...(trackSessions && sessions >= 2 ? { countAsPackage: packageFromLines(clean, sessions) } : {}),
       })) as { success: boolean; invoiceId?: Id<'invoices'>; invoiceNumber?: string; message: string }
       if (!result.success || !result.invoiceId) throw new Error(result.message)
       rememberPrices(clean)
@@ -1834,6 +1838,8 @@ export function RequestPaymentDrawer({ workspace, open, onOpenChange }: { worksp
               />
             </div>
           </div>
+
+          <CountAsPackage sessions={sessions} checked={trackSessions} onChange={setTrackSessions} />
 
           <Field label="Pay by">
             <Pills options={[...DUE_OPTIONS]} value={dueIn} onChange={setDueIn} label="Pay by" />

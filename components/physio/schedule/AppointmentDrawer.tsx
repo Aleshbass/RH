@@ -65,6 +65,7 @@ import { cn } from '@/lib/utils'
 import { Choice, HomeVisitFields, earningsFor, suggestService, useRehabifyServices, type HomeVisit, type ScheduleService } from './rehabifyServices'
 import { JoinVideoButton } from './JoinVideoButton'
 import { VisitSafetyCard } from '@/components/visit-safety/VisitSafetyCard'
+import { SessionPackageCard } from '@/components/sessions/SessionTag'
 import {
   asLike,
   minutesOf,
@@ -341,6 +342,8 @@ export function AppointmentDrawer({
             </DetailRow>
           )}
         </div>
+        {/* Paid sessions: "Session 3 of 10", what's left, and when to sell the next package */}
+        {!answer && <SessionPackageCard appointmentId={appointment._id} renewHref={`${patientHref}?tab=payments`} />}
         {/* Home visits: "On my way", the door code check-in, "Left safely" and the help button */}
         {!video && !answer && (
           <Quiet>

@@ -74,6 +74,9 @@ export const createInvoice = mutation({
     discountAmount: v.optional(v.number()),
     notes: v.optional(v.string()),
     dueDate: v.number(),
+    // Count these sessions as a package (owner and Mary, 22 Dec 2026): each visit marked attended
+    // uses one, and the calendars show "3/10" by the patient's name (sessionTags.ts)
+    countAsPackage: v.optional(v.object({ sessions: v.number(), name: v.optional(v.string()) })),
   },
   returns: v.object({
     success: v.boolean(),
@@ -157,6 +160,7 @@ export const createInvoice = mutation({
         throw new ConvexError("That visit isn't one of this patient's visits with you.");
       }
     }
+    const asPackage = packageSpec(args.countAsPackage, items);
 
     // A clinic's patient is billed by the clinic: its fee split and payout account. Only a
     // clinician whose clinic role includes Billing can ask (the clinic administers its invoices);
@@ -180,6 +184,10 @@ export const createInvoice = mutation({
           appointmentIds: args.appointmentIds,
           issuedById: physiotherapist._id,
         });
+        if (asPackage) {
+          const priceKobo = items.reduce((sum, item) => sum + Math.round(item.unitPrice * 100) * item.quantity, 0);
+          await countRequestAsPackage(ctx, asPackage, { clinicId: clinic._id }, args.patientId, created.invoiceId, priceKobo, physiotherapist._id);
+        }
         return {
           success: true,
           invoiceId: created.invoiceId,
@@ -201,6 +209,10 @@ export const createInvoice = mutation({
       dueDate: args.dueDate,
       appointmentIds: args.appointmentIds,
     });
+    if (asPackage) {
+      const priceKobo = Math.round((linesTotal - discount) * 100);
+      await countRequestAsPackage(ctx, asPackage, { physioId: physiotherapist._id }, args.patientId, created.invoiceId, priceKobo, physiotherapist._id);
+    }
     return {
       success: true,
       invoiceId: created.invoiceId,
@@ -209,6 +221,44 @@ export const createInvoice = mutation({
     };
   },
 });
+
+/** The package a payment request for several sessions counts as, or null when it isn't counted. */
+function packageSpec(input: { sessions: number; name?: string } | undefined, items: { description: string; quantity: number }[]) {
+  if (!input) return null;
+  if (!Number.isInteger(input.sessions) || input.sessions < 2 || input.sessions > 100) {
+    throw new ConvexError("To count it as a package, it needs 2 to 100 sessions.");
+  }
+  const name = (input.name?.trim() || items.find((item) => item.quantity > 1)?.description || `${input.sessions} sessions`).slice(0, 80);
+  return { sessions: input.sessions, name };
+}
+
+/**
+ * The sessions on a payment request, kept as a package (clinicPackages.ts): each visit marked
+ * attended uses one (helpers/packageSessions.ts), and the calendars count them (sessionTags.ts).
+ */
+async function countRequestAsPackage(
+  ctx: MutationCtx,
+  spec: { sessions: number; name: string },
+  owner: { clinicId: Id<"clinics"> } | { physioId: Id<"users"> },
+  patientId: Id<"users">,
+  invoiceId: Id<"invoices">,
+  priceKobo: number,
+  soldBy: Id<"users">
+) {
+  await ctx.db.insert("patientPackages", {
+    ...owner,
+    patientId,
+    name: spec.name,
+    sessionsTotal: spec.sessions,
+    sessionsUsed: 0,
+    priceKobo: Math.max(0, priceKobo),
+    invoiceId,
+    soldAt: Date.now(),
+    soldBy,
+    status: "active",
+    note: "Counted from a payment request",
+  });
+}
 
 /**
  * A physio's own invoice (no clinic): the money is all theirs, only Paystack's card fee is added

@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { currencySymbol } from '@/lib/practiceCountries';
 import { practiceDisplay } from '@/lib/practiceDisplay';
 import { displayTimeZone } from '@/convex/helpers/lagosTime';
-import { ChargeRows, InvoiceLinesEditor, blankLine, filledLines, lineSums, rememberPrices, toInvoiceItems, type InvoiceLine } from '@/components/physio/billing/InvoiceLines';
+import { ChargeRows, CountAsPackage, InvoiceLinesEditor, blankLine, filledLines, lineSums, packageFromLines, rememberPrices, toInvoiceItems, type InvoiceLine } from '@/components/physio/billing/InvoiceLines';
 
 interface CreateInvoiceModalProps {
     isOpen: boolean;
@@ -72,6 +72,8 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
     const [items, setItems] = useState<InvoiceLine[]>([blankLine()]);
     const [discount, setDiscount] = useState('');
     const [dueIn, setDueIn] = useState<DueIn>('7');
+    // Several sessions are tracked as a package unless the physio unticks it (sessionTags.ts)
+    const [trackSessions, setTrackSessions] = useState(true);
     const [visitId, setVisitId] = useState('');
     const [notes, setNotes] = useState('');
     const [showNotes, setShowNotes] = useState(false);
@@ -87,6 +89,7 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
         setItems([blankLine()]);
         setDiscount('');
         setDueIn('7');
+        setTrackSessions(true);
         setVisitId('');
         setNotes('');
         setShowNotes(false);
@@ -137,6 +140,7 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
                 discountAmount: discountValue,
                 notes: notes.trim(),
                 dueDate: due.getTime(),
+                ...(trackSessions && sessions >= 2 ? { countAsPackage: packageFromLines(clean, sessions) } : {}),
             })) as { success: boolean; invoiceId?: Id<'invoices'>; invoiceNumber?: string; message: string };
             if (!result.success || !result.invoiceId) throw new Error(result.message);
             rememberPrices(clean);
@@ -296,6 +300,8 @@ export function CreateInvoiceModal({ isOpen, onClose, preselectedPatientId }: Cr
                             listId="invoice-item-suggestions"
                         />
                     </Section>
+
+                    <CountAsPackage sessions={sessions} checked={trackSessions} onChange={setTrackSessions} />
 
                     <Section label="Pay by">
                         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Pay by">

@@ -46,6 +46,7 @@ import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { usePracticeMode } from '@/components/physio/practiceMode'
+import { SessionTag, SessionTagsProvider } from '@/components/sessions/SessionTag'
 import { AppointmentDrawer } from './AppointmentDrawer'
 import { useBooking } from './BookingDrawer'
 import { JoinVideoButton } from './JoinVideoButton'
@@ -304,6 +305,7 @@ function DayColumn({
                 <span className={cn('truncate font-semibold', NAME_TONE[look.tone], look.faded && entry.kind === 'visit' && isCancelledAppointment(entry.visit.status) && 'line-through')}>
                   {entryTitle(entry)}
                 </span>
+                {entry.kind === 'visit' && columns === 1 && <SessionTag appointmentId={entry.id} compact />}
               </span>
             ) : (
               <>
@@ -311,14 +313,17 @@ function DayColumn({
                   {columns === 1 && <Icon className="h-3 w-3 shrink-0" />}
                   {columns === 1 ? lagosTime(entry.start) : lagosTime(entry.start).replace(' ', '')}
                 </span>
-                <span
-                  className={cn(
-                    'mt-0.5 block truncate text-[12px] font-semibold leading-tight',
-                    NAME_TONE[look.tone],
-                    entry.kind === 'visit' && isCancelledAppointment(entry.visit.status) && 'line-through'
-                  )}
-                >
-                  {entryTitle(entry)}
+                <span className="mt-0.5 flex min-w-0 items-center gap-1">
+                  <span
+                    className={cn(
+                      'truncate text-[12px] font-semibold leading-tight',
+                      NAME_TONE[look.tone],
+                      entry.kind === 'visit' && isCancelledAppointment(entry.visit.status) && 'line-through'
+                    )}
+                  >
+                    {entryTitle(entry)}
+                  </span>
+                  {entry.kind === 'visit' && <SessionTag appointmentId={entry.id} compact />}
                 </span>
                 {height >= 56 && <span className="mt-0.5 block truncate text-[11px] leading-tight">{look.label}</span>}
               </>
@@ -699,13 +704,16 @@ export function DayAgenda({
                   )}
                 >
                   <button type="button" onClick={() => onOpen(entry)} className="min-w-0 flex-1 text-left focus-visible:outline-none">
-                    <span
-                      className={cn(
-                        'block truncate text-sm font-semibold text-pt-ink',
-                        entry.kind === 'visit' && isCancelledAppointment(entry.visit.status) && 'line-through'
-                      )}
-                    >
-                      {entryTitle(entry)}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className={cn(
+                          'truncate text-sm font-semibold text-pt-ink',
+                          entry.kind === 'visit' && isCancelledAppointment(entry.visit.status) && 'line-through'
+                        )}
+                      >
+                        {entryTitle(entry)}
+                      </span>
+                      {entry.kind === 'visit' && <SessionTag appointmentId={entry.id} />}
                     </span>
                     <span className="block truncate text-xs text-pt-muted">{entryDetail(entry)}</span>
                     <span className={cn('mt-1 inline-flex items-center gap-1 text-[11px] font-semibold', TEXT_TONE[look.tone])}>
@@ -887,9 +895,11 @@ export function CalendarView({ header }: { header: ReactNode }) {
   const addPast = useCallback((day: number) => openBooking({ pastDate: zonedDateKey(day + 12 * 60 * 60 * 1000, 'Africa/Lagos') }), [openBooking])
   const selected = useMemo(() => appointments.find((apt) => apt._id === selectedId) ?? null, [appointments, selectedId])
   const thisWeek = weekStart === weekStartOf(now)
+  // "3/10" by each name: paid sessions used (components/sessions/SessionTag.tsx)
+  const visitIds = useMemo(() => appointments.map((apt) => apt._id as string), [appointments])
 
   return (
-    <>
+    <SessionTagsProvider appointmentIds={visitIds}>
       {header}
       {showHeld && (
         <Quiet>
@@ -990,6 +1000,6 @@ export function CalendarView({ header }: { header: ReactNode }) {
 
       <AppointmentDrawer appointment={selected} open={drawerOpen && selected !== null} onOpenChange={setDrawerOpen} />
       <HeldDrawer booking={heldOpen} onClose={() => setHeldOpen(null)} />
-    </>
+    </SessionTagsProvider>
   )
 }

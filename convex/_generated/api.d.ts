@@ -484,6 +484,7 @@ import type * as selfGuided from "../selfGuided.js";
 import type * as selfGuidedData from "../selfGuidedData.js";
 import type * as serviceTariffs from "../serviceTariffs.js";
 import type * as sessionLogs from "../sessionLogs.js";
+import type * as sessionTags from "../sessionTags.js";
 import type * as settings from "../settings.js";
 import type * as settings_service from "../settings/service.js";
 import type * as statusPage from "../statusPage.js";
@@ -990,6 +991,7 @@ declare const fullApi: ApiFromModules<{
   selfGuidedData: typeof selfGuidedData;
   serviceTariffs: typeof serviceTariffs;
   sessionLogs: typeof sessionLogs;
+  sessionTags: typeof sessionTags;
   settings: typeof settings;
   "settings/service": typeof settings_service;
   statusPage: typeof statusPage;

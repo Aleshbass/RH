@@ -11,6 +11,8 @@ import { Plus, Trash2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { fieldClass, formatNaira } from '@/components/physio/ui'
+import { SESSION_TAGS_SINCE, SessionTagPill } from '@/components/sessions/SessionTag'
+import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
 
 export type InvoiceLine = { description: string; sessions: string; amount: string }
@@ -197,6 +199,56 @@ export function InvoiceLinesEditor({
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * The sessions on a request, counted as a package (22 Dec 2026): what billing.createInvoice takes
+ * as countAsPackage. Named after the first line with several sessions, e.g. "Physiotherapy session".
+ */
+export function packageFromLines(lines: InvoiceLine[], sessions: number) {
+  const line = lines.find((l) => l.description.trim() && Number(l.amount) > 0 && sessionsOf(l) > 1)
+  return { sessions, name: (line?.description.trim() || `${sessions} sessions`).slice(0, 80) }
+}
+
+/** "Track these 10 sessions": each attended visit uses one, and the calendar shows 1/10, 2/10… by their name. */
+export function CountAsPackage({ sessions, checked, onChange }: { sessions: number; checked: boolean; onChange: (checked: boolean) => void }) {
+  if (sessions < 2) return null
+  const preview = {
+    appointmentId: 'preview',
+    source: 'package' as const,
+    state: 'planned' as const,
+    n: 1,
+    total: sessions,
+    leftAfter: sessions - 1,
+    name: '',
+    packageNumber: 1,
+    packageCount: 1,
+    soldAt: 0,
+    expiresAt: null,
+    unpaid: false,
+    overBooked: 0,
+  }
+  return (
+    <label
+      className={cn(
+        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition-colors',
+        checked ? 'border-pt-green-fg/30 bg-pt-green-bg/50' : 'border-pt-line hover:bg-pt-hover'
+      )}
+    >
+      <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#16181c]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-pt-ink">
+          Track these {sessions} sessions
+          <SessionTagPill tag={preview} />
+          <NewTag since={SESSION_TAGS_SINCE} />
+        </span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-pt-muted">
+          Each visit you mark attended uses one. Your calendar shows 1/{sessions}, 2/{sessions}… by their name, and flags the last paid
+          session so you know when to bill again.
+        </span>
+      </span>
+    </label>
   )
 }
 

@@ -62,6 +62,7 @@ import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPl
 import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
 import { freeStartsForDay, overlapping, type BusyTime } from '@/lib/freeTimes'
 import { packagesApi } from '@/components/clinic/packages/packagesApi'
+import { SessionTag, SessionTagsProvider } from '@/components/sessions/SessionTag'
 import { policiesApi } from '@/components/clinic/policies/policiesApi'
 import { WaitlistPanel } from '@/components/clinic/policies/WaitlistPanel'
 import { ChargeFeeDrawer, type FeeTarget } from '@/components/clinic/policies/ChargeFeeDrawer'
@@ -267,6 +268,13 @@ export default function ClinicAppointmentsPage() {
     () => (weekRaw === undefined ? undefined : forClinician(weekRaw, clinicianFilter)),
     [weekRaw, clinicianFilter]
   )
+  // "3/10" by each name: paid sessions used (components/sessions/SessionTag.tsx)
+  // The week on screen first, then the visits nearest today (the server tags up to 300)
+  const visitIds = useMemo(() => {
+    const now = Date.now()
+    const nearest = [...appointments].sort((a, b) => Math.abs(a.startTime - now) - Math.abs(b.startTime - now))
+    return [...(weekAppointments ?? []), ...nearest].map((apt) => String(apt._id))
+  }, [appointments, weekAppointments])
   const workingHours = setup?.workingHours as Record<string, DayHours> | undefined
   const services = ((setup?.priceList ?? []) as ServiceOption[]).filter((s) => s?.name)
 
@@ -485,6 +493,7 @@ export default function ClinicAppointmentsPage() {
   const weekEnd = addDays(weekStart, 6)
 
   return (
+    <SessionTagsProvider appointmentIds={visitIds}>
     <PageShell
       title="Appointments"
       description="Book, move and track visits for your patients."
@@ -682,14 +691,17 @@ export default function ClinicAppointmentsPage() {
                                 {format(new Date(apt.startTime), 'HH:mm')}
                                 {apt.appointmentType === 'telehealth' && ' · Video'}
                               </p>
-                              <p
-                                className={cn(
-                                  'truncate text-xs font-medium text-pt-ink',
-                                  inactive && 'line-through'
-                                )}
-                              >
-                                {personName(apt.patient, 'Patient')}
-                              </p>
+                              <div className="flex min-w-0 items-center gap-1">
+                                <p
+                                  className={cn(
+                                    'truncate text-xs font-medium text-pt-ink',
+                                    inactive && 'line-through'
+                                  )}
+                                >
+                                  {personName(apt.patient, 'Patient')}
+                                </p>
+                                <SessionTag appointmentId={String(apt._id)} compact />
+                              </div>
                               <p className="truncate text-[11px] text-pt-muted">
                                 {personName(apt.physiotherapist, 'Clinician')}
                               </p>
@@ -758,6 +770,7 @@ export default function ClinicAppointmentsPage() {
         }}
       />
     </PageShell>
+    </SessionTagsProvider>
   )
 }
 
@@ -832,6 +845,7 @@ function AppointmentRow({
           <p className="truncate text-sm font-medium text-pt-ink">
             {personName(apt.patient, 'Patient')}
           </p>
+          <SessionTag appointmentId={String(apt._id)} />
           {statusBadge(apt)}
           {apt.arrivedAt && OPEN_STATUSES.has(apt.status) && (
             <StatusBadge tone="green">Arrived {format(apt.arrivedAt, 'HH:mm')}</StatusBadge>

@@ -228,7 +228,9 @@ export const clinicBusinessTables = {
     .index("by_clinic_and_status", ["clinicId", "status"])
     .index("by_status", ["status"])
     .index("by_physio_and_patient", ["physioId", "patientId"])
-    .index("by_physio_and_status", ["physioId", "status"]),
+    .index("by_physio_and_status", ["physioId", "status"])
+    // Admin: a patient's packages with every clinic and physio (sessionTags.packagesForAdmin)
+    .index("by_patient", ["patientId"]),
 
   // A visit counted against a package (one per visit)
   packageUses: defineTable({

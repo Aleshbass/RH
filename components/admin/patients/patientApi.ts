@@ -234,7 +234,24 @@ export type PaidSessions =
         status: 'active' | 'cancelled'
         recordedBy: string
       }[]
+      /** Session packages bought from their clinic or physio (sessionTags.packagesForAdmin); missing until deployed */
+      packages?: PracticePackage[]
     }
+
+export type PracticePackage = {
+  id: Id<'patientPackages'>
+  practice: string
+  practiceKind: 'clinic' | 'physio'
+  name: string
+  sessionsTotal: number
+  sessionsUsed: number
+  priceKobo: number
+  soldAt: number
+  expiresAt: number | null
+  status: 'active' | 'used_up' | 'expired' | 'cancelled'
+  /** The package's invoice is paid (null: no invoice) */
+  paid: boolean | null
+}
 
 // Plain references: the generated `api` type is at TypeScript's depth limit (TS2589)
 export const patientApi = {

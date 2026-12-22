@@ -32,6 +32,7 @@ import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { AppointmentDrawer, type View } from './AppointmentDrawer'
+import { SessionTag, SessionTagsProvider } from '@/components/sessions/SessionTag'
 import { usePracticeMode } from '@/components/physio/practiceMode'
 import { useBooking } from './BookingDrawer'
 import { JoinVideoButton } from './JoinVideoButton'
@@ -91,7 +92,10 @@ export function VisitRow({
         </span>
         <IconChip icon={video ? Video : MapPin} tone={video ? 'violet' : 'sun'} className="h-8 w-8 rounded-lg [&_svg]:h-4 [&_svg]:w-4" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-pt-ink">{patientName(appointment)}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-semibold text-pt-ink">{patientName(appointment)}</span>
+            <SessionTag appointmentId={appointment._id} />
+          </span>
           <span className="block truncate text-xs text-pt-muted">
             {appointment.serviceType || 'Session'} · {video ? 'Video call' : appointment.location || 'In person'}
           </span>
@@ -231,6 +235,8 @@ export function ScheduleList({
   // Independent physios only have their own patients: no Rehabify invoices or held payments
   const practice = usePracticeMode()
   const appointments = useQueryUntyped(scheduleApi.appointments.getMyAppointments, { limit: 300 }) as PhysioAppointment[] | undefined
+  // "3/10" by each name: paid sessions used (components/sessions/SessionTag.tsx)
+  const visitIds = useMemo(() => (appointments ?? []).map((apt) => apt._id as string), [appointments])
   const updateStatus = useMutationUntyped(scheduleApi.appointments.updateAppointmentStatus)
   const [tab, setTab] = useState<Tab>('upcoming')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -289,6 +295,7 @@ export function ScheduleList({
   ]
 
   return (
+    <SessionTagsProvider appointmentIds={visitIds}>
     <PageContainer>
       <PageHeader
         title="Schedule"
@@ -441,5 +448,6 @@ export function ScheduleList({
 
       <AppointmentDrawer appointment={selected} open={drawerOpen && selected !== null} onOpenChange={setDrawerOpen} startWith={drawerView} />
     </PageContainer>
+    </SessionTagsProvider>
   )
 }
