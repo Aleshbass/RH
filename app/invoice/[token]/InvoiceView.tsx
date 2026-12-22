@@ -123,11 +123,12 @@ export function InvoiceView({ token }: { token: string }) {
         )}
 
         <article className="rounded-[1.75rem] bg-white p-6 sm:p-10 print:rounded-none print:p-0">
-          <header className="flex items-start justify-between gap-4">
-            <Image src="/logos/MainRehabify.svg" alt="Rehabify" width={132} height={36} className="h-9 w-auto" />
+          {/* The logo and the heading on one row, top-aligned (same as the invoice document) */}
+          <header className="flex items-start justify-between gap-6 border-b border-rh-ink/10 pb-6">
+            <Image src="/logos/MainRehabify.svg" alt="Rehabify" width={132} height={36} className="h-9 w-auto shrink-0" priority />
             <div className="text-right">
-              <h1 className="text-xl font-bold tracking-tight">Invoice</h1>
-              <p className="mt-0.5 font-mono text-sm text-rh-ink/60">{invoice.number}</p>
+              <h1 className="text-2xl font-bold leading-none tracking-tight">Invoice</h1>
+              <p className="mt-1.5 font-mono text-sm text-rh-ink/60">{invoice.number}</p>
               <p
                 className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   paid ? 'bg-rh-honeydew text-[#047857]' : overdue ? 'bg-rh-blush text-[#be123c]' : cancelled ? 'bg-neutral-100 text-neutral-600' : 'bg-rh-peach text-[#b4690e]'
@@ -138,7 +139,7 @@ export function InvoiceView({ token }: { token: string }) {
             </div>
           </header>
 
-          <dl className="mt-8 grid gap-4 text-sm sm:grid-cols-3">
+          <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-rh-ink/50">Bill to</dt>
               <dd className="mt-0.5 font-medium">{invoice.billTo.name}</dd>

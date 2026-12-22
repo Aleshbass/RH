@@ -643,7 +643,7 @@ export const getInvoiceForPatient = query({
       items: invoice.items,
       subtotalAmount: invoice.subtotalAmount,
       discountAmount: invoice.discountAmount,
-      platformFeeAmount: invoice.platformFeeAmount || 100000, // Default 1000 naira in kobo
+      platformFeeAmount: invoice.platformFeeAmount ?? 0, // a physio's own invoices carry no platform fee
       totalAmount: invoice.totalAmount,
       status: invoice.status,
       issueDate: invoice.issueDate,
@@ -1150,6 +1150,10 @@ export const getShareableInvoice = query({
       _id: v.id("invoices"),
       invoiceNumber: v.string(),
       clinicName: v.optional(v.string()),
+      // Who the invoice is from: the clinic, or the physio for their own patients
+      providerName: v.optional(v.string()),
+      // Paystack's card and transfer fee added for paying online (kobo), if any
+      processingFeeAmount: v.optional(v.number()),
       patientEmail: v.optional(v.string()),
       patientPhone: v.optional(v.string()),
       clinicAddress: v.optional(v.string()),
@@ -1190,6 +1194,8 @@ export const getShareableInvoice = query({
     // Get clinic and patient details for the share page
     const clinic = invoice.clinicId ? await ctx.db.get(invoice.clinicId as Id<"clinics">) : null;
     const patient = await ctx.db.get(invoice.patientId);
+    const physio = !clinic && invoice.physiotherapistId ? await ctx.db.get(invoice.physiotherapistId) : null;
+    const fullName = (u: { firstName?: string; lastName?: string } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(" ").trim();
     
     const isOverdue = Date.now() > invoice.dueDate && invoice.status !== "paid";
     
@@ -1197,15 +1203,17 @@ export const getShareableInvoice = query({
       _id: invoice._id,
       invoiceNumber: invoice.invoiceNumber,
       clinicName: clinic?.name,
+      providerName: clinic?.name ?? (fullName(physio) || undefined),
+      processingFeeAmount: invoice.paystackFeeAmount ?? undefined,
       clinicAddress: clinic?.address,
       clinicPhone: clinic?.contactPhone,
-      patientName: patient ? `${patient.firstName} ${patient.lastName}` : 'Patient',
+      patientName: fullName(patient) || 'Patient',
       patientEmail: patient?.email,
       patientPhone: patient?.phoneNumber,
       items: invoice.items,
       subtotalAmount: invoice.subtotalAmount,
       discountAmount: invoice.discountAmount,
-      platformFeeAmount: invoice.platformFeeAmount || 100000, // Default 1000 naira in kobo
+      platformFeeAmount: invoice.platformFeeAmount ?? 0, // a physio's own invoices carry no platform fee
       totalAmount: invoice.totalAmount,
       status: invoice.status,
       issueDate: invoice.issueDate,

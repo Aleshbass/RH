@@ -1,329 +1,248 @@
 'use client'
 
-import { useConvexAuth, useQuery } from 'convex/react'
+/**
+ * The invoice as a document: what "Download PDF" opens (billing.generateInvoicePDF), printable or
+ * saved as a PDF. Same layout as Rehabify receipts (app/receipt/[token]): the logo and the
+ * "Invoice" heading on one row, who it's from and who it's for, the sessions, the totals.
+ * Only the invoice's patient, provider, clinic owner or an admin can open it (signed in).
+ */
+
+import { Suspense, useEffect, useRef } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
-import { api } from '@/convex/_generated/api'
-import { Id } from '@/convex/_generated/dataModel'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { 
-  Receipt, 
-  MapPin,
-  Phone,
-  Download,
-  AlertTriangle,
-  CheckCircle,
-  Clock
-} from '@/components/icons'
-import { format } from 'date-fns'
+import { useParams, useSearchParams } from 'next/navigation'
+import { useConvexAuth, useQuery } from 'convex/react'
+import { makeFunctionReference } from 'convex/server'
+import type { Id } from '@/convex/_generated/dataModel'
+import { Printer } from '@/components/icons'
 import { RehabifyLoader } from '@/components/brand/RehabifyLoader'
 
-// Types for invoice data
 interface InvoiceItem {
-  description: string;
-  quantity: number;
-  unitPrice: number;
+  description: string
+  quantity: number
+  unitPrice: number
 }
 interface InvoiceData {
-  _id: string;
-  invoiceNumber: string | number;
-  status: 'paid' | 'sent' | 'overdue' | 'draft' | string;
-  isOverdue: boolean;
-  currency: string;
-  items: InvoiceItem[];
-  subtotalAmount: number;
-  discountAmount?: number;
-  platformFeeAmount: number;
-  totalAmount: number;
-  clinicName?: string;
-  clinicAddress?: string;
-  clinicPhone?: string;
-  patientName?: string;
-  patientEmail?: string;
-  patientPhone?: string;
-  issueDate: number;
-  dueDate: number;
-  paymentDate?: number;
-  notes?: string;
+  _id: string
+  invoiceNumber: string | number
+  status: string
+  isOverdue: boolean
+  currency: string
+  items: InvoiceItem[]
+  subtotalAmount: number
+  discountAmount?: number
+  platformFeeAmount: number
+  processingFeeAmount?: number
+  totalAmount: number
+  clinicName?: string
+  providerName?: string
+  clinicAddress?: string
+  clinicPhone?: string
+  patientName?: string
+  patientEmail?: string
+  patientPhone?: string
+  issueDate: number
+  dueDate: number
+  paymentDate?: number
+  notes?: string
 }
 
-function SharedInvoicePageComponent() {
-  const params = useParams()
-  const invoiceId = params?.invoiceId as Id<"invoices">
-  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
+// By name: the generated api types sit at TypeScript's depth limit
+const shareableInvoice = makeFunctionReference<'query', { invoiceId: Id<'invoices'> }, InvoiceData | null>('billing:getShareableInvoice')
 
-  // Only the invoice's patient, provider, clinic owner or an admin can view it (signed in)
-  const invoice = useQuery(
-    api.billing.getShareableInvoice,
-    invoiceId && isAuthenticated ? { invoiceId } : 'skip'
-  ) as InvoiceData | null | undefined
+const money = (kobo: number, currency = 'NGN') =>
+  new Intl.NumberFormat('en-NG', { style: 'currency', currency, minimumFractionDigits: kobo % 100 ? 2 : 0 }).format(kobo / 100)
 
-  if (!params || !params.invoiceId) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <AlertTriangle className="w-16 h-16 text-yellow-500 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Invalid Invoice Link</h1>
-          <p className="text-gray-600">Please check the URL or contact support.</p>
-        </div>
-      </div>
-    )
-  }
-  
-  if (!authLoading && !isAuthenticated) {
-    const redirectPath = encodeURIComponent(`/invoices/shared/${invoiceId}`)
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div className="text-center">
-          <Receipt className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Sign in to view this invoice</h1>
-          <p className="text-gray-600 mb-6">Invoices are only visible to the patient and their care provider.</p>
-          <Button asChild>
-            <Link href={`/sign-in?redirect_url=${redirectPath}`}>Sign in</Link>
-          </Button>
-        </div>
-      </div>
-    )
-  }
+const day = (t: number) =>
+  Number.isFinite(t) ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'long', year: 'numeric' }).format(t) : '—'
 
-  if (invoice === undefined) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <RehabifyLoader size={64} label="Loading invoice" className="mx-auto mb-4" />
-          <p className="text-gray-600">Loading invoice…</p>
-        </div>
-      </div>
-    )
-  }
-  
-  if (invoice === null) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Receipt className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Invoice Not Found</h1>
-          <p className="text-gray-600">The invoice you&apos;re looking for doesn&apos;t exist, has been removed, or isn&apos;t shared with your account.</p>
-        </div>
-      </div>
-    )
-  }
-  
-  const getStatusBadge = (status: string, isOverdue: boolean) => {
-    if (status === 'paid') {
-      return (
-        <Badge className="bg-green-100 text-green-800 flex items-center space-x-1">
-          <CheckCircle className="w-3 h-3" />
-          <span>Paid</span>
-        </Badge>
-      )
-    }
-    if (isOverdue && status !== 'paid') {
-      return (
-        <Badge className="bg-red-100 text-red-800 flex items-center space-x-1">
-          <AlertTriangle className="w-3 h-3" />
-          <span>Overdue</span>
-        </Badge>
-      )
-    }
-    if (status === 'sent') {
-      return (
-        <Badge className="bg-yellow-100 text-yellow-800 flex items-center space-x-1">
-          <Clock className="w-3 h-3" />
-          <span>Pending</span>
-        </Badge>
-      )
-    }
-    return <Badge variant="secondary">{status}</Badge>
-  }
-  
-  const formatCurrency = (amount: number, currency: string = 'NGN') => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: currency,
-    }).format(amount / 100) // Convert from kobo to naira
-  }
-
+function Centered({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b">
-        <div className="max-w-4xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <Receipt className="w-8 h-8 text-blue-600" />
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Invoice #{invoice.invoiceNumber}</h1>
-                <p className="text-sm text-gray-600">Public View</p>
-              </div>
-            </div>
-            {getStatusBadge(invoice.status, invoice.isOverdue)}
-          </div>
-        </div>
+    <main className="flex min-h-screen items-center justify-center bg-rh-canvas px-4 text-rh-ink">
+      <div className="max-w-sm rounded-[1.75rem] bg-white p-8 text-center">
+        <Image src="/logos/MainRehabify.svg" alt="Rehabify" width={132} height={36} className="mx-auto h-9 w-auto" />
+        <h1 className="mt-6 text-lg font-semibold">{title}</h1>
+        <p className="mt-2 text-sm text-rh-ink/70">{body}</p>
+        {action && <div className="mt-6">{action}</div>}
       </div>
-      
-      {/* Invoice Content */}
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        <Card className="shadow-lg">
-          <CardHeader className="border-b bg-gray-50">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {/* Clinic Info */}
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">From</h3>
-                <div className="space-y-2">
-                  <p className="font-medium text-gray-900">{invoice.clinicName}</p>
-                  {invoice.clinicAddress && (
-                    <div className="flex items-start space-x-2 text-sm text-gray-600">
-                      <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                      <p>{invoice.clinicAddress}</p>
-                    </div>
-                  )}
-                  {invoice.clinicPhone && (
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      <Phone className="w-4 h-4" />
-                      <p>{invoice.clinicPhone}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-              
-              {/* Patient Info & Invoice Details */}
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">Invoice Details</h3>
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Patient:</span>
-                    <span className="font-medium text-gray-900">{invoice.patientName}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Issue Date:</span>
-                    <span className="text-gray-900">{format(new Date(invoice.issueDate), 'MMM d, yyyy, h:mm a')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Due Date:</span>
-                    <span className={`${invoice.isOverdue ? 'text-red-600 font-medium' : 'text-gray-900'}`}>
-                      {Number.isFinite(invoice.dueDate) ? format(new Date(invoice.dueDate), 'MMM d, yyyy, h:mm a') : '—'}
-                    </span>
-                  </div>
-                  {invoice.paymentDate && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Paid Date:</span>
-                      <span className="text-green-600 font-medium">{format(new Date(invoice.paymentDate), 'MMM d, yyyy')}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </CardHeader>
-          
-          <CardContent className="p-8">
-            {/* Invoice Items */}
-            <div className="mb-8">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Services</h3>
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Description
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Qty
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Rate
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Amount
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {invoice.items.map((item: InvoiceItem, index: number) => (
-                      <tr key={index}>
-                        <td className="px-4 py-4 text-sm text-gray-900">{item.description}</td>
-                        <td className="px-4 py-4 text-sm text-gray-900 text-right">{item.quantity}</td>
-                        <td className="px-4 py-4 text-sm text-gray-900 text-right">
-                          {formatCurrency(item.unitPrice, invoice.currency)}
-                        </td>
-                        <td className="px-4 py-4 text-sm text-gray-900 text-right">
-                          {formatCurrency(item.unitPrice * item.quantity, invoice.currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            
-            {/* Invoice Total */}
-            <div className="flex justify-end mb-8">
-              <div className="w-full md:w-1/3">
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Invoice Total</span>
-                    <span className="text-gray-900">{formatCurrency(invoice.totalAmount, invoice.currency)}</span>
-                  </div>
-                  {invoice.discountAmount && invoice.discountAmount > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>Discount</span>
-                      <span>-{formatCurrency(invoice.discountAmount, invoice.currency)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Platform Fee</span>
-                    <span className="text-gray-900">{formatCurrency(invoice.platformFeeAmount, invoice.currency)}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            {/* Notes */}
-            {invoice.notes && (
-              <div className="border-t pt-6">
-                <h3 className="text-base font-semibold text-gray-900 mb-2">Notes</h3>
-                <p className="text-sm text-gray-600 whitespace-pre-wrap">{invoice.notes}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        
-        {/* Actions */}
-        <div className="mt-8 flex justify-center space-x-4 print:hidden">
-          <Button onClick={() => window.print()}>
-            <Download className="w-4 h-4 mr-2" />
-            Print or save as PDF
-          </Button>
-          {invoice.status !== 'paid' && invoice.status !== 'void' && (
-            <Button variant="default" onClick={() => {
-              // suggest users to login and go to dashboard payment modal
-              window.location.href = `/dashboard/patient/invoices/${invoice._id}`
-            }}>
-              Pay Now
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    </main>
   )
 }
 
+function SharedInvoice({ invoiceId }: { invoiceId: Id<'invoices'> }) {
+  const searchParams = useSearchParams()
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth()
+  const invoice = useQuery(shareableInvoice, isAuthenticated ? { invoiceId } : 'skip')
+  const printed = useRef(false)
+
+  // "Download PDF" opens this page with ?download=pdf: open the print dialog (Save as PDF) once it's shown
+  useEffect(() => {
+    if (!invoice || printed.current || searchParams?.get('download') !== 'pdf') return
+    printed.current = true
+    const t = setTimeout(() => window.print(), 600)
+    return () => clearTimeout(t)
+  }, [invoice, searchParams])
+
+  if (!authLoading && !isAuthenticated) {
+    return (
+      <Centered
+        title="Sign in to view this invoice"
+        body="Invoices are only visible to the patient and their care provider."
+        action={
+          <Link
+            href={`/sign-in?redirect_url=${encodeURIComponent(`/invoices/shared/${invoiceId}`)}`}
+            className="inline-flex h-10 items-center rounded-full bg-rh-ink px-5 text-sm font-semibold text-white hover:bg-rh-ink/90"
+          >
+            Sign in
+          </Link>
+        }
+      />
+    )
+  }
+  if (invoice === undefined) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-rh-canvas">
+        <RehabifyLoader size={64} label="Loading invoice" />
+      </main>
+    )
+  }
+  if (invoice === null) {
+    return <Centered title="Invoice not found" body="It may have been removed, or it isn’t shared with your account." />
+  }
+
+  const paid = invoice.status === 'paid'
+  const cancelled = invoice.status === 'void' || invoice.status === 'cancelled'
+  const overdue = invoice.isOverdue && !paid && !cancelled
+  const statusText = paid ? 'Paid' : cancelled ? 'Cancelled' : overdue ? 'Overdue' : invoice.status === 'partial_payment' ? 'Part paid' : 'Due'
+  const statusClass = paid
+    ? 'bg-rh-honeydew text-[#047857]'
+    : overdue
+      ? 'bg-rh-blush text-[#be123c]'
+      : cancelled
+        ? 'bg-neutral-100 text-neutral-600'
+        : 'bg-rh-peach text-[#b4690e]'
+  const from = invoice.providerName ?? invoice.clinicName ?? 'Your physiotherapist'
+  const linesTotal = invoice.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  const sessions = invoice.items.reduce((sum, item) => sum + item.quantity, 0)
+  const fee = invoice.processingFeeAmount ?? 0
+
+  return (
+    <main className="min-h-screen bg-rh-canvas px-4 py-10 text-rh-ink print:bg-white print:p-0 sm:py-16">
+      <div className="mx-auto max-w-2xl">
+        <div className="mb-4 flex flex-wrap justify-end gap-2 print:hidden">
+          {!paid && !cancelled && (
+            <Link
+              href={`/dashboard/patient/invoices/${invoice._id}`}
+              className="inline-flex h-10 items-center rounded-full bg-rh-lime px-4 text-sm font-semibold text-rh-ink hover:brightness-95"
+            >
+              Pay now
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-rh-ink px-4 text-sm font-semibold text-white hover:bg-rh-ink/90"
+          >
+            <Printer className="h-4 w-4" />
+            Print or save as PDF
+          </button>
+        </div>
+
+        <article className="rounded-[1.75rem] bg-white p-6 sm:p-10 print:rounded-none print:p-0">
+          {/* The logo and the heading on one row, top-aligned */}
+          <header className="flex items-start justify-between gap-6 border-b border-rh-ink/10 pb-6">
+            <Image src="/logos/MainRehabify.svg" alt="Rehabify" width={132} height={36} className="h-9 w-auto shrink-0" priority />
+            <div className="text-right">
+              <h1 className="text-2xl font-bold leading-none tracking-tight">Invoice</h1>
+              <p className="mt-1.5 font-mono text-sm text-rh-ink/60">#{invoice.invoiceNumber}</p>
+              <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass}`}>{statusText}</span>
+            </div>
+          </header>
+
+          <dl className="mt-6 grid grid-cols-1 gap-5 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-xs font-medium uppercase tracking-wide text-rh-ink/50">From</dt>
+              <dd className="mt-1 font-medium">{from}</dd>
+              {invoice.clinicAddress && <dd className="text-rh-ink/60">{invoice.clinicAddress}</dd>}
+              {invoice.clinicPhone && <dd className="text-rh-ink/60">{invoice.clinicPhone}</dd>}
+            </div>
+            <div>
+              <dt className="text-xs font-medium uppercase tracking-wide text-rh-ink/50">Bill to</dt>
+              <dd className="mt-1 font-medium">{invoice.patientName ?? 'Patient'}</dd>
+              {invoice.patientEmail && <dd className="break-all text-rh-ink/60">{invoice.patientEmail}</dd>}
+            </div>
+            <div className="sm:text-right">
+              <dt className="text-xs font-medium uppercase tracking-wide text-rh-ink/50">Issued</dt>
+              <dd className="mt-1 font-medium">{day(invoice.issueDate)}</dd>
+              <dt className="mt-2 text-xs font-medium uppercase tracking-wide text-rh-ink/50">{paid ? 'Paid' : 'Due'}</dt>
+              <dd className={`mt-1 font-medium ${overdue ? 'text-[#be123c]' : ''}`}>{day(paid && invoice.paymentDate ? invoice.paymentDate : invoice.dueDate)}</dd>
+            </div>
+          </dl>
+
+          <table className="mt-8 w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-rh-ink/10 text-left text-xs uppercase tracking-wide text-rh-ink/50">
+                <th className="pb-2 font-medium">Service</th>
+                <th className="pb-2 text-right font-medium">Sessions</th>
+                <th className="pb-2 text-right font-medium">Each</th>
+                <th className="pb-2 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoice.items.map((item, i) => (
+                <tr key={i} className="border-b border-rh-ink/5">
+                  <td className="py-3 pr-3">{item.description}</td>
+                  <td className="py-3 text-right tabular-nums">{item.quantity}</td>
+                  <td className="py-3 text-right tabular-nums">{money(item.unitPrice, invoice.currency)}</td>
+                  <td className="py-3 text-right tabular-nums">{money(item.unitPrice * item.quantity, invoice.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="ml-auto mt-4 w-full max-w-xs space-y-1.5 text-sm">
+            <div className="flex justify-between text-rh-ink/70">
+              <span>{sessions > 1 ? `${sessions} sessions` : 'Subtotal'}</span>
+              <span className="tabular-nums">{money(linesTotal, invoice.currency)}</span>
+            </div>
+            {(invoice.discountAmount ?? 0) > 0 && (
+              <div className="flex justify-between text-rh-ink/70">
+                <span>Discount</span>
+                <span className="tabular-nums">−{money(invoice.discountAmount ?? 0, invoice.currency)}</span>
+              </div>
+            )}
+            {fee > 0 && (
+              <div className="flex justify-between text-rh-ink/70">
+                <span>Card and transfer fee</span>
+                <span className="tabular-nums">{money(fee, invoice.currency)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t-2 border-rh-ink pt-2 text-base font-bold">
+              <span>{paid ? 'Total paid' : 'Total due'}</span>
+              <span className="tabular-nums">{money(invoice.totalAmount, invoice.currency)}</span>
+            </div>
+          </div>
+
+          {invoice.notes && <p className="mt-8 whitespace-pre-line rounded-2xl bg-rh-canvas px-4 py-3 text-sm text-rh-ink/80 print:bg-transparent print:px-0">{invoice.notes}</p>}
+
+          <footer className="mt-10 border-t border-rh-ink/10 pt-5 text-xs leading-5 text-rh-ink/50">
+            <p>Issued by {from} through Rehabify.</p>
+            <p>Rehabify Limited · RC 6989173 · Okeoffa, Babasale, Oje, Ibadan, Oyo State, Nigeria</p>
+            <p>Questions about this invoice? Contact {from}, or support@physioaroundme.com quoting #{invoice.invoiceNumber}.</p>
+          </footer>
+        </article>
+      </div>
+    </main>
+  )
+}
 
 export default function SharedInvoicePage() {
   const params = useParams()
-  // Render a loading/error state on the server if the ID is missing
-  if (!params || !params.invoiceId) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <AlertTriangle className="w-16 h-16 text-yellow-500 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Invalid Invoice Link</h1>
-          <p className="text-gray-600">Please check the URL or contact support.</p>
-        </div>
-      </div>
-    )
-  }
-  return <SharedInvoicePageComponent />
-} 
+  const invoiceId = params?.invoiceId as Id<'invoices'> | undefined
+  if (!invoiceId) return <Centered title="This invoice link doesn’t work" body="Check the link, or contact support@physioaroundme.com." />
+  return (
+    <Suspense fallback={null}>
+      <SharedInvoice invoiceId={invoiceId} />
+    </Suspense>
+  )
+}
