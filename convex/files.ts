@@ -181,10 +181,13 @@ export const getPhysiotherapistDocuments = query({
       throw new Error("Not authenticated");
     }
 
-    // Verify this physiotherapist profile belongs to the current user
+    // Only the signed-in physio's own profile. Anything else shows nothing rather than failing:
+    // right after switching account in the same browser the page still asks with the previous
+    // account's profile for a moment, and a throw here crashed the Documents page (Sentry
+    // REHABIFY-HEALTH-3Q, "Server Error").
     const profile = await ctx.db.get(args.physiotherapistId);
     if (!profile || profile.userId !== user._id) {
-      throw new Error("Not authorized to view documents for this profile");
+      return [];
     }
 
     // Get all documents
