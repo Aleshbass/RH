@@ -175,16 +175,18 @@ export const getPhysiotherapistDocuments = query({
     downloadUrl: v.string(),
   })),
   handler: async (ctx, args) => {
-    // Authenticate the user
-    const user = await getAuthenticatedUser(ctx);
-    if (!user) {
-      throw new Error("Not authenticated");
-    }
+    // Signed out for a moment (a phone coming back from the background while its sign-in
+    // refreshes): nothing yet. getAuthenticatedUser throws there, which crashed the Documents
+    // page (Sentry REHABIFY-HEALTH-3J, 3Q); the query runs again once the sign-in is back.
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+    if (!user || user.adminSuspendedAt) return [];
 
-    // Only the signed-in physio's own profile. Anything else shows nothing rather than failing:
-    // right after switching account in the same browser the page still asks with the previous
-    // account's profile for a moment, and a throw here crashed the Documents page (Sentry
-    // REHABIFY-HEALTH-3Q, "Server Error").
+    // Only the signed-in physio's own profile; anything else shows nothing rather than failing
     const profile = await ctx.db.get(args.physiotherapistId);
     if (!profile || profile.userId !== user._id) {
       return [];

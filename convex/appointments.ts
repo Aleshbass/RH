@@ -442,19 +442,18 @@ export const getMyAppointments = query({
     physiotherapistId: v.optional(v.id("users")),
   },
   handler: async (ctx, args) => {
+    // Signed out for a moment (a phone coming back from the background while its sign-in
+    // refreshes): nothing yet, instead of a "Server Error" that crashed the calendar and patient
+    // pages (Sentry REHABIFY-HEALTH-3N, 3P). The query runs again once the sign-in is back.
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throw new Error("Not authenticated");
-    }
+    if (!identity) return [];
 
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q: any) => q.eq("clerkId", identity.subject))
       .unique();
 
-    if (!user) {
-      throw new Error("User not found");
-    }
+    if (!user) return [];
 
     const limit = args.limit ?? 100;
 

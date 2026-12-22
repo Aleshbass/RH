@@ -1627,7 +1627,10 @@ export const promoteToAdmin = internalMutation({
 export const getOnboardingStatus = query({
   args: {},
   handler: async (ctx) => {
-    const user = await getAuthenticatedUser(ctx);
+    // Never throws: signed out for a moment (a phone coming back from the background while its
+    // sign-in refreshes), the tour just waits. The throw crashed the whole physio portal on
+    // phones (Sentry REHABIFY-HEALTH-3C, 3E).
+    const user = await signedInUser(ctx);
     if (!user) return null;
 
     return {
