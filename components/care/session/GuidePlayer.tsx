@@ -172,7 +172,8 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
       video.src = clip.playbackUrl;
       ready();
     };
-    function startHls() {
+    // An arrow function (not a declaration), so TypeScript keeps knowing the video element exists
+    const startHls = () => {
       if (nativeHls && typeof window.MediaSource === "undefined") {
         playNative();
         return;
@@ -196,7 +197,7 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
           ready();
         })
         .catch(() => signal.current("error"));
-    }
+    };
 
     if (fastUrl) {
       usingFast = true;
