@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Talk to a person" };
  */
 export default function CareTalkPage() {
   return (
-    <main className="min-h-screen bg-rh-canvas px-4 py-8 text-rh-ink">
+    <main className="min-h-screen bg-[#eeeeec] px-4 py-8 text-rh-ink">
       <div className="mx-auto max-w-[460px] space-y-5">
         <h1 className="text-[28px] font-bold leading-tight">Talk to a person</h1>
         <p className="text-[17px] leading-relaxed text-rh-ink/75">

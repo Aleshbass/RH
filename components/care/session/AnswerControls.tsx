@@ -47,7 +47,7 @@ function ContinueButton({ busy, onClick, label, disabled }: { busy: boolean; onC
 }
 
 const optionBase =
-  "flex min-h-[56px] w-full items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-[17px] font-medium text-rh-ink ring-1 ring-inset ring-rh-ink/15 transition-colors hover:bg-rh-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink disabled:opacity-60";
+  "flex min-h-[56px] w-full items-center gap-3 rounded-2xl bg-[#f4f4f2] px-4 py-3 text-left text-[17px] font-medium text-rh-ink ring-1 ring-inset ring-rh-ink/[0.06] transition-[background-color,transform] duration-150 hover:bg-[#ebebe8] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink disabled:opacity-60";
 
 function ChoiceList({ node, busy, onAnswer }: Props) {
   const [chosen, setChosen] = useState<string | null>(null);

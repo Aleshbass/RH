@@ -341,7 +341,7 @@ function TalkSheet({ token, onClose, onDone }: { token: string; onClose: () => v
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="talk-heading">
-      <div className="max-h-[90vh] w-full max-w-[460px] overflow-y-auto rounded-t-3xl bg-rh-canvas p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
+      <div className="max-h-[90vh] w-full max-w-[460px] overflow-y-auto rounded-t-[28px] bg-[#eeeeec] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 id="talk-heading" className="text-[22px] font-bold">
             Talk to a physiotherapist

@@ -2,8 +2,13 @@
 
 /**
  * Joy's clip for the current question (build prompt P7). One visible player, reused for every
- * question so the first Start tap unlocks sound for the rest of the check. Cloudflare Stream HLS:
- * Safari plays it natively; elsewhere the light hls.js build is loaded only when a clip exists.
+ * question so the first Start tap unlocks sound for the rest of the check.
+ *
+ * Delivery (lib/care/clips/delivery.ts, 24 Dec 2026): Cloudinary clips play as one small progressive
+ * MP4 sized for the connection (540p, or 360p when slow or saving data; Joy's voice alone in
+ * "Sound and picture"), which starts as soon as the first bytes arrive and is often already in the
+ * cache. If that file fails, the clip's HLS stream is tried (Safari natively, elsewhere the light
+ * hls.js build, loaded only then), and after that the text card.
  *
  * - Captions are on by default (many members watch muted): the clip's script, which is exactly what
  *   Joy says, shown over the video.
@@ -20,6 +25,7 @@ import { JoyFace } from "@/components/care/JoyFace";
 import { CLIP_START_TIMEOUT_MS, type ClipPhase } from "@/lib/care/session/flow";
 import type { ClipView } from "@/lib/care/session/view";
 import { cueAt } from "@/lib/care/clips/captions";
+import { connectionHint, fastClipUrl, pickClipQuality } from "@/lib/care/clips/delivery";
 
 export type Saver = "standard" | "low" | "audio" | "text";
 export type PlayerSignal = "playing" | "ended" | "error" | "timeout" | "blocked" | "question_time" | "stall";
@@ -106,7 +112,20 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
       if (started) stallAt = performance.now();
     };
     const onEnded = () => signal.current("ended");
-    const onError = () => signal.current("error");
+    // The quick progressive file first; HLS only if it fails
+    const quality = pickClipQuality(saver, connectionHint());
+    const fastUrl = quality ? fastClipUrl(clip.playbackUrl, quality) : null;
+    let usingFast = false;
+    const onError = () => {
+      if (usingFast && !cancelled) {
+        usingFast = false;
+        video.removeAttribute("src");
+        video.load();
+        startHls();
+        return;
+      }
+      signal.current("error");
+    };
     const cues = clip.cues;
     let raf = 0;
     let lastCue: string | null = null;
@@ -153,9 +172,11 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
       video.src = clip.playbackUrl;
       ready();
     };
-    if (nativeHls && typeof window.MediaSource === "undefined") {
-      playNative();
-    } else {
+    function startHls() {
+      if (nativeHls && typeof window.MediaSource === "undefined") {
+        playNative();
+        return;
+      }
       import("hls.js/light")
         .then(({ default: Hls }) => {
           if (cancelled) return;
@@ -175,6 +196,14 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
           ready();
         })
         .catch(() => signal.current("error"));
+    }
+
+    if (fastUrl) {
+      usingFast = true;
+      video.src = fastUrl;
+      ready();
+    } else {
+      startHls();
     }
 
     return () => {
@@ -204,11 +233,12 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
   const audioOnly = saver === "audio";
 
   return (
-    <div className="relative mx-auto overflow-hidden rounded-3xl bg-rh-ink" style={{ aspectRatio: "9 / 16", height: "min(65vh, calc((min(100vw, 460px) - 2rem) * 16 / 9))" }}>
+    <div className="relative mx-auto overflow-hidden rounded-[28px] bg-[#f3f7fa] shadow-[0_24px_50px_-30px_rgba(11,19,18,0.5)]" style={{ aspectRatio: "9 / 16", height: "min(65vh, calc((min(100vw, 460px) - 2rem) * 16 / 9))" }}>
       <video
         ref={videoRef}
         playsInline
-        preload={saver === "standard" ? "metadata" : "none"}
+        // Standard: buffer ahead (the first clip loads while the start screen is up). Saving data: only on play.
+        preload={saver === "standard" ? "auto" : "none"}
         poster={clip.thumbnailUrl ?? undefined}
         aria-label="Joy, your guide, explains this step. The same words are written on the screen."
         className={audioOnly ? "pointer-events-none absolute inset-0 h-full w-full opacity-0" : "absolute inset-0 h-full w-full object-cover"}
@@ -227,7 +257,9 @@ export const GuidePlayer = forwardRef<GuidePlayerHandle, Props>(function GuidePl
       )}
       {phase === "loading" && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <Loader2 className="h-9 w-9 animate-spin text-white/80" aria-label="Loading Joy's clip" />
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/85">
+            <Loader2 className="h-7 w-7 animate-spin text-rh-ink/70" aria-label="Loading Joy's clip" />
+          </span>
         </div>
       )}
       {phase === "blocked" && (

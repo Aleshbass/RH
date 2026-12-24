@@ -95,7 +95,7 @@ export function UrgentScreen({
           {facilities && facilities.length > 0 && (
             <ul className="space-y-2">
               {facilities.map((f) => (
-                <li key={f.name} className="rounded-2xl bg-rh-canvas p-3">
+                <li key={f.name} className="rounded-2xl bg-[#eeeeec] p-3">
                   <p className="flex items-center gap-2 font-semibold">
                     <MapPin className="h-4 w-4 shrink-0" aria-hidden /> {f.name}
                   </p>

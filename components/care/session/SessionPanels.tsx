@@ -176,9 +176,9 @@ export function QuestionSheet({
       aria-hidden={!open}
       inert={!open}
     >
-      <section className="max-h-[62vh] overflow-y-auto rounded-3xl bg-rh-canvas p-4 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] ring-1 ring-rh-ink/10">
+      <section className="max-h-[62vh] overflow-y-auto rounded-[28px] bg-white p-5 shadow-[0_-12px_40px_-12px_rgba(11,19,18,0.28)]">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-rh-ink/15" aria-hidden />
-        <h2 ref={headingRef} tabIndex={-1} aria-live="polite" className="text-[20px] font-bold leading-snug focus:outline-none">
+        <h2 ref={headingRef} tabIndex={-1} aria-live="polite" className="text-[21px] font-semibold leading-snug tracking-[-0.01em] focus:outline-none">
           {prompt}
         </h2>
         <div className="mt-4">{children}</div>

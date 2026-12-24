@@ -39,7 +39,7 @@ export function CareFrame({
   onUrgent?: () => void;
 }) {
   return (
-    <div className="min-h-screen bg-rh-canvas text-rh-ink">
+    <div className="min-h-screen bg-[#eeeeec] text-rh-ink">
       {demo && (
         <p role="note" className="bg-rh-ink px-4 py-2 text-center text-sm font-semibold text-rh-lime">
           {t(locale, "demoBanner")}
@@ -85,10 +85,11 @@ export function CareFrame({
   );
 }
 
+/** The main action: a dark pill, as on the HMO page (24 Dec 2026). Presses down a little at once, so a tap always feels answered. */
 export const careBtn =
-  "inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-rh-lime px-6 text-base font-semibold text-rh-ink transition-colors hover:bg-rh-lime-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink focus-visible:ring-offset-2 disabled:opacity-50";
+  "inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-rh-ink px-6 text-base font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-rh-ink-3 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink focus-visible:ring-offset-2 focus-visible:ring-offset-[#eeeeec] disabled:opacity-50";
 export const careBtnSecondary =
-  "inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-base font-semibold text-rh-ink ring-1 ring-inset ring-rh-ink/15 hover:bg-rh-ink/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink disabled:opacity-50";
+  "inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-base font-semibold text-rh-ink ring-1 ring-inset ring-rh-ink/15 transition-transform duration-150 hover:bg-rh-ink/[0.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink disabled:opacity-50";
 export const careField =
   "mt-1 block w-full rounded-xl border-0 bg-white px-4 py-3.5 text-[17px] text-rh-ink ring-1 ring-inset ring-rh-ink/15 placeholder:text-rh-ink/35 focus:outline-none focus:ring-2 focus:ring-rh-ink";
 

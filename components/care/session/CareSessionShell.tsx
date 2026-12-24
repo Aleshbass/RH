@@ -25,6 +25,7 @@ import { OutcomeScreen } from "./OutcomeScreen";
 import { NetworkBanner, ProgressIndicator, QuestionSheet, SaverMenu, TranscriptDrawer } from "./SessionPanels";
 import { UrgentScreen } from "./UrgentScreen";
 import { t } from "@/lib/care/i18n/ui";
+import { fastClipUrl, pickClipQuality, warmClip } from "@/lib/care/clips/delivery";
 
 const PENDING_KEY = "rh_care_pending";
 const SAVER_KEY = "rh_care_saver";
@@ -32,7 +33,7 @@ const BRAND_ACCENT = "#00cd0f";
 const URGENT_FALLBACK_TEXT =
   "If this is an emergency, get help now. Call Rehabify on 0806 152 5811, or go to the nearest hospital emergency department.";
 
-type Connection = { effectiveType?: string; saveData?: boolean; addEventListener?: (t: string, f: () => void) => void; removeEventListener?: (t: string, f: () => void) => void };
+type Connection = { effectiveType?: string; saveData?: boolean; downlink?: number; addEventListener?: (t: string, f: () => void) => void; removeEventListener?: (t: string, f: () => void) => void };
 const connection = (): Connection | undefined => (typeof navigator !== "undefined" ? (navigator as Navigator & { connection?: Connection }).connection : undefined);
 
 function initialSaver(): Saver {
@@ -184,18 +185,20 @@ export function CareSessionShell() {
     if (flow.clip === "failed") pausePlayer();
   }, [flow.clip]);
 
-  // Warm up likely next clips (never with data saver or on a slow connection)
+  // Warm up the likely next clips while the member reads the question, so Joy starts at once after the
+  // answer. The whole small file (the one the player will ask for), not just the playlist. Waits for the
+  // question so it never competes with the clip playing now; never with data saver or on 2G.
   const prefetch = view?.prefetch;
+  const sheetOpen = flow.sheetOpen;
   useEffect(() => {
-    if (!prefetch?.length || !shouldPrefetch({ saver, effectiveType: connection()?.effectiveType, saveData: connection()?.saveData })) return;
-    const timer = window.setTimeout(() => {
-      for (const c of prefetch.slice(0, 3)) {
-        fetch(c.playbackUrl, { credentials: "omit", priority: "low" } as RequestInit).catch(() => undefined);
-        if (c.thumbnailUrl) new window.Image().src = c.thumbnailUrl;
-      }
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [prefetch, saver]);
+    const c = connection();
+    if (!sheetOpen || !prefetch?.length || !shouldPrefetch({ saver, effectiveType: c?.effectiveType, saveData: c?.saveData })) return;
+    const quality = pickClipQuality(saver, c);
+    for (const next of prefetch.slice(0, 2)) {
+      warmClip((quality && fastClipUrl(next.playbackUrl, quality)) || next.playbackUrl);
+      if (next.thumbnailUrl) new window.Image().src = next.thumbnailUrl;
+    }
+  }, [sheetOpen, prefetch, saver]);
 
   // ── Player signals ──
   const onSignal = useCallback(
@@ -363,10 +366,10 @@ export function CareSessionShell() {
         {!showUrgent && decision && <OutcomeScreen decision={decision} demo={view?.isDemo ?? false} locale={locale} />}
 
         {!showUrgent && !decision && view && !view.started && !startedHere && (
-          <section className="space-y-4 pt-6 text-center">
-            <JoyFace size={112} className="mx-auto ring-4 ring-white" />
-            <h1 className="text-[28px] font-bold tracking-tight">{t(locale, "allSet")}</h1>
-            <p className="text-[17px] leading-relaxed text-rh-ink/70">{t(locale, "allSetLead")}</p>
+          <section className="space-y-5 pt-8 text-center">
+            <JoyFace size={128} className="mx-auto ring-[6px] ring-white shadow-[0_20px_40px_-20px_rgba(11,19,18,0.5)]" />
+            <h1 className="text-[32px] font-semibold leading-[1.1] tracking-[-0.02em]">{t(locale, "allSet")}</h1>
+            <p className="mx-auto max-w-[32ch] text-[17px] leading-relaxed text-rh-ink/65">{t(locale, "allSetLead")}</p>
             <button type="button" onClick={start} className={careBtn}>
               <Play className="h-5 w-5" aria-hidden /> {t(locale, "startMyCheck")}
             </button>
@@ -419,7 +422,7 @@ export function CareSessionShell() {
 
         {/* The text card: no clip, a failed clip, or text only */}
         {inCheck && node && !videoVisible && (
-          <section className="rounded-3xl bg-white p-5 ring-1 ring-rh-ink/10" aria-label="Joy's words">
+          <section className="rounded-[24px] bg-white p-5 shadow-[0_16px_40px_-28px_rgba(11,19,18,0.4)]" aria-label="Joy's words">
             <div className="flex items-start gap-3">
               <JoyFace size={48} />
               <div className="flex-1">
