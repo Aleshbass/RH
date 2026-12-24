@@ -140,5 +140,32 @@ export const PORTAL_CLIP = {
   poster: `${CLD}/image/upload/v1798073032/marketing/hmo-page/hmo-portal.jpg`,
 };
 
-/** A member's home programme: the 3D exercise demonstration (knee rolling), 330 x 180 */
-export const HOME_PROGRAMME_STILL = `${CLD}/image/upload/v1798073136/marketing/hmo-page/outcome-home-3d.jpg`;
+
+/** Hero: a Rehabify physiotherapist assessing a member's knee (frame from the patient film), 1920 x 1080 */
+export const HERO_IMAGE = `${CLD}/image/upload/v1798077336/marketing/hmo-page/hero-clinic.jpg`;
+/** "A person is one tap away": a care coordinator on the phone (frame from the clinics film), 1160 x 1080 */
+export const CARE_TEAM_IMAGE = `${CLD}/image/upload/v1798077333/marketing/hmo-page/care-team.jpg`;
+
+const card = (name: string, v: string) => `${CLD}/image/upload/${v}/marketing/hmo-page/card-${name}.jpg`;
+
+/** One card in the "See it on their phone" strip: a real screen from the journey, or Joy speaking a language */
+export type StoryCard =
+  | { kind: "screen"; key: string; label: string; poster: string; video: string; start: number }
+  | { kind: "joy"; key: string; label: string; clip: JoyClip };
+
+const joy = (locale: string) => JOY_CLIPS.find((c) => c.locale === locale)!;
+
+export const STORY_CARDS: StoryCard[] = [
+  { kind: "joy", key: "joy-en", label: "Joy, in English", clip: joy("en") },
+  { kind: "screen", key: "verify", label: "Verify on WhatsApp", poster: card("verify", "v1798077331"), video: STEP_CLIPS.verify.video, start: 4.5 },
+  { kind: "screen", key: "redflags", label: "Red flags first", poster: card("redflags", "v1798077328"), video: STEP_CLIPS.safety.video, start: 2.5 },
+  { kind: "joy", key: "joy-pcm", label: "Joy, in Pidgin", clip: joy("pcm") },
+  { kind: "screen", key: "urgent", label: "Urgent help, straight away", poster: card("urgent", "v1798077330"), video: STEP_CLIPS.safety.video, start: 6.2 },
+  { kind: "screen", key: "plan", label: "A plan the same day", poster: card("plan", "v1798077327"), video: STEP_CLIPS.decision.video, start: 0 },
+  { kind: "joy", key: "joy-yo", label: "Joy, in Yoruba", clip: joy("yo") },
+  { kind: "screen", key: "exercise3d", label: "Exercises in 3D", poster: card("exercise3d", "v1798077324"), video: STEP_CLIPS.followup.video, start: 8 },
+  { kind: "screen", key: "physio", label: "Or a physiotherapist", poster: card("physio", "v1798077325"), video: STEP_CLIPS.decision.video, start: 4.9 },
+  { kind: "joy", key: "joy-ig", label: "Joy, in Igbo", clip: joy("ig") },
+  { kind: "screen", key: "checkin", label: "Joy checks in", poster: card("checkin", "v1798077322"), video: STEP_CLIPS.followup.video, start: 10.5 },
+  { kind: "joy", key: "joy-ha", label: "Joy, in Hausa", clip: joy("ha") },
+];
