@@ -3,21 +3,72 @@
 /**
  * "Meet Joy" product shot: Joy's real introduction playing in a tilted phone, with the screen's own
  * pieces floating around it. Muted with captions until someone presses "Hear Joy".
+ *
+ * Phones (iPhone Safari especially) only allow sound when play() runs inside the tap itself, so
+ * "Hear Joy" unmutes and plays the video directly in its click handler, never in an effect.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useReducedMotion } from "framer-motion";
 import { Captions, MessageCircle, Pause, Play, ShieldCheck, Volume2, VolumeX } from "@/components/icons";
 import { JOY_ENGLISH } from "./media";
 import { playMuted, useCaption, useInView } from "./video";
 
-export function JoyPhone({ sound, onSoundChange }: { sound: boolean; onSoundChange: (on: boolean) => void }) {
+/** Shared by the phone and the "Hear Joy" button: the video, whether sound is on, and the tap that switches it */
+export function useJoySound() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [sound, setSound] = useState(false);
+  const toggle = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (sound) {
+      video.muted = true;
+      setSound(false);
+      return;
+    }
+    // With sound, Joy plays her introduction once, then goes back to the muted loop
+    video.loop = false;
+    video.muted = false;
+    video.currentTime = 0;
+    const started = video.play();
+    setSound(true);
+    started?.catch(() => {
+      video.muted = true;
+      video.loop = true;
+      setSound(false);
+    });
+    // On a phone the video sits below the button: bring it into view
+    const box = video.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) video.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const lost = () => {
+    const video = videoRef.current;
+    if (video) {
+      video.muted = true;
+      video.loop = true;
+    }
+    setSound(false);
+  };
+  return { videoRef, sound, toggle, lost };
+}
+
+export function JoyPhone({
+  videoRef,
+  sound,
+  onToggleSound,
+  onSoundLost,
+}: {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  sound: boolean;
+  onToggleSound: () => void;
+  onSoundLost: () => void;
+}) {
   const reduce = useReducedMotion();
   const boxRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
   const inView = useInView(boxRef, 0.3);
   const [wantPlay, setWantPlay] = useState<boolean | null>(null);
   const caption = useCaption(videoRef, JOY_ENGLISH.cues);
-  const playing = inView && (sound || (wantPlay ?? !reduce));
+  // With sound on, Joy keeps talking even when partly off screen (pausing would cut her off)
+  const playing = sound || (inView && (wantPlay ?? !reduce));
 
   useEffect(() => {
     const video = videoRef.current;
@@ -27,19 +78,14 @@ export function JoyPhone({ sound, onSoundChange }: { sound: boolean; onSoundChan
       return;
     }
     if (sound) {
-      video.muted = false;
-      video.play().catch(() => onSoundChange(false));
+      // Back on screen with sound on: a phone may refuse sound outside a tap, so fall back to muted
+      video.play().catch(onSoundLost);
     } else {
       playMuted(video, () => setWantPlay(false));
     }
-    // onSoundChange is the parent's setter
+    // onSoundLost is the parent's handler; videoRef is stable
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, sound]);
-
-  // "Hear Joy" starts her introduction again from the beginning
-  useEffect(() => {
-    if (sound && videoRef.current) videoRef.current.currentTime = 0;
-  }, [sound]);
 
   return (
     <div ref={boxRef} className="relative mx-auto h-[540px] w-full max-w-[360px] sm:h-[600px] lg:h-[660px] lg:max-w-[440px]">
@@ -55,6 +101,7 @@ export function JoyPhone({ sound, onSoundChange }: { sound: boolean; onSoundChan
               loop
               playsInline
               preload="metadata"
+              onEnded={onSoundLost}
               aria-label="Joy, Rehabify's AI guide, introducing herself to a member"
               className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
             />
@@ -68,7 +115,7 @@ export function JoyPhone({ sound, onSoundChange }: { sound: boolean; onSoundChan
             <div className="absolute inset-x-3 bottom-3 flex justify-end">
               <button
                 type="button"
-                onClick={() => (sound ? onSoundChange(false) : setWantPlay(!playing))}
+                onClick={() => (sound ? onToggleSound() : setWantPlay(!playing))}
                 aria-label={playing ? "Pause Joy's video" : "Play Joy's video"}
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-rh-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink"
               >
@@ -97,11 +144,11 @@ export function JoyPhone({ sound, onSoundChange }: { sound: boolean; onSoundChan
 }
 
 /** The dark "Hear Joy" pill beside the product shot */
-export function HearJoyButton({ sound, onSoundChange }: { sound: boolean; onSoundChange: (on: boolean) => void }) {
+export function HearJoyButton({ sound, onToggle }: { sound: boolean; onToggle: () => void }) {
   return (
     <button
       type="button"
-      onClick={() => onSoundChange(!sound)}
+      onClick={onToggle}
       aria-pressed={sound}
       className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-rh-ink px-6 text-[15px] font-semibold text-white transition-colors hover:bg-rh-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-ink focus-visible:ring-offset-2"
     >

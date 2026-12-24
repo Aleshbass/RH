@@ -12,7 +12,7 @@
  */
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   BadgeCheck,
@@ -23,7 +23,6 @@ import {
   Info,
   ListChecks,
   Lock,
-  Phone,
   Send,
   ShieldCheck,
   UserCheck,
@@ -31,19 +30,17 @@ import {
   Video,
   WhatsApp,
 } from "@/components/icons";
-import { REHABIFY_PHONE, REHABIFY_PHONE_TEL } from "@/lib/rehabifyContact";
 import { REVIEW_BUSINESS_DAYS } from "@/lib/care/hmoApplication";
 import { HmoApplicationWizard } from "./HmoApplicationWizard";
 import { CARE_DEMO_LIVE, partnershipsWhatsAppUrl, trackCare } from "./ui";
 import { CareOrbit } from "./hmo/CareOrbit";
 import { CheckInChat } from "./hmo/CheckInChat";
-import { JoyPhone, HearJoyButton } from "./hmo/JoyPhone";
+import { HearJoyButton, JoyPhone, useJoySound } from "./hmo/JoyPhone";
 import { JoyTrustCard } from "./hmo/JoyTrustCard";
 import { JourneyPlayer, type JourneyStep } from "./hmo/JourneyPlayer";
 import { CARE_TEAM_IMAGE, HERO_IMAGE } from "./hmo/media";
 import { PortalShowcase } from "./hmo/PortalShowcase";
 import { HeroDrift, StackPanel } from "./hmo/Stack";
-import { StoryStrip } from "./hmo/StoryStrip";
 
 type Item = { icon: ComponentType<{ className?: string }>; title: string; body: string };
 
@@ -127,7 +124,7 @@ const FAQS = [
 export default function HmoPage() {
   useEffect(() => trackCare("hmo_page_view"), []);
   const reduce = useReducedMotion();
-  const [joySound, setJoySound] = useState(false);
+  const joy = useJoySound();
   const whatsapp = partnershipsWhatsAppUrl("Hello Rehabify, I'd like to talk about Rehabify Care for our HMO.");
 
   const demoButton = (className: string) =>
@@ -145,7 +142,7 @@ export default function HmoPage() {
     <div className="min-h-screen overflow-x-clip bg-rh-ink text-rh-ink">
       {/* Hero: a full-bleed photo, white words, centred */}
       <HeroDrift>
-        <section className="relative isolate flex min-h-[640px] flex-col items-center justify-center overflow-hidden px-5 pb-[calc(5.5rem+40px)] pt-32 text-center text-white sm:min-h-[700px] lg:min-h-[100svh] lg:pb-[calc(6rem+80px)]">
+        <section className="relative isolate flex min-h-[640px] flex-col items-center justify-center overflow-hidden px-5 pb-[calc(3.5rem+40px)] pt-32 text-center text-white sm:min-h-[700px] lg:min-h-[100svh] lg:pb-[calc(6rem+80px)]">
           <motion.div
             aria-hidden
             className="absolute inset-0 -z-20"
@@ -157,8 +154,7 @@ export default function HmoPage() {
           </motion.div>
           <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(11,19,18,0.62)_0%,rgba(11,19,18,0.5)_45%,rgba(11,19,18,0.78)_100%)]" />
 
-          <p className="rounded-full bg-white/15 px-3.5 py-1.5 text-[13px] font-semibold ring-1 ring-inset ring-white/20">Rehabify Care for HMOs</p>
-          <h1 className="mt-4 max-w-[15ch] text-[40px] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[56px] lg:text-[76px]">
+          <h1 className="max-w-[15ch] text-[40px] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[56px] lg:text-[76px]">
             Rehabilitation your members can start today.
           </h1>
           <p className="mt-4 max-w-[34ch] text-[15px] leading-[1.45] text-white/75 sm:text-[17px]">
@@ -181,19 +177,10 @@ export default function HmoPage() {
               Partner sign in
             </Link>
           </p>
-
-          <p className="absolute inset-x-5 bottom-[calc(1.25rem+40px)] text-[12px] leading-snug text-white/65 lg:bottom-[calc(1.5rem+80px)]">
-            If this is an emergency, call Rehabify on{" "}
-            <a href={`tel:${REHABIFY_PHONE_TEL}`} className="inline-flex items-center gap-1 font-semibold text-white underline-offset-2 hover:underline">
-              <Phone className="h-3 w-3" aria-hidden />
-              {REHABIFY_PHONE}
-            </a>{" "}
-            or go to the nearest hospital now.
-          </p>
         </section>
       </HeroDrift>
 
-      {/* Meet Joy, then the strip of real screens */}
+      {/* Meet Joy: her real introduction in a phone (the card strip was removed, owner and Mary, 24 Dec) */}
       <StackPanel z={1} className={`${OFF_WHITE} ${PANEL}`} labelledBy="joy-heading">
         <div className="mx-auto grid max-w-6xl items-center gap-6 lg:grid-cols-2 lg:gap-16">
           <div className="text-center lg:order-2">
@@ -201,26 +188,16 @@ export default function HmoPage() {
               Meet Joy.
             </h2>
             <p className={`mx-auto mt-3 max-w-[30ch] ${LEAD}`}>Your members&apos; guide through a short video check. She asks. Physiotherapists decide.</p>
-            <Chips items={["Captions", "Text-only option", "Any phone, no app", "Low data", "Talk to a person"]} className="mt-5" />
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <HearJoyButton sound={joySound} onSoundChange={setJoySound} />
+              <HearJoyButton sound={joy.sound} onToggle={joy.toggle} />
               <a href="#pathway" className={outlinePill}>
                 See the journey
               </a>
             </div>
-            <p className="mt-4 text-[13px] text-rh-ink/50">Joy is an AI and says so. She never diagnoses.</p>
           </div>
           <div className="lg:order-1">
-            <JoyPhone sound={joySound} onSoundChange={setJoySound} />
+            <JoyPhone videoRef={joy.videoRef} sound={joy.sound} onToggleSound={joy.toggle} onSoundLost={joy.lost} />
           </div>
-        </div>
-
-        <div className="mt-20 text-center lg:mt-32">
-          <h2 className={H_SECTION}>See it on their phone.</h2>
-          <p className={`mx-auto mt-3 max-w-[32ch] ${LEAD}`}>Real screens from the member journey, and Joy in five languages. Tap any card.</p>
-        </div>
-        <div className="-mx-5 mt-9 sm:-mx-8 lg:-mx-20 lg:mt-12">
-          <StoryStrip />
         </div>
       </StackPanel>
 
@@ -249,9 +226,8 @@ export default function HmoPage() {
             <CheckInChat />
           </div>
           <p className="mt-7 max-w-[36ch] text-[15px] leading-[1.45] text-white/75 lg:text-[17px]">
-            Members can ask for a person at any step, and Joy checks in on WhatsApp between visits. Anything worrying goes to a Rehabify physiotherapist.
+            Members can ask for a Rehabify physiotherapist at any step, and Joy checks in on WhatsApp between visits.
           </p>
-          <Chips dark items={["Talk to a person", "WhatsApp check-ins", "Red flags alert a clinician", "Reply STOP any time"]} className="mt-5" />
           <a
             href="#apply"
             className="mt-7 inline-flex h-12 items-center justify-center rounded-full bg-white px-6 text-[15px] font-semibold text-rh-ink transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
