@@ -12,15 +12,12 @@
  */
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, type ComponentType, type ReactNode } from "react";
+import { useEffect, type ComponentType } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
-  BadgeCheck,
   ChevronRight,
-  ClipboardCheck,
   FileSignature,
   HeartHandshake,
-  Info,
   ListChecks,
   Lock,
   Send,
@@ -94,13 +91,6 @@ const PATHWAY: JourneyStep[] = [
     clip: "followup",
     shows: "the member's plan with a 3D exercise, then Joy's check-in asking about pain",
   },
-];
-
-const TRUST: Item[] = [
-  { icon: BadgeCheck, title: "Licensed physiotherapists", body: "Every one is licensed by the MRTB of Nigeria and checked on its register." },
-  { icon: ClipboardCheck, title: "Signed-off rules", body: "Each pathway version is signed off and frozen. A change needs a new sign-off." },
-  { icon: Info, title: "Honest about AI", body: "Joy says she is an AI. She never diagnoses or decides the level of care." },
-  { icon: Lock, title: "Private by default", body: "Your team sees totals and Rehabify IDs, never a member's answers." },
 ];
 
 const PARTNER_STEPS: Item[] = [
@@ -239,19 +229,15 @@ export default function HmoPage() {
 
       {/* Where members land, and who decides */}
       <StackPanel z={4} labelledBy="orbit-heading" className={`${OFF_WHITE} ${PANEL}`}>
-        <div className="mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-2 lg:gap-16">
+        {/* Owner, 24 Dec: the orbit speaks for itself; the heading stays for screen readers */}
+        <h2 id="orbit-heading" className="sr-only">
+          Three places a member can land: a home programme, a physiotherapist or urgent help
+        </h2>
+        <div className="mx-auto max-w-6xl">
           <CareOrbit />
-          <div className="text-center lg:order-first">
-            <h2 id="orbit-heading" className={H_SECTION}>
-              Three places a member can land.
-            </h2>
-            <p className={`mx-auto mt-3 max-w-[36ch] ${LEAD}`}>
-              From the first question to recovery, the rules pick the level of care. AI never does, and unclear answers always go to a physiotherapist.
-            </p>
-          </div>
         </div>
 
-        <div className="mx-auto mt-16 max-w-6xl lg:mt-28">
+        <div className="mx-auto mt-12 max-w-6xl lg:mt-20">
           <JoyTrustCard>
             <h3 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] lg:text-[44px]">Joy guides. Physiotherapists decide.</h3>
             <p className="mt-3 text-[15px] leading-[1.45] text-rh-ink/65 lg:text-[17px]">
@@ -261,17 +247,6 @@ export default function HmoPage() {
               Apply to partner
             </a>
           </JoyTrustCard>
-          <ul className="mt-10 grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:mt-14 lg:grid-cols-4">
-            {TRUST.map((t) => (
-              <li key={t.title} className="flex items-start gap-3.5 text-left">
-                <IconTile icon={t.icon} />
-                <div>
-                  <h3 className="text-[16px] font-semibold leading-snug">{t.title}</h3>
-                  <p className="mt-0.5 text-[14px] leading-[1.45] text-rh-ink/60">{t.body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
         </div>
       </StackPanel>
 
@@ -362,13 +337,5 @@ function Faq({ items }: { items: ReadonlyArray<{ question: string; answer: strin
         </details>
       ))}
     </div>
-  );
-}
-
-function IconTile({ icon: Icon }: { icon: ComponentType<{ className?: string }> }): ReactNode {
-  return (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rh-lime">
-      <Icon className="h-[18px] w-[18px] text-rh-ink" />
-    </span>
   );
 }
