@@ -24,6 +24,14 @@ export const testPayloadRef = makeFunctionReference<
   { fromName: string; emails: { subject: string; text: string }[] }
 >("outreachSend:testPayload");
 
+/**
+ * Did the AI refuse because its model was switched off ("The model `…` has been deprecated")?
+ * The searches lists leave those saved failures out (owner, 25 Dec 2026): they say nothing about
+ * the city that was searched, and the model has been replaced since (OPENAI_DEFAULT_MODEL).
+ */
+export const isRetiredModelError = (error: string | undefined) =>
+  /\bmodel\b.*\b(deprecated|does not exist|not found|retired|shut ?down|decommissioned)\b/i.test(error ?? "");
+
 export const isClinicLead = (lead: Pick<Doc<"outreachLeads">, "kind">) => lead.kind !== "employer";
 export const isClinicSequence = (seq: Pick<Doc<"outreachSequences">, "audience">) => seq.audience !== "employer";
 

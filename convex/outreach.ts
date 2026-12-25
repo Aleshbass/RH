@@ -25,7 +25,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { OPENAI_DEFAULT_MODEL } from "./helpers/llm";
 import { recordAi, type AiTrack } from "./helpers/aiMeter";
 import { requireAdmin } from "./helpers/partnerAccess";
-import { autoAdvanceStage, clinicLeadsDesc, emailBounced, emailDoNotContact, isClinicLead } from "./helpers/outreachShared";
+import { autoAdvanceStage, clinicLeadsDesc, emailBounced, emailDoNotContact, isClinicLead, isRetiredModelError } from "./helpers/outreachShared";
 import { canonicalCountry, clinicSearchPhrases, findOutreachCountry, isHomeCountry, isValidTimeZone, zoneForPlace } from "../lib/outreachCountries";
 
 export type LeadStatus = Doc<"outreachLeads">["status"];
@@ -326,10 +326,12 @@ export function parseJsonArray(text: string): any[] {
 export async function webSearchText(input: string, track: AiTrack, label = "AI search"): Promise<string> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY isn't set on Convex.");
-  const model = process.env.OUTREACH_AI_MODEL?.trim() || OPENAI_DEFAULT_MODEL;
+  let model = process.env.OUTREACH_AI_MODEL?.trim() || OPENAI_DEFAULT_MODEL;
   let lastError = "";
   // "web_search" is the current tool name; older accounts only know the preview one
-  for (const tool of ["web_search", "web_search_preview"]) {
+  const tools = ["web_search", "web_search_preview"];
+  for (let i = 0; i < tools.length; i++) {
+    const tool = tools[i];
     const res = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
@@ -340,6 +342,15 @@ export async function webSearchText(input: string, track: AiTrack, label = "AI s
       lastError = data?.error?.message ?? `HTTP ${res.status}`;
       if (res.status === 400 && /tool|web_search/i.test(lastError)) continue;
       await recordAi(track, { provider: "openai", model, kind: "search", failed: true, outOfCredit: data?.error?.code === "insufficient_quota" });
+      if (isRetiredModelError(lastError)) {
+        // A model named in OUTREACH_AI_MODEL that was switched off: use the current one instead
+        if (model !== OPENAI_DEFAULT_MODEL) {
+          model = OPENAI_DEFAULT_MODEL;
+          i--;
+          continue;
+        }
+        throw new Error(`${label} is paused: its AI model needs an update. Google Maps search still works.`);
+      }
       throw new Error(`${label}: ${lastError}`);
     }
     await recordAi(track, {
@@ -442,7 +453,7 @@ export const adminLeads = query({
         exportedAt: l.exportedAt ?? null,
         createdAt: l.createdAt,
       }));
-    const searches = await ctx.db.query("outreachSearches").withIndex("by_kind", (q) => q.eq("kind", undefined)).order("desc").take(10);
+    const searches = await ctx.db.query("outreachSearches").withIndex("by_kind", (q) => q.eq("kind", undefined)).order("desc").take(100);
     return {
       leads,
       total: all.length,
@@ -450,7 +461,7 @@ export const adminLeads = query({
       cities: [...cities.values()].sort((a, b) => b.count - a.count),
       countries: [...countries.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
       finders: { googlePlaces: Boolean(process.env.GOOGLE_PLACES_API_KEY), aiSearch: Boolean(process.env.OPENAI_API_KEY) },
-      searches: searches.map((s) => ({
+      searches: searches.filter((s) => !isRetiredModelError(s.error)).slice(0, 10).map((s) => ({
         city: s.city,
         country: canonicalCountry(s.country),
         source: s.source,

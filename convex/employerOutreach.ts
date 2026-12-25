@@ -23,7 +23,7 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
 import type { AiTrack } from "./helpers/aiMeter";
-import { autoAdvanceStage, crawlPendingRef as crawlRef, emailBounced, emailDoNotContact, logActivity, stopEnrollment } from "./helpers/outreachShared";
+import { autoAdvanceStage, crawlPendingRef as crawlRef, emailBounced, emailDoNotContact, isRetiredModelError, logActivity, stopEnrollment } from "./helpers/outreachShared";
 import { outreachNumbers, saveEmployerSender, saveSequence, senderSummary } from "./outreachSend";
 import {
   JUNK_EMAIL,
@@ -655,7 +655,7 @@ export const adminCompanies = query({
       if (lead.city) cities.set(lead.city, (cities.get(lead.city) ?? 0) + 1);
       if ((stage === "pilot_live" || stage === "paying") && lead.dealValueNaira) pipelineValue += lead.dealValueNaira;
     }
-    const searches = await ctx.db.query("outreachSearches").withIndex("by_kind", (q) => q.eq("kind", "employer")).order("desc").take(12);
+    const searches = await ctx.db.query("outreachSearches").withIndex("by_kind", (q) => q.eq("kind", "employer")).order("desc").take(100);
     return {
       companies: leads.map((l) => {
         const people = peopleByLead.get(l._id) ?? [];
@@ -700,7 +700,7 @@ export const adminCompanies = query({
       cities: [...cities.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
       owners: await adminNames(ctx),
       finders: { googlePlaces: Boolean(process.env.GOOGLE_PLACES_API_KEY), aiSearch: Boolean(process.env.OPENAI_API_KEY) },
-      searches: searches.map((s) => ({
+      searches: searches.filter((s) => !isRetiredModelError(s.error)).slice(0, 12).map((s) => ({
         city: s.city,
         sector: s.sectors?.[0] ?? null,
         source: s.source,
