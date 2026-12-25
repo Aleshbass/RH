@@ -2,13 +2,14 @@
 
 /**
  * Rehabify Care emails to HMO applicants and partners (P3): the portal invitation, a request for
- * more information, and a rejection. Internal: scheduled or run by convex/careAdmin.ts.
+ * more information, a rejection, and "you're live" when member links open. Internal: scheduled or run by convex/careAdmin.ts.
  * Everything typed by people is escaped before it goes into HTML.
  */
 import { v } from "convex/values";
 import { internalAction } from "../../_generated/server";
 import { deliverEmail } from "../../../lib/email/deliver";
-import { actions, button, checklist, emailDate, greeting, heading, paragraph, quote, renderEmail } from "../../../lib/email/layout";
+import { actions, button, checklist, details, emailDate, greeting, heading, paragraph, quote, renderEmail } from "../../../lib/email/layout";
+import { REHABIFY_PHONE } from "../../../lib/rehabifyContact";
 import { escapeHtml } from "../../helpers/escapeHtml";
 
 const FROM = "Rehabify Care <info@physioaroundme.com>";
@@ -112,5 +113,75 @@ export const sendApplicationRejected = internalAction({
       footerNote: "You're receiving this because you applied to partner with Rehabify Care.",
     });
     return await send(args.to, `Your Rehabify Care application (${args.appRef})`, html, "care-application-rejected");
+  },
+});
+
+/** "2027-01-05" → "5 January 2027" */
+function pilotDate(d: string | undefined): string | null {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  return new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+}
+
+/**
+ * Go-live approved (careAdmin.approveGoLive): the HMO's admins and applicant hear they're live, with
+ * their pilot terms, how many member links they've made, and how to share them. One email each, so
+ * no one sees the others' addresses.
+ */
+export const sendHmoLive = internalAction({
+  args: {
+    to: v.array(v.string()),
+    firstName: v.optional(v.string()),
+    orgName: v.string(),
+    pathways: v.array(v.string()),
+    pilotCap: v.optional(v.number()),
+    startDate: v.optional(v.string()),
+    endDate: v.optional(v.string()),
+    linksMade: v.number(),
+    membersUrl: v.string(),
+    escalation: v.optional(v.string()),
+  },
+  handler: async (_ctx, args) => {
+    const org = escapeHtml(args.orgName);
+    const start = pilotDate(args.startDate);
+    const end = pilotDate(args.endDate);
+    const pilot = [
+      args.pilotCap ? `Up to ${args.pilotCap.toLocaleString("en-NG")} members` : null,
+      start ? (end ? `${start} to ${end}` : `From ${start}`) : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const html = renderEmail({
+      eyebrow: "Rehabify Care",
+      tone: "success",
+      title: "You're live: member links are open",
+      preheader: `${args.orgName} is live on Rehabify Care. Members you send a link to can start today.`,
+      body: [
+        greeting(args.firstName ? escapeHtml(args.firstName) : "there"),
+        paragraph(`<strong>${org}</strong> is live on Rehabify Care. Members you send a link to can start their video-guided check today, on any phone.`),
+        details([
+          ["Care pathways", args.pathways.length ? args.pathways.map(escapeHtml).join(", ") : null],
+          ["Pilot", pilot ? escapeHtml(pilot) : null],
+          ["Member links made so far", String(args.linksMade)],
+        ]),
+        actions(button(args.linksMade > 0 ? "Share your member links" : "Make your member links", args.membersUrl)),
+        heading("How sharing works"),
+        checklist([
+          "One link per member, from your member list: each link works only for that member.",
+          "Or a group link with a member limit, for a staff WhatsApp group, newsletter or intranet.",
+          "Members confirm their phone number, then Joy guides them through a check of about ten minutes.",
+          "You'll see who started, finished and improved in Analytics, as totals. Never anyone's answers.",
+        ]),
+        heading("If something is urgent"),
+        paragraph(
+          `Members whose answers point to something urgent are told what to do straight away, and a Rehabify clinician is alerted.${
+            args.escalation ? ` For members who agreed to share, your escalation contact (${escapeHtml(args.escalation)}) is told too.` : ""
+          }`
+        ),
+        paragraph(`Questions about your pilot? Reply to this email or call Rehabify on ${REHABIFY_PHONE}.`, { muted: true }),
+      ].join(""),
+      footerNote: "You're receiving this because you manage your organisation's Rehabify Care partnership.",
+    });
+    for (const to of args.to) await send(to, `${args.orgName} is live on Rehabify Care`, html, "care-hmo-live");
+    return null;
   },
 });

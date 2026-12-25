@@ -74,6 +74,13 @@ export type ChecklistKey = "nhia_checked" | "cac_checked" | "contact_verified" |
 
 export type Commercial = { pricingModel: string; pilotMemberCap?: number; startDate?: string; endDate?: string; notes?: string };
 
+/** What must be true before member links open (lib/care/goLive.ts) */
+export type GoLiveChecklist = {
+  items: { key: string; label: string; done: boolean; required: boolean; detail: string }[];
+  ready: boolean;
+  missing: string[];
+};
+
 export const careAdminRefs = {
   listApplications: makeFunctionReference<
     "query",
@@ -105,6 +112,7 @@ export const careAdminRefs = {
   >("careAdmin:approveApplication"),
   resendInvite: makeFunctionReference<"action", { inviteId: Id<"orgInvites"> }, null>("careAdmin:resendInvite"),
   revokeInvite: makeFunctionReference<"mutation", { inviteId: Id<"orgInvites"> }, null>("careAdmin:revokeInvite"),
+  goLiveChecklist: makeFunctionReference<"query", { orgId: Id<"organisations"> }, GoLiveChecklist>("careAdmin:goLiveChecklist"),
   approveGoLive: makeFunctionReference<"mutation", { orgId: Id<"organisations"> }, null>("careAdmin:approveGoLive"),
   setOrgCareEnabled: makeFunctionReference<"mutation", { orgId: Id<"organisations">; enabled: boolean; suspend?: boolean }, null>(
     "careAdmin:setOrgCareEnabled"

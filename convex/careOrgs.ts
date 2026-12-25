@@ -105,6 +105,22 @@ export const adminSetCareFlag = mutation({
   },
 });
 
+/** For the switch on a physiotherapist's admin record: are they a Care clinician, and could they be? */
+export const adminCareClinicianStatus = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, "careOrgs:adminCareClinicianStatus");
+    const row = await ctx.db
+      .query("careClinicians")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first();
+    const physio = await ctx.db.get(args.userId);
+    const eligible = !!physio && physio.role === "physiotherapist" && (await isApproved(ctx, args.userId));
+    const activeCount = (await ctx.db.query("careClinicians").take(500)).filter((c) => c.active).length;
+    return { active: !!row?.active, eligible, activeCount };
+  },
+});
+
 /** Lets an approved Rehabify physio work Care cases, or stops them. */
 export const adminSetCareClinician = mutation({
   args: { userId: v.id("users"), active: v.boolean() },

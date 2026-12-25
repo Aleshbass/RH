@@ -205,6 +205,8 @@ export const careTables = {
     submittedIpHash: v.optional(v.string()),
     // The form's hidden anti-bot field was filled: kept for the team to judge, no emails sent
     spamSuspected: v.optional(v.boolean()),
+    // Review-deadline alerts already sent to admins (careAdmin.alertReviewDeadlinesInternal), so each goes once
+    deadlineAlerts: v.optional(v.object({ dueSoonAt: v.optional(v.number()), overdueAt: v.optional(v.number()) })),
     organisationId: v.optional(v.id("organisations")),
     createdAt: v.number(),
     updatedAt: v.number(),

@@ -23,6 +23,10 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
 
 /** Only full admins (people and access, whatever pages they have). */
 const FULL_ONLY = [
+  // Rehabify Care's kill switches and safe mode (careOrgs.ts): full admins only. They share a file with the
+  // Care clinician switch on the physio record, and the same-module rule would otherwise hand them its pages.
+  'careOrgs:adminCareFlags',
+  'careOrgs:adminSetCareFlag',
   'users:setUserRole',
   'users:adminDeleteUser',
   'users:adminCloseAccount',

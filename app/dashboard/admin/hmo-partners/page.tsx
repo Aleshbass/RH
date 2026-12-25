@@ -1,10 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import { AlertTriangle, Building2, ExternalLink, FileText, Search } from '@/components/icons'
+import { AlertTriangle, Building2, CheckCircle2, Circle, ExternalLink, FileText, Search, XCircle } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -62,6 +62,11 @@ export default function HmoPartnersPage() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [openId, setOpenId] = useState<Id<'orgApplications'> | null>(null)
+  // A deadline alert links here with ?app=<id>: open that application
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('app')
+    if (id) setOpenId(id as Id<'orgApplications'>)
+  }, [])
 
   const list = useQuery(careAdminRefs.listApplications, {
     status: filter === 'all' ? undefined : filter,
@@ -413,10 +418,11 @@ function ApplicationPanel({ id }: { id: Id<'orgApplications'> }) {
                     : 'Has not asked to go live yet'}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {!app.org.goLiveApprovedAt && app.org.goLiveRequestedAt && (
-                  <Button size="sm" className="bg-rh-lime text-rh-ink hover:bg-rh-lime-deep" onClick={() => run(() => approveGoLive({ orgId: app.org!.id }), 'Live: member links now open')}>
-                    Approve go-live
-                  </Button>
+                {!app.org.goLiveApprovedAt && (
+                  <GoLiveReadiness
+                    orgId={app.org.id}
+                    onApprove={() => run(() => approveGoLive({ orgId: app.org!.id }), 'Live: member links are open, and the HMO has been emailed')}
+                  />
                 )}
                 {app.org.goLiveApprovedAt && (
                   <Button
@@ -607,5 +613,45 @@ function Detail({ app }: { app: ApplicationDetail }) {
         ))}
       </dl>
     </Panel>
+  )
+}
+
+/**
+ * The go-live checklist (lib/care/goLive.ts): what must be true before this HMO's member links open.
+ * The server checks the same list; Approve go-live only works once every required item is done.
+ */
+function GoLiveReadiness({ orgId, onApprove }: { orgId: Id<'organisations'>; onApprove: () => void }) {
+  const check = useQuery(careAdminRefs.goLiveChecklist, { orgId })
+  if (check === undefined) return <Skeleton className="h-24 w-full" />
+  return (
+    <div className="w-full space-y-3">
+      <ul className="space-y-2">
+        {check.items.map((item) => {
+          const Icon = item.done ? CheckCircle2 : item.required ? XCircle : Circle
+          return (
+            <li key={item.key} className="flex items-start gap-2.5">
+              <Icon
+                className={`mt-0.5 h-4 w-4 shrink-0 ${item.done ? 'text-rh-success-ink' : item.required ? 'text-red-600' : 'text-neutral-400'}`}
+                aria-hidden
+              />
+              <span className="min-w-0">
+                <span className="font-medium">
+                  {item.label}
+                  {!item.required && <span className="font-normal text-neutral-500"> (recommended)</span>}
+                </span>
+                <span className="block text-xs text-neutral-500">{item.detail}</span>
+                <span className="sr-only">{item.done ? 'Done' : 'Not done'}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" className="bg-rh-lime text-rh-ink hover:bg-rh-lime-deep" disabled={!check.ready} onClick={onApprove}>
+          Approve go-live
+        </Button>
+        {!check.ready && <span className="text-xs text-neutral-500">Finish the items marked in red first.</span>}
+      </div>
+    </div>
   )
 }

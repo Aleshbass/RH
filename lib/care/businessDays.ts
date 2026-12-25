@@ -30,3 +30,17 @@ export function reviewSla(createdAt: number, now: number, slaDays: number): { ag
   const age = businessDaysBetween(createdAt, now);
   return { age, state: age > slaDays ? "overdue" : age >= slaDays ? "due_soon" : "ok" };
 }
+
+export type DeadlineAlertsSent = { dueSoonAt?: number; overdueAt?: number };
+
+/**
+ * The deadline alert an open application needs now, if any (careAdmin.alertReviewDeadlinesInternal):
+ * "due_soon" once on its last business day, "overdue" once after. An application found already
+ * overdue gets only the overdue alert.
+ */
+export function reviewAlertToSend(createdAt: number, now: number, slaDays: number, sent: DeadlineAlertsSent | undefined): "due_soon" | "overdue" | null {
+  const { state } = reviewSla(createdAt, now, slaDays);
+  if (state === "overdue") return sent?.overdueAt ? null : "overdue";
+  if (state === "due_soon") return sent?.dueSoonAt || sent?.overdueAt ? null : "due_soon";
+  return null;
+}

@@ -363,5 +363,7 @@ crons.interval("care-sla-sweep", { minutes: 10 }, internal.careClinician.slaSwee
 crons.interval("ai-usage-refresh", { hours: 1 }, internal.aiUsage.refresh, {});
 // Rehabify Care: yesterday's and today's HMO analytics totals (careAnalytics.ts)
 crons.interval("care-metrics-rollup", { hours: 1 }, internal.careAnalytics.rollupRecent, {});
+// Rehabify Care: HMO applications on their last review day, or past it, alert the admins once each (careAdmin.ts)
+crons.daily("care-hmo-review-deadlines", { hourUTC: 7, minuteUTC: 30 }, internal.careAdmin.alertReviewDeadlinesInternal, {});
 
 export default crons;

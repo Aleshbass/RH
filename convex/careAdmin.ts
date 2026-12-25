@@ -17,6 +17,10 @@ import { requireAdmin } from "./helpers/partnerAccess";
 import { allocateRehabifyId } from "./helpers/rehabifyIds";
 import { privateFileUrl } from "./helpers/fileLinks";
 import { publicAppUrl } from "./helpers/appUrl";
+import { notifyAllAdmins } from "./helpers/adminAlerts";
+import { reviewAlertToSend } from "../lib/care/businessDays";
+import { REVIEW_BUSINESS_DAYS } from "../lib/care/hmoApplication";
+import { goLiveChecks, type GoLiveFacts } from "../lib/care/goLive";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const INVITE_TTL_MS = 7 * DAY;
@@ -550,9 +554,64 @@ export const revokeInvite = mutation({
 
 // ── Go-live and kill switch (P4) ────────────────────────────────────────────────────────────────
 
+/** What the go-live checklist (lib/care/goLive.ts) needs to know about an organisation. */
+async function goLiveFacts(ctx: QueryCtx | MutationCtx, org: Doc<"organisations">): Promise<GoLiveFacts> {
+  const pathways: GoLiveFacts["pathways"] = [];
+  for (const id of org.enabledPathwayIds) {
+    const pathway = await ctx.db.get(id);
+    if (!pathway) continue;
+    const version = pathway.latestPublishedVersionId ? await ctx.db.get(pathway.latestPublishedVersionId) : null;
+    const signedOff = version && version.status === "published" && version.signoff ? version : null;
+    pathways.push({ title: pathway.title, publishedVersion: signedOff?.version ?? null, signedOffBy: signedOff?.signoff?.reviewerName ?? null });
+  }
+  // A small table (a handful of clinicians), so a plain read
+  const activeClinicians = (await ctx.db.query("careClinicians").take(500)).filter((c) => c.active).length;
+  const providers = (await ctx.db.query("orgProviders").withIndex("by_org", (q) => q.eq("orgId", org._id)).take(1)).length;
+  const e = org.escalationContact;
+  return {
+    asked: !!org.goLiveRequestedAt,
+    dpaAccepted: !!org.dpaAcceptedAt,
+    testOrDemo: !!(org.isTest || org.isDemo),
+    pathways,
+    activeClinicians,
+    escalation: e && (e.phone || e.email) ? { name: e.name, phone: e.phone, email: e.email } : null,
+    providers,
+  };
+}
+
+/** The go-live checklist for Admin › HMO partners: everything that must be true before member links open. */
+export const goLiveChecklist = query({
+  args: { orgId: v.id("organisations") },
+  handler: async (ctx, { orgId }) => {
+    await requireAdmin(ctx, "careAdmin:goLiveChecklist");
+    const org = await ctx.db.get(orgId);
+    if (!org) throw new ConvexError("Organisation not found.");
+    return goLiveChecks(await goLiveFacts(ctx, org));
+  },
+});
+
+const sendLiveRef = makeFunctionReference<
+  "action",
+  {
+    to: string[];
+    firstName?: string;
+    orgName: string;
+    pathways: string[];
+    pilotCap?: number;
+    startDate?: string;
+    endDate?: string;
+    linksMade: number;
+    membersUrl: string;
+    escalation?: string;
+  },
+  null
+>("actions/emails/sendCareEmails:sendHmoLive");
+
 /**
  * Switches an organisation's member links on: only Rehabify admins can, after the HMO asked
- * (careHmo.requestGoLive). Sets status active_pilot and careEnabled.
+ * (careHmo.requestGoLive), and only when the go-live checklist is complete (lib/care/goLive.ts:
+ * signed-off pathway, a Care clinician on, the HMO's escalation contact). Sets status active_pilot
+ * and careEnabled, then emails the HMO's admins and applicant that they're live.
  */
 export const approveGoLive = mutation({
   args: { orgId: v.id("organisations") },
@@ -560,11 +619,12 @@ export const approveGoLive = mutation({
     const user = (await requireAdmin(ctx, "careAdmin:approveGoLive")).user;
     const org = await ctx.db.get(orgId);
     if (!org) throw new ConvexError("Organisation not found.");
-    if (!org.goLiveRequestedAt) throw new ConvexError("The HMO hasn't asked to go live yet.");
-    if (!org.dpaAcceptedAt) throw new ConvexError("The HMO hasn't accepted the data processing agreement.");
-    if (org.enabledPathwayIds.length === 0) throw new ConvexError("The HMO has no published pathway switched on.");
     if (org.goLiveApprovedAt && org.careEnabled) return null;
+    const facts = await goLiveFacts(ctx, org);
+    const check = goLiveChecks(facts);
+    if (!check.ready) throw new ConvexError(`Before going live: ${check.missing.join("; ")}.`);
     const now = Date.now();
+    const firstTime = !org.goLiveApprovedAt;
     await ctx.db.patch(org._id, {
       goLiveApprovedAt: org.goLiveApprovedAt ?? now,
       goLiveApprovedBy: org.goLiveApprovedBy ?? user._id,
@@ -573,7 +633,76 @@ export const approveGoLive = mutation({
       updatedAt: now,
     });
     await logCareAudit(ctx, { actorUserId: user._id, actorKind: "admin", orgId: org._id, action: "go_live_approved", entity: "organisation", entityId: org.orgNumber }, now);
+
+    // "You're live": once, to the HMO's admins and whoever applied (never for the made-up demo HMO)
+    if (firstTime && !org.isDemo) {
+      const app = org.createdFromApplicationId ? await ctx.db.get(org.createdFromApplicationId) : null;
+      const emails = new Set<string>();
+      if (app?.contact.email) emails.add(app.contact.email.trim().toLowerCase());
+      const memberships = await ctx.db.query("orgMemberships").withIndex("by_org", (q) => q.eq("orgId", org._id)).take(50);
+      for (const m of memberships) {
+        if (m.status !== "active" || m.role !== "hmo_admin") continue;
+        const u = await ctx.db.get(m.userId);
+        if (u?.email) emails.add(u.email.trim().toLowerCase());
+      }
+      const links = await ctx.db.query("accessLinks").withIndex("by_org", (q) => q.eq("orgId", org._id)).take(2000);
+      const linksMade = links.filter((l) => l.kind !== "demo" && !l.revokedAt).length;
+      const e = facts.escalation;
+      if (emails.size) {
+        await ctx.scheduler.runAfter(0, sendLiveRef, {
+          to: [...emails].slice(0, 10),
+          firstName: app?.contact.firstName,
+          orgName: org.name,
+          pathways: facts.pathways.map((p) => p.title),
+          pilotCap: org.commercial?.pilotMemberCap,
+          startDate: org.commercial?.startDate,
+          endDate: org.commercial?.endDate,
+          linksMade,
+          membersUrl: `${publicAppUrl()}/hmo/${org._id}/members`,
+          escalation: e ? [e.name, e.phone, e.email].filter(Boolean).join(", ") : undefined,
+        });
+      }
+    }
     return null;
+  },
+});
+
+// ── Review deadline alerts ──────────────────────────────────────────────────────────────────────
+
+/**
+ * Daily (convex/crons.ts): a bell + phone alert to every admin when an open application reaches its
+ * last day of the review promise (REVIEW_BUSINESS_DAYS business days, Lagos time), and again if it
+ * goes overdue. Each alert goes once. Skipped: possible spam, and applications waiting on the HMO
+ * (info_requested). The admin list shows the same days and colours (lib/care/businessDays.ts).
+ */
+export const alertReviewDeadlinesInternal = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const open = [
+      ...(await ctx.db.query("orgApplications").withIndex("by_status_created", (q) => q.eq("status", "submitted")).take(500)),
+      ...(await ctx.db.query("orgApplications").withIndex("by_status_created", (q) => q.eq("status", "in_review")).take(500)),
+    ];
+    let sent = 0;
+    for (const app of open) {
+      if (app.spamSuspected) continue;
+      const alert = reviewAlertToSend(app.createdAt, now, REVIEW_BUSINESS_DAYS, app.deadlineAlerts);
+      if (!alert) continue;
+      const reviewer = app.review?.assignedTo ? await ctx.db.get(app.review.assignedTo) : null;
+      const who = reviewer ? `Assigned to ${nameOf(reviewer)}.` : "No one has picked it up yet.";
+      await notifyAllAdmins(ctx, {
+        title: alert === "overdue" ? `HMO application overdue: ${app.organisation.name}` : `HMO application due today: ${app.organisation.name}`,
+        body:
+          alert === "overdue"
+            ? `${app.appRef} is past our ${REVIEW_BUSINESS_DAYS}-business-day review promise. ${who}`
+            : `${app.appRef} reaches our ${REVIEW_BUSINESS_DAYS}-business-day review promise today. ${who}`,
+        link: `/dashboard/admin/hmo-partners?app=${app._id}`,
+        priority: alert === "overdue" ? "high" : "medium",
+      });
+      await ctx.db.patch(app._id, { deadlineAlerts: { ...(app.deadlineAlerts ?? {}), ...(alert === "overdue" ? { overdueAt: now } : { dueSoonAt: now }) } });
+      sent++;
+    }
+    return { checked: open.length, sent };
   },
 });
 

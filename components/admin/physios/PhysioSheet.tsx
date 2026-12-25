@@ -56,6 +56,12 @@ const setBillingSourceRef = makeFunctionReference<
   { rehabify: boolean }
 >('admin/patientBilling:setPatientBillingSource')
 
+// Rehabify Care (HMO members): who answers "talk to a person" and escalations (careOrgs.ts)
+const careClinicianStatusRef = makeFunctionReference<'query', { userId: Id<'users'> }, { active: boolean; eligible: boolean; activeCount: number }>(
+  'careOrgs:adminCareClinicianStatus'
+)
+const setCareClinicianRef = makeFunctionReference<'mutation', { userId: Id<'users'>; active: boolean }, null>('careOrgs:adminSetCareClinician')
+
 const PRACTICE_MODES: PracticeChoice[] = ['network', 'independent', 'both']
 const MAKE_THEM: Record<PracticeChoice, string> = {
   network: 'a Rehabify physio',
@@ -333,7 +339,69 @@ function Summary({ data }: { data: CaseloadResult }) {
         </ul>
       )}
       {physio.mode !== 'clinic' && <PracticeModeControl physioId={physio.userId} mode={physio.mode} />}
+      <CareClinicianControl physioId={physio.userId as Id<'users'>} />
     </section>
+  )
+}
+
+/**
+ * Rehabify Care clinician: answers HMO members who ask for a person and works Care cases. An HMO
+ * can't go live until at least one is on (Admin › HMO partners, go-live checklist).
+ */
+function CareClinicianControl({ physioId }: { physioId: Id<'users'> }) {
+  const status = useQuery(careClinicianStatusRef, { userId: physioId })
+  const setCareClinician = useMutation(setCareClinicianRef)
+  const [confirm, setConfirm] = useState(false)
+  if (status === undefined) return null
+  const turningOn = !status.active
+  const others = status.activeCount - (status.active ? 1 : 0)
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05] pt-3 dark:border-white/[0.06]">
+      <div className="min-w-0">
+        <p className={sectionTitle}>Rehabify Care clinician</p>
+        <p className={muted}>
+          {status.active
+            ? 'On: answers HMO members who ask for a person, and works Care cases.'
+            : status.eligible
+              ? 'Off. Switch on to have them answer HMO members and work Care cases.'
+              : 'Only approved Rehabify physiotherapists can be Care clinicians.'}
+          {' '}
+          {others === 0 ? 'No one else is on.' : `${others} other${others === 1 ? '' : 's'} on.`}
+        </p>
+      </div>
+      <Button
+        size="sm"
+        variant={status.active ? 'outline' : 'default'}
+        className={status.active ? 'rounded-xl' : 'rounded-xl bg-rh-lime text-rh-ink hover:bg-rh-lime-deep'}
+        disabled={turningOn && !status.eligible}
+        onClick={() => setConfirm(true)}
+      >
+        {status.active ? 'Switch off' : 'Switch on'}
+      </Button>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={turningOn ? 'Make them a Rehabify Care clinician?' : 'Stop them working Care cases?'}
+        description={
+          turningOn
+            ? 'They’ll see Care cases in their workspace and answer HMO members who ask for a person.'
+            : others === 0
+              ? 'No one else is on: HMO members who ask for a person won’t reach anyone, and no HMO can go live.'
+              : 'They’ll stop seeing Care cases and HMO members’ requests for a person.'
+        }
+        confirmLabel={turningOn ? 'Switch on' : 'Switch off'}
+        onConfirm={async () => {
+          try {
+            await setCareClinician({ userId: physioId, active: turningOn })
+            toast.success(turningOn ? 'Now a Rehabify Care clinician' : 'No longer a Care clinician')
+          } catch (error) {
+            toast.error(errorMessage(error, 'Couldn’t save that. Please try again.'))
+            throw error
+          }
+        }}
+      />
+    </div>
   )
 }
 
