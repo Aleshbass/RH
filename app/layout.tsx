@@ -148,11 +148,11 @@ export function generateMetadata(): Metadata {
     ...baseMetadata,
     icons: {
       icon: [
-        { url: '/logos/christmas/favicon-48.png', sizes: '48x48', type: 'image/png' },
-        { url: '/logos/christmas/favicon-192.png', sizes: '192x192', type: 'image/png' },
+        { url: '/logos/christmas/icon-hat-48.png', sizes: '48x48', type: 'image/png' },
+        { url: '/logos/christmas/icon-hat-192.png', sizes: '192x192', type: 'image/png' },
       ],
       apple: { url: '/icons/apple-touch-icon.png', sizes: '180x180' },
-      shortcut: '/logos/christmas/favicon-48.png',
+      shortcut: '/logos/christmas/icon-hat-48.png',
     },
   };
 }
