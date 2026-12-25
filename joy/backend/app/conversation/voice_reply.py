@@ -1,13 +1,15 @@
 """A voice note back when the patient sends one (owner, 10 Nov 2026).
 
 Joy speaks its reply in Ogg/Opus (what WhatsApp plays as a voice note) in ElevenLabs' Adeola
-"Warm, Engaging and Soft" (the owner's pick, 12 Nov 2026). English and Pidgin fall back to OpenAI's
-coral voice; Yoruba and Hausa never fall back. It uploads the audio to WhatsApp and sends it before any text. The written reply still goes when the
+"Warm, Engaging and Soft" (the owner's pick, 12 Nov 2026) in English, and in YarnGPT's Adaora in
+Pidgin, Yoruba, Igbo and Hausa (owner, 25 Dec 2026). If YarnGPT fails or is out of credit, Pidgin,
+Yoruba and Hausa use Adeola and Igbo goes as text. English and Pidgin fall back last to OpenAI's
+coral voice; the others never do. It uploads the audio to WhatsApp and sends it before any text. The written reply still goes when the
 patient needs to tap or read something: buttons, a list, a link, or safety advice. Any failure
 falls back to the text alone, so a reply is never lost to a voice problem.
 
-Only languages the owner has heard and approved are spoken (settings.joy_voice_reply_languages,
-English and Pidgin to start); the others get text as before.
+Only languages the owner has approved are spoken (settings.joy_voice_reply_languages); the others
+get text.
 """
 
 from __future__ import annotations
@@ -64,13 +66,72 @@ def speaks(language: str | None) -> bool:
     settings = get_settings()
     allowed = {item.strip().lower() for item in (settings.joy_voice_reply_languages or "").split(",") if item.strip()}
     lang = (language or "en").lower()
-    # Yoruba and Hausa only in the ElevenLabs voice: anything else would sound wrong to a native speaker
-    has_voice = bool(settings.elevenlabs_api_key) if lang in _LOCAL_LANGUAGE_MODEL else bool(settings.elevenlabs_api_key or settings.openai_api_key)
+    # Yoruba, Igbo and Hausa only in a voice that speaks them: OpenAI's would sound wrong to a native speaker
+    if _yarngpt_speaks(lang):
+        has_voice = True
+    elif lang in _NIGERIAN_ONLY:
+        has_voice = bool(settings.elevenlabs_api_key) and lang in _LOCAL_LANGUAGE_MODEL
+    else:
+        has_voice = bool(settings.elevenlabs_api_key or settings.openai_api_key)
     return bool(settings.joy_voice_replies and has_voice and lang in allowed)
 
 
 # Languages only ElevenLabs' newer model speaks (Igbo isn't supported by ElevenLabs yet)
 _LOCAL_LANGUAGE_MODEL = {"yo", "ha"}
+# Never spoken by OpenAI's voice
+_NIGERIAN_ONLY = {"yo", "ig", "ha"}
+
+_YARNGPT = "https://api.yarngpt.ai"
+
+
+def _yarngpt_speaks(lang: str) -> bool:
+    settings = get_settings()
+    listed = {item.strip().lower() for item in (settings.yarngpt_languages or "").split(",") if item.strip()}
+    return bool(settings.yarngpt_api_key) and lang in listed
+
+
+def _yarngpt(text: str) -> bytes | None:
+    """The text as written, in YarnGPT's voice, as Ogg/Opus; None if it fails or is out of credit.
+
+    Two requests: a ticket, then the audio (the ticket is the credential, so the key isn't sent
+    again). Their queued job route isn't used: it is slow and was failing in December 2026.
+    """
+    settings = get_settings()
+    try:
+        ticket = httpx.post(
+            f"{_YARNGPT}/api/v1/tts/prepare",
+            headers={"Authorization": f"Bearer {settings.yarngpt_api_key}"},
+            json={"text": text, "voice": settings.yarngpt_voice, "output_format": "opus"},
+            timeout=15.0,
+        )
+        ticket.raise_for_status()
+        path = str(ticket.json().get("stream_url") or "")
+        if not path.startswith("/") or path.startswith("//"):
+            logger.warning("joy_voice_reply_yarngpt_no_stream")
+            return None
+        stream = httpx.get(f"{_YARNGPT}{path}", timeout=45.0, follow_redirects=True)
+        if stream.status_code == 402:
+            logger.warning("joy_voice_reply_yarngpt_out_of_credit: top up the YarnGPT account")
+            return None
+        stream.raise_for_status()
+        if stream.headers.get("x-yarn-partial"):
+            logger.warning("joy_voice_reply_yarngpt_partial")
+            return None
+    except httpx.HTTPStatusError as error:
+        # The status only: the address holds the ticket
+        logger.warning("joy_voice_reply_yarngpt_failed status=%s", error.response.status_code)
+        return None
+    except Exception as error:
+        logger.warning("joy_voice_reply_yarngpt_failed error=%s", type(error).__name__)
+        return None
+    audio = stream.content or b""
+    if len(audio) <= 100:
+        return None
+    if audio[:4] != b"OggS":
+        from app.queue.voice_notes import _to_ogg_opus
+
+        return _to_ogg_opus(audio)
+    return audio
 
 
 def _elevenlabs(text: str, language: str | None) -> bytes | None:
@@ -109,17 +170,22 @@ def _elevenlabs_languages() -> set[str]:
 def synthesize(text: str, language: str | None) -> bytes | None:
     """Ogg/Opus speech for this text, or None.
 
-    Languages in ELEVENLABS_LANGUAGES (English, Pidgin, Yoruba, Hausa by default) use Adeola first.
-    English and Pidgin fall back to OpenAI (coral); Yoruba and Hausa are ElevenLabs only.
+    Pidgin, Yoruba, Igbo and Hausa use YarnGPT first (YARNGPT_LANGUAGES). Then, and for English,
+    ElevenLabs' Adeola speaks the languages in ELEVENLABS_LANGUAGES (all but Igbo). Only English
+    and Pidgin fall back to OpenAI (coral).
     """
     settings = get_settings()
     lang = (language or "en").lower()
+    if _yarngpt_speaks(lang):
+        audio = _yarngpt(text)
+        if audio is not None:
+            return audio
     if lang in _elevenlabs_languages():
         audio = _elevenlabs(text, lang)
         if audio is not None:
             return audio
-    if not settings.openai_api_key or lang in _LOCAL_LANGUAGE_MODEL:
-        return None  # Yoruba and Hausa never fall back to another voice: text instead
+    if not settings.openai_api_key or lang in _NIGERIAN_ONLY:
+        return None  # Yoruba, Igbo and Hausa never use OpenAI's voice: text instead
     try:
         response = httpx.post(
             "https://api.openai.com/v1/audio/speech",

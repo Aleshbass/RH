@@ -39,6 +39,8 @@ def whatsapp(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)  # OpenAI path unless a test sets it
     monkeypatch.delenv("ELEVENLABS_LANGUAGES", raising=False)
+    monkeypatch.delenv("YARNGPT_API_KEY", raising=False)
+    monkeypatch.delenv("YARNGPT_LANGUAGES", raising=False)
     monkeypatch.setenv("DISABLE_WHATSAPP_DELIVERY", "false")
     monkeypatch.delenv("JOY_VOICE_REPLIES", raising=False)
     monkeypatch.delenv("JOY_VOICE_REPLY_LANGUAGES", raising=False)
@@ -202,6 +204,61 @@ def test_yoruba_never_falls_back_to_another_voice(whatsapp, monkeypatch):
     assert all("openai.com" not in url for url, _ in calls)
 
 
-def test_igbo_stays_text(whatsapp, monkeypatch):
+def test_igbo_is_text_without_yarngpt(whatsapp, monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "el-test")
     assert not voice_reply.speaks("ig")
+
+
+# ---- YarnGPT: Pidgin, Yoruba, Igbo and Hausa (owner, 25 Dec 2026) ---------------------------------
+
+def _yarngpt(monkeypatch, *, status=200, content=b"OggS" + b"\x02" * 400, headers=None):
+    monkeypatch.setenv("YARNGPT_API_KEY", "yarn-test")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "el-test")
+    calls: list = []
+    others = _elevenlabs_post(calls)
+
+    def post(url, **kwargs):
+        if "yarngpt.ai" not in url:
+            return others(url, **kwargs)
+        calls.append((url, kwargs))
+        return voice_reply.httpx.Response(
+            200, json={"stream_url": "/api/v1/tts/stream/ticket-1"}, request=voice_reply.httpx.Request("POST", url)
+        )
+
+    def get(url, **kwargs):
+        calls.append((url, kwargs))
+        return voice_reply.httpx.Response(
+            status, content=content, headers=headers or {}, request=voice_reply.httpx.Request("GET", url)
+        )
+
+    monkeypatch.setattr(voice_reply.httpx, "post", post)
+    monkeypatch.setattr(voice_reply.httpx, "get", get)
+    return calls
+
+
+@pytest.mark.parametrize("language", ["pcm", "yo", "ig", "ha"])
+def test_nigerian_languages_are_spoken_by_yarngpt(whatsapp, monkeypatch, language):
+    calls = _yarngpt(monkeypatch)
+    assert voice_reply.speaks(language)
+    assert voice_reply.synthesize("Kedu", language).startswith(b"OggS\x02")
+    assert [url for url, _ in calls] == [
+        "https://api.yarngpt.ai/api/v1/tts/prepare", "https://api.yarngpt.ai/api/v1/tts/stream/ticket-1",
+    ]
+    assert calls[0][1]["json"] == {"text": "Kedu", "voice": "adaora", "output_format": "opus"}
+    assert "headers" not in calls[1][1]  # the key goes to the first request only
+
+
+def test_english_stays_in_adeola(whatsapp, monkeypatch):
+    calls = _yarngpt(monkeypatch)
+    assert voice_reply.synthesize("Hello", "en").startswith(b"OggS\x01")
+    assert all("yarngpt" not in url for url, _ in calls)
+
+
+@pytest.mark.parametrize("problem", [{"status": 402}, {"status": 503}, {"headers": {"x-yarn-partial": "1"}}, {"content": b""}])
+def test_another_voice_or_text_when_yarngpt_cannot(whatsapp, monkeypatch, problem):
+    calls = _yarngpt(monkeypatch, **problem)
+    for language in ("pcm", "yo", "ha"):
+        assert voice_reply.synthesize("Hello", language).startswith(b"OggS\x01")  # Adeola
+    calls.clear()
+    assert voice_reply.synthesize("Kedu", "ig") is None  # Igbo: text
+    assert all("yarngpt.ai" in url for url, _ in calls)

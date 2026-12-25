@@ -316,6 +316,31 @@ def test_mirror_language_detects_supported_codes():
     assert mirror_language("my knee hurts", None) == "en"
 
 
+@pytest.mark.parametrize("text, language", [
+    ("Ẹ̀yìn mi ti ń dun fún ọ̀sẹ̀ méjì.", "yo"),
+    ("eyin mi n dun mi gan", "yo"),
+    ("Mo fẹ́ rí dókítà", "yo"),
+    ("Ẹ káàárọ̀", "yo"),
+    ("Azụ m na-egbu m ụbọchị abụọ izu.", "ig"),
+    ("azu na egbu m kemgbe izu abuo", "ig"),
+    ("Achọrọ m enyemaka", "ig"),
+    ("Bayana yana zafi tun makonni biyu", "ha"),
+    ("Sannu", "ha"),
+    ("My body no fit waka, e don tey", "pcm"),
+    ("I wan see person wey sabi dis pain", "pcm"),
+    # English with Nigerian names, places or one local word stays English
+    ("My name is Adébáyọ̀ Ọláṣẹ and my back hurts", "en"),
+    ("My name is Ngozi Ụzọ from Onitsha", "en"),
+    ("I live in Ikeja, Lagos", "en"),
+    ("Can I book a visit for my mum on Monday?", "en"),
+    ("Yes", "en"), ("No", "en"), ("2", "en"), ("Adaeze", "en"), ("no pain", "en"), ("no chest pain", "en"), ("no numbness, no fever", "en"),
+    ("I go to work and my neck is stiff", "en"),
+    ("Aisha Bello", "en"), ("Ade Ojo", "en"), ("Musa Allah Na", "en"),
+])
+def test_mirror_language_everyday_messages(text, language):
+    assert mirror_language(text, None) == language
+
+
 def test_mirror_language_falls_back_to_last_known():
     assert mirror_language("ok", "ha") == "ha"
     assert mirror_language("ok", None) == "en"

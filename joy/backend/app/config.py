@@ -31,9 +31,15 @@ class Settings(BaseSettings):
     openai_transcribe_model: str = "gpt-4o-transcribe"
     # A voice note back when the patient sends one (app/conversation/voice_reply.py)
     joy_voice_replies: bool = True
-    # Languages Joy answers in a voice note; the others get text. Yoruba and Hausa added by the owner
-    # (11 Nov 2026): spoken only by ElevenLabs. Igbo stays text (no ElevenLabs model speaks it yet).
-    joy_voice_reply_languages: str = "en,pcm,yo,ha"
+    # Languages Joy answers in a voice note; the others get text. Igbo added by the owner on
+    # 25 Dec 2026, spoken by YarnGPT.
+    joy_voice_reply_languages: str = "en,pcm,yo,ha,ig"
+    # YarnGPT, a Nigerian voice service, speaks Pidgin, Yoruba, Igbo and Hausa when YARNGPT_API_KEY
+    # is set (owner, 25 Dec 2026). "adaora" ("Warm, Engaging") is also Joy's voice in the Rehabify
+    # Care clips. If it fails or is out of credit: ElevenLabs below, or text for Igbo.
+    yarngpt_api_key: str = ""
+    yarngpt_voice: str = "adaora"
+    yarngpt_languages: str = "pcm,yo,ig,ha"
     openai_tts_model: str = "gpt-4o-mini-tts"
     openai_tts_voice: str = "coral"
     # ElevenLabs voice for Joy's voice notes when ELEVENLABS_API_KEY is set.
@@ -42,7 +48,7 @@ class Settings(BaseSettings):
     elevenlabs_api_key: str = ""
     elevenlabs_voice_id: str = "tMe86XfyOYDzkWDEk6AQ"
     # Languages spoken in the ElevenLabs voice. English and Pidgin fall back to the OpenAI voice above
-    # (coral) if ElevenLabs fails; Yoruba and Hausa are always ElevenLabs (nothing else speaks them).
+    # (coral) if ElevenLabs fails; Yoruba and Hausa never use coral (it sounds wrong in them).
     elevenlabs_languages: str = "en,pcm,yo,ha"
     # English and Pidgin; Yoruba and Hausa need the newer model (Igbo isn't supported by ElevenLabs yet)
     elevenlabs_model: str = "eleven_multilingual_v2"
