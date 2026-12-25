@@ -34,12 +34,13 @@ import {
   checkboxClass,
   fieldClass,
   formatNaira,
-  primaryButtonClass,
-  softButtonClass,
+  plainPrimaryButtonClass as primaryButtonClass,
+  plainSoftButtonClass as softButtonClass,
   textareaFieldClass,
 } from "@/components/admin/ui";
 import {
   EMPLOYER_SECTORS,
+  HMO_SECTOR,
   EMPLOYER_STAGES,
   ROLE_GROUPS,
   ROLE_GROUP_LABEL,
@@ -371,6 +372,7 @@ export function EmployerCompanyDrawer({
                       Sector
                       <select value={details.sector} onChange={(e) => setDetails({ ...details, sector: e.target.value })} className={fieldClass}>
                         <option value="">Not set</option>
+                        <option value={HMO_SECTOR}>{SECTOR_LABEL[HMO_SECTOR]}</option>
                         {EMPLOYER_SECTORS.map((s) => (
                           <option key={s.key} value={s.key}>
                             {s.label}

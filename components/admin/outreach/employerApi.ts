@@ -4,7 +4,7 @@
  */
 import { makeFunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
-import type { EmployerStage, RoleGroup, VerifyStatus } from '@/lib/employerOutreach'
+import type { EmployerStage, OutreachList, RoleGroup, VerifyStatus } from '@/lib/employerOutreach'
 import type { OutreachNumbers, SendingDay } from './OutreachHelp'
 
 export type Source = 'google_places' | 'web_search'
@@ -227,7 +227,7 @@ export type CompanyPatch = {
 }
 
 export const employerApi = {
-  companies: makeFunctionReference<'query', Record<string, never>, CompaniesData>('employerOutreach:adminCompanies'),
+  companies: makeFunctionReference<'query', { list?: OutreachList }, CompaniesData>('employerOutreach:adminCompanies'),
   company: makeFunctionReference<'query', { leadId: string }, CompanyDetail | null>('employerOutreach:adminCompany'),
   find: makeFunctionReference<
     'action',
@@ -258,13 +258,13 @@ export const employerApi = {
     string
   >('employerOutreach:adminSaveContact'),
   deleteContact: makeFunctionReference<'mutation', { contactId: string }, null>('employerOutreach:adminDeleteContact'),
-  sequences: makeFunctionReference<'query', Record<string, never>, SequencesData>('employerOutreach:adminSequences'),
-  saveSequence: makeFunctionReference<'mutation', { sequenceId?: string; name: string; steps: Step[]; status: SeqStatus }, string>(
+  sequences: makeFunctionReference<'query', { list?: OutreachList }, SequencesData>('employerOutreach:adminSequences'),
+  saveSequence: makeFunctionReference<'mutation', { sequenceId?: string; name: string; steps: Step[]; status: SeqStatus; list?: OutreachList }, string>(
     'employerOutreach:adminSaveSequence'
   ),
   saveSender: makeFunctionReference<
     'mutation',
-    { fromName?: string; signature?: string; optOut?: string; useClinic?: boolean },
+    { fromName?: string; signature?: string; optOut?: string; useClinic?: boolean; list?: OutreachList },
     null
   >('employerOutreach:adminSaveSender'),
   enroll: makeFunctionReference<
@@ -273,7 +273,7 @@ export const employerApi = {
     { added: number; companies: number; skipped: number }
   >('employerOutreach:adminEnroll'),
   stopEnrollment: makeFunctionReference<'mutation', { enrollmentId: string }, null>('employerOutreach:adminStopEnrollment'),
-  exportRows: makeFunctionReference<'query', { leadIds?: string[] }, { rows: Record<string, string>[] }>('employerOutreach:adminExport'),
+  exportRows: makeFunctionReference<'query', { leadIds?: string[]; list?: OutreachList }, { rows: Record<string, string>[] }>('employerOutreach:adminExport'),
   sendTest: makeFunctionReference<'action', { sequenceId: string; to: string }, { sent: number }>('actions/employerOutreachMail:adminSendTest'),
   // Find contacts (convex/employerContacts.ts: Hunter, Apollo, Prospeo)
   findContacts: makeFunctionReference<

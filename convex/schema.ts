@@ -5366,6 +5366,10 @@ export default defineSchema({
     employerFromName: v.optional(v.string()),
     employerSignature: v.optional(v.string()),
     employerOptOut: v.optional(v.string()),
+    // HMO outreach's own (unset: the clinic ones, linking to the HMO page)
+    hmoFromName: v.optional(v.string()),
+    hmoSignature: v.optional(v.string()),
+    hmoOptOut: v.optional(v.string()),
     dailyStart: v.optional(v.number()),
     rampPerDay: v.optional(v.number()),
     dailyMax: v.optional(v.number()),
@@ -5395,6 +5399,7 @@ export default defineSchema({
   // Audience "employer" for Employer outreach; missing = clinics.
   outreachSequences: defineTable({
     audience: v.optional(v.union(v.literal("clinic"), v.literal("employer"))),
+    list: v.optional(v.literal("hmo")), // an employer sequence that belongs to HMO outreach
     name: v.string(),
     steps: v.array(v.object({ subject: v.string(), body: v.string(), waitDays: v.number() })),
     status: v.union(v.literal("draft"), v.literal("active"), v.literal("paused")),

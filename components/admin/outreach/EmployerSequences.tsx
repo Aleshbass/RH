@@ -20,11 +20,12 @@ import {
   Panel,
   StatusBadge,
   fieldClass,
-  primaryButtonClass,
-  softButtonClass,
+  plainPrimaryButtonClass as primaryButtonClass,
+  plainSoftButtonClass as softButtonClass,
   textareaFieldClass,
 } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
+import type { OutreachList } from "@/lib/employerOutreach";
 import { employerApi, errorText, type SeqStatus, type Step } from "./employerApi";
 import { DailyLimitTip, OutreachNumbersTiles, REPLIES_INFO, clockLabel, inboxLabel, sendingHoursLabel } from "./OutreachHelp";
 
@@ -66,13 +67,54 @@ physioaroundme.com/platform/employers`,
   },
 ];
 
+/** HMO outreach: only what /organisations/hmos already says, no numbers it doesn't. */
+const HMO_STEPS: Step[] = [
+  {
+    subject: "Physiotherapy {company} members can start today",
+    body: `Hello {first_name},
+
+When a member has back, neck or knee pain, getting to a physiotherapist can mean an approval, a journey and a wait.
+
+Rehabify Care gives {company} one link to share. The member confirms their phone on WhatsApp, then Joy, our video guide, asks the safety questions and takes them through a short movement check in about ten minutes. Fixed rules written by licensed physiotherapists, not AI, decide what happens next: a home programme with WhatsApp check-ins, a physiotherapist by video, at a clinic or at home, or urgent help straight away.
+
+Your team gets a portal showing who started, finished and improved. We can point members to the facilities in your own provider network.
+
+We start with a pilot: one member group and an agreed number of members. Would a 15-minute call be useful? You can see the member journey here: physioaroundme.com/organisations/hmos`,
+    waitDays: 0,
+  },
+  {
+    subject: "",
+    body: `Hello {first_name},
+
+Following up on my note below. The simplest way to see whether Rehabify Care suits {company} is to try the member journey yourself. It works on any phone, with nothing to install.
+
+If it looks useful, we can plan a pilot with one member group. Pricing is agreed after the pilot, based on the members you activate.
+
+Would a short call this week or next work, or is there a colleague in medical services or provider relations I should speak to?`,
+    waitDays: 4,
+  },
+  {
+    subject: "",
+    body: `Hello {first_name},
+
+This is my last note, so I don't fill your inbox. If quicker physiotherapy for members, with outcomes your team can see, would help {company}, just reply and we'll plan a pilot with you.
+
+You can also apply here when the time is right: physioaroundme.com/organisations/hmos`,
+    waitDays: 5,
+  },
+];
+
 const SEQ_TONE: Record<SeqStatus, "green" | "amber" | "neutral"> = { active: "green", paused: "amber", draft: "neutral" };
 const SEQ_LABEL: Record<SeqStatus, string> = { active: "Sending", paused: "Paused", draft: "Draft" };
 
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
 
-export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: string) => void }) {
-  const data = useQuery(employerApi.sequences, {});
+export function EmployerSequences({ list, onOpenCompany }: { list?: OutreachList; onOpenCompany?: (leadId: string) => void }) {
+  const hmo = list === "hmo";
+  const many = hmo ? "HMOs" : "companies";
+  const kind = hmo ? "HMO" : "employer";
+  const listName = hmo ? "HMO outreach" : "Employer outreach";
+  const data = useQuery(employerApi.sequences, { list });
   const saveSequence = useMutation(employerApi.saveSequence);
   const saveSender = useMutation(employerApi.saveSender);
   const sendTest = useAction(employerApi.sendTest);
@@ -127,6 +169,7 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
           name: editing.name,
           steps: editing.steps,
           status: editing.status,
+          list,
         });
         setEditing({ ...editing, id });
       },
@@ -145,10 +188,10 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
         info={
           <>
             <p>
-              Employer outreach shares one inbox with Clinic outreach: the same hello@ address, the same daily limit and the same on/off switch.
+              {listName} shares one inbox with Clinic outreach: the same hello@ address, the same daily limit and the same on/off switch.
             </p>
             <p>
-              The switch and the limit are changed on the Clinic outreach page. The name and signature companies see are under Sender at the
+              The switch and the limit are changed on the Clinic outreach page. The name and signature {many} see are under Sender at the
               bottom of this tab.
             </p>
           </>
@@ -158,7 +201,7 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
           <p>
             <StatusBadge tone={s.sendingOn ? "green" : "neutral"}>{s.sendingOn ? "On" : "Off"}</StatusBadge>{" "}
             <span className="ml-1">
-              Today: <strong>{data.employerSentToday}</strong> to companies. Shared with clinic outreach:{" "}
+              Today: <strong>{data.employerSentToday}</strong> to {many}. Shared with the other outreach lists:{" "}
               <strong>{s.sentToday}</strong> of {s.quota} sent today.
               <DailyLimitTip
                 today={{ sent: s.sentToday, quota: s.quota, weekday: s.weekday, windowOpen: s.windowOpen, day: s.day, next: s.next }}
@@ -175,14 +218,14 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
             </span>
           </p>
           {s.sendingOn && activeSequences === 0 && (
-            <p className="text-xs text-amber-700 dark:text-amber-300">No employer sequence is set to Sending yet, so no company emails go out.</p>
+            <p className="text-xs text-amber-700 dark:text-amber-300">No {kind} sequence is set to Sending yet, so no emails to {many} go out.</p>
           )}
           <p className="text-xs text-neutral-500">
-            Clinics and companies go out from the same inbox under one daily limit. Start or pause sending, and change the limit, on{" "}
+            Emails to clinics, companies and HMOs go out from the same inbox under one daily limit. Start or pause sending, and change the limit, on{" "}
             <Link href="/dashboard/admin/outreach" className="underline underline-offset-2">
               Clinic outreach
             </Link>
-            . Change the name and signature companies see under{" "}
+            . Change the name and signature {many} see under{" "}
             <a href="#employer-sender" className="underline underline-offset-2">
               Sender
             </a>{" "}
@@ -196,13 +239,17 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
 
       <Panel
         title="Sequences"
-        description="The first email and its follow-ups. A follow-up with no subject replies in the same thread. Any reply from the company stops the rest."
+        description="The first email and its follow-ups. A follow-up with no subject replies in the same thread. Any reply stops the rest."
         actions={
           !editing && (
             <button
               type="button"
               className={softButtonClass}
-              onClick={() => setEditing({ name: "Rehabify for Work: first contact", status: "draft", steps: DEFAULT_STEPS })}
+              onClick={() => setEditing(
+                hmo
+                  ? { name: "Rehabify Care for HMOs: first contact", status: "draft", steps: HMO_STEPS }
+                  : { name: "Rehabify for Work: first contact", status: "draft", steps: DEFAULT_STEPS }
+              )}
             >
               <Plus className="mr-1.5 h-4 w-4" /> New sequence
             </button>
@@ -231,7 +278,7 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
               </select>
             </div>
             <p className="text-xs text-neutral-500">
-              Fill-ins: <code>{"{first_name}"}</code> (the person&apos;s first name, or &ldquo;there&rdquo; for a company inbox),{" "}
+              Fill-ins: <code>{"{first_name}"}</code> (the person&apos;s first name, or &ldquo;there&rdquo; for {hmo ? "an HMO's" : "a company"} inbox),{" "}
               <code>{"{company}"}</code> and <code>{"{city}"}</code>. Your signature and the &ldquo;reply stop&rdquo; line are added
               under every email.
             </p>
@@ -335,8 +382,8 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
           </div>
         ) : data.sequences.length === 0 ? (
           <EmptyState
-            title="No employer sequence yet"
-            description="Press New sequence: it starts with a first email and two follow-ups written from the employers page. It stays a draft until you set it to Sending."
+            title={`No ${kind} sequence yet`}
+            description={`Press New sequence: it starts with a first email and two follow-ups written from the ${hmo ? "HMO" : "employers"} page. It stays a draft until you set it to Sending.`}
           />
         ) : (
           <ul className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
@@ -360,7 +407,7 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
                     run(
                       `seq-${q._id}`,
                       () =>
-                        saveSequence({ sequenceId: q._id, name: q.name, steps: q.steps, status: q.status === "active" ? "paused" : "active" }),
+                        saveSequence({ sequenceId: q._id, name: q.name, steps: q.steps, status: q.status === "active" ? "paused" : "active", list }),
                       q.status === "active" ? "Sequence paused" : "Sequence is sending"
                     )
                   }
@@ -380,13 +427,13 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
           </ul>
         )}
         <p className="border-t border-black/[0.05] px-5 py-3 text-xs text-neutral-500 dark:border-white/[0.06]">
-          To add companies, tick them on the Companies tab and press Add to sequence.
+          To add {many}, tick them on the {hmo ? "HMOs" : "Companies"} tab and press Add to sequence.
         </p>
       </Panel>
 
       <Panel
-        title="Replies from companies"
-        description="What came back from companies, newest first: real replies, automatic out-of-office replies and bounces. Read and answer replies in the hello@ inbox in Zoho."
+        title={`Replies from ${many}`}
+        description={`What came back from ${many}, newest first: real replies, automatic out-of-office replies and bounces. Read and answer replies in the hello@ inbox in Zoho.`}
         info={REPLIES_INFO}
       >
         {data.replies.length === 0 ? (
@@ -426,11 +473,11 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
         <div id="employer-sender" className="scroll-mt-24">
           <Panel
             title="Sender"
-            description="The name companies see the emails come from, and how every email is signed."
+            description={`The name ${many} see the emails come from, and how every email is signed.`}
             info={
               <>
                 <p>
-                  These are only for emails to companies. Clinic emails keep the name and signature set on the Clinic outreach page.
+                  These are only for emails to {many}. Clinic emails keep the name and signature set on the Clinic outreach page.
                 </p>
                 <p>The emails still go from {s.address ?? "the hello@ inbox"}, so replies land in the same place.</p>
               </>
@@ -440,16 +487,18 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
               className="grid gap-3 p-5 sm:grid-cols-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                run("sender", () => saveSender(senderForm), "Saved. New emails to companies use this sender.");
+                run("sender", () => saveSender({ ...senderForm, list }), `Saved. New emails to ${many} use this sender.`);
               }}
             >
               <p className="text-xs text-neutral-500 sm:col-span-2">
                 {s.ownSender ? (
-                  "Companies get this name and signature. Clinic emails are not affected."
+                  `${hmo ? "HMOs" : "Companies"} get this name and signature. Clinic emails are not affected.`
                 ) : (
                   <>
-                    Companies get the Clinic outreach name and signature for now (shown below). Change them and press Save to give
-                    employer emails their own.
+                    {hmo
+                      ? "HMOs get the Clinic outreach name and signature for now, linking to the HMO page (shown below)."
+                      : "Companies get the Clinic outreach name and signature for now (shown below)."}{" "}
+                    Change them and press Save to give {kind} emails their own.
                   </>
                 )}
               </p>
@@ -460,7 +509,7 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
                   onChange={(e) => setSenderForm({ ...senderForm, fromName: e.target.value })}
                   maxLength={60}
                   className={fieldClass}
-                  placeholder="e.g. Mary from Rehabify for Work"
+                  placeholder={hmo ? "e.g. Mary from Rehabify" : "e.g. Mary from Rehabify for Work"}
                 />
               </label>
               <label className="space-y-1 text-sm text-rh-ink dark:text-white">
@@ -471,7 +520,7 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
                   onChange={(e) => setSenderForm({ ...senderForm, signature: e.target.value })}
                   maxLength={500}
                   className={textareaFieldClass}
-                  placeholder={"Mary\nRehabify for Work\nphysioaroundme.com/platform/employers"}
+                  placeholder={hmo ? "Mary\nRehabify Care\nphysioaroundme.com/organisations/hmos" : "Mary\nRehabify for Work\nphysioaroundme.com/platform/employers"}
                 />
               </label>
               <label className="space-y-1 text-sm text-rh-ink dark:text-white">
@@ -497,10 +546,10 @@ export function EmployerSequences({ onOpenCompany }: { onOpenCompany?: (leadId: 
                       run(
                         "sender-reset",
                         async () => {
-                          await saveSender({ useClinic: true });
+                          await saveSender({ useClinic: true, list });
                           setSenderForm(null);
                         },
-                        "Companies now get the Clinic outreach sender"
+                        `${hmo ? "HMOs" : "Companies"} now get the Clinic outreach sender`
                       )
                     }
                   >

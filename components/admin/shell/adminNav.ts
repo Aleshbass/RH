@@ -243,6 +243,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: 'HMO partners', href: a('/hmo-partners'), icon: Landmark, newSince: '2026-12-17T12:05:00Z', keywords: ['hmo', 'rehabify care', 'insurer', 'nhia', 'organisations', 'applications', 'rh-app', 'rh-o'] },
       { title: 'Employer billing', href: a('/employer-billing'), newSince: LAST_WEEK_TAGGED_AT, icon: Briefcase, keywords: ['company code', 'employer pays', 'corporate', 'balance', 'top up', 'statement', 'rehabify for work'] },
       { title: 'Employer outreach', href: a('/employer-outreach'), icon: Factory, keywords: ['rehabify for work', 'employers', 'companies', 'hr', 'hse', 'leads', 'pipeline', 'corporate', 'sales'] },
+      { title: 'HMO outreach', href: a('/hmo-outreach'), icon: Landmark, newSince: '2026-12-25T09:00:00Z', keywords: ['hmo', 'health insurance', 'insurer', 'nhia', 'rehabify care', 'leads', 'pipeline', 'campaign', 'cold email', 'sales'] },
       { title: 'Contracts', href: a('/partner-contracts'), icon: FileSignature, keywords: ['commercial terms', 'pricing'] },
       { title: 'Partner payouts', href: a('/partnerships?tab=bulk_payouts'), icon: Banknote, keywords: ['settlements', 'monthly'] },
       { title: 'AwaDoc', href: a('/awadoc'), icon: Globe, keywords: ['integration', 'webhooks'] },

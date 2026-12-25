@@ -13,6 +13,7 @@ import { format } from "date-fns";
 import { ChevronDown, ChevronUp } from "@/components/icons";
 import { InfoTip, StatTile, cardClass } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
+import type { OutreachList } from "@/lib/employerOutreach";
 
 export type Audience = "clinic" | "employer";
 
@@ -223,7 +224,7 @@ export function DailyLimitTip({
         emails in its own working hours. Change the hours under Sender on Clinic outreach. A new mailbox that sends a lot at once
         lands in spam, so it starts slowly.
       </p>
-      <p>Clinic and employer emails share this one limit.</p>
+      <p>Clinic, employer and HMO emails share this one limit.</p>
       <p className="font-medium text-rh-ink dark:text-white">{todayLine(today, sendingOn, audience, hours)}</p>
     </InfoTip>
   );
@@ -280,7 +281,7 @@ const GUIDE_STEPS: Record<Audience, { title: string; text: ReactNode }[]> = {
           <Link href="/dashboard/admin/outreach" className="underline underline-offset-2">
             Clinic outreach
           </Link>
-          , and the switch lives there. The name and signature companies see are under Sender on the Sequences tab.
+          , and the switch lives there. The name and signature they see are under Sender on the Sequences tab.
         </>
       ),
     },
@@ -291,12 +292,23 @@ const GUIDE_STEPS: Record<Audience, { title: string; text: ReactNode }[]> = {
   ],
 };
 
+/** HMO outreach: the employer steps, with the two that differ in its own words. */
+const HMO_GUIDE_STEPS = GUIDE_STEPS.employer.map((step, i) =>
+  i === 0
+    ? { title: "Find HMOs", text: "Search a city on the HMOs tab, then use Find people for their medical, provider network and claims leads." }
+    : i === 1
+      ? { ...step, text: "Each HMO's website is read for emails and phone numbers. A person's email is only kept when a public page shows it." }
+      : i === 2
+        ? { ...step, text: "Tick HMOs and press Add to sequence. A sequence is a first email plus follow-ups a few days apart (Sequences tab)." }
+        : step
+);
+
 /**
  * "How outreach works" at the top of each page. Open until someone hides it; the choice is
  * remembered in this browser only (and the card simply stays open where storage is blocked).
  */
-export function OutreachGuide({ audience, onShowSent }: { audience: Audience; onShowSent?: () => void }) {
-  const storageKey = `rh-admin-outreach-guide-${audience}`;
+export function OutreachGuide({ audience, list, onShowSent }: { audience: Audience; list?: OutreachList; onShowSent?: () => void }) {
+  const storageKey = `rh-admin-outreach-guide-${list ?? audience}`;
   const bodyId = useId();
   const [open, setOpen] = useState(true);
   useEffect(() => {
@@ -328,7 +340,7 @@ export function OutreachGuide({ audience, onShowSent }: { audience: Audience; on
         <span className="min-w-0">
           <span className="block text-[15px] font-semibold tracking-tight text-rh-ink dark:text-white">How outreach works</span>
           <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-            Five steps, from finding {audience === "clinic" ? "clinics" : "companies"} to their replies.
+            Five steps, from finding {audience === "clinic" ? "clinics" : list === "hmo" ? "HMOs" : "companies"} to their replies.
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -339,7 +351,7 @@ export function OutreachGuide({ audience, onShowSent }: { audience: Audience; on
       {open && (
         <div id={bodyId} className="space-y-4 px-5 pb-5">
           <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {GUIDE_STEPS[audience].map((step, i) => (
+            {(list === "hmo" ? HMO_GUIDE_STEPS : GUIDE_STEPS[audience]).map((step, i) => (
               <li key={step.title} className="rounded-xl bg-rh-canvas p-3.5 dark:bg-white/[0.04]">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rh-lime text-xs font-semibold text-rh-ink">{i + 1}</span>
                 <p className="mt-2 text-sm font-semibold text-rh-ink dark:text-white">{step.title}</p>

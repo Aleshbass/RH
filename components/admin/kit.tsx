@@ -23,6 +23,12 @@ export const primaryButtonClass =
 export const softButtonClass =
   'rounded-xl border-0 bg-rh-honeydew text-rh-ink hover:bg-[#e2f7d8] active:scale-[0.98] transition dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.1]'
 
+const PLAIN_BUTTON =
+  'inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-lime disabled:pointer-events-none disabled:opacity-50'
+/** The two above for a plain <button>, which has no layout of its own (<Button> brings it). */
+export const plainPrimaryButtonClass = `${PLAIN_BUTTON} ${primaryButtonClass}`
+export const plainSoftButtonClass = `${PLAIN_BUTTON} ${softButtonClass}`
+
 export const cardClass =
   'rounded-2xl border border-black/[0.04] bg-white shadow-soft dark:border-white/[0.06] dark:bg-rh-ink-2 dark:shadow-none'
 

@@ -25,12 +25,12 @@ type SentOutcome = "no_answer" | "followed_up" | "bounced" | "replied" | "not_in
  * this way may not show in Zoho's Sent folder, so this list is the record.
  */
 export const adminSentEmails = query({
-  args: { audience: v.union(v.literal("clinic"), v.literal("employer")) },
+  args: { audience: v.union(v.literal("clinic"), v.literal("employer")), list: v.optional(v.literal("hmo")) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, "outreachSent:adminSentEmails");
     const audience: Audience = args.audience;
     const sequences = (await ctx.db.query("outreachSequences").order("desc").take(200)).filter((q) =>
-      audience === "employer" ? !isClinicSequence(q) : isClinicSequence(q)
+      audience === "employer" ? !isClinicSequence(q) && q.list === args.list : isClinicSequence(q)
     );
     // Each sequence's newest emails, then the newest of them all. Every email newer than one shown
     // (same sequence) is shown too, so "followed up" below always sees the next email.
@@ -92,7 +92,7 @@ export const adminSentEmails = query({
         leadId: m.leadId,
         sentAt: m.sentAt,
         day: m.day,
-        name: lead?.name ?? (audience === "employer" ? "Removed company" : "Removed clinic"),
+        name: lead?.name ?? (args.list === "hmo" ? "Removed HMO" : audience === "employer" ? "Removed company" : "Removed clinic"),
         city: lead?.city ?? "",
         address: lead?.address ?? null,
         phone: lead?.phone ?? null,

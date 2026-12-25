@@ -33,6 +33,8 @@ export {
   listRowClass,
   Panel,
   PageHeader,
+  plainPrimaryButtonClass,
+  plainSoftButtonClass,
   primaryButtonClass,
   softButtonClass,
   StatTile,

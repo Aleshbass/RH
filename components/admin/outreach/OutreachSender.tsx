@@ -38,8 +38,8 @@ import {
   fieldClass,
   textareaFieldClass,
   checkboxClass,
-  primaryButtonClass,
-  softButtonClass,
+  plainPrimaryButtonClass as primaryButtonClass,
+  plainSoftButtonClass as softButtonClass,
 } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
 import {

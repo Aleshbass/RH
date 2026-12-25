@@ -15,6 +15,7 @@ import { ChevronDown, ChevronUp, Globe, MapPin, Phone, Send } from "@/components
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, FilterChips, Panel, StatusBadge } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
+import type { OutreachList } from "@/lib/employerOutreach";
 import { dayName, inboxLabel, type Audience } from "./OutreachHelp";
 
 type Outcome = "no_answer" | "followed_up" | "bounced" | "replied" | "not_interested" | "asked_to_stop" | "removed";
@@ -45,7 +46,7 @@ type SentRow = {
 type SentData = { rows: SentRow[]; capped: boolean; limit: number };
 
 // Plain reference: the generated `api` type is at TypeScript's depth limit (TS2589)
-const sentRef = makeFunctionReference<"query", { audience: Audience }, SentData>("outreachSent:adminSentEmails");
+const sentRef = makeFunctionReference<"query", { audience: Audience; list?: OutreachList }, SentData>("outreachSent:adminSentEmails");
 
 const OUTCOME: Record<Outcome, { label: string; tone: "green" | "teal" | "amber" | "red" | "neutral" }> = {
   no_answer: { label: "No answer yet", tone: "neutral" },
@@ -69,11 +70,12 @@ const shortDay = (day: string) => format(new Date(`${day}T12:00:00Z`), "d MMM");
 
 const emailNumber = (r: SentRow) => `Email ${r.step + 1} of ${r.steps}${r.step > 0 ? " (follow-up)" : ""}`;
 
-export function SentEmails({ audience, onOpenLead }: { audience: Audience; onOpenLead?: (leadId: string) => void }) {
-  const data = useQuery(sentRef, { audience });
+export function SentEmails({ audience, list, onOpenLead }: { audience: Audience; list?: OutreachList; onOpenLead?: (leadId: string) => void }) {
+  const data = useQuery(sentRef, { audience, list });
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const clinic = audience === "clinic";
+  const many = clinic ? "clinics" : list === "hmo" ? "HMOs" : "companies";
 
   const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const groups = useMemo(() => {
@@ -97,11 +99,11 @@ export function SentEmails({ audience, onOpenLead }: { audience: Audience; onOpe
   return (
     <Panel
       title="Sent emails"
-      description={`Every email Rehabify sent to ${clinic ? "clinics" : "companies"} from hello@, newest first, and what happened since.`}
+      description={`Every email Rehabify sent to ${many} from hello@, newest first, and what happened since.`}
       info={
         <>
           <p>
-            Only Rehabify&apos;s outreach emails to {clinic ? "clinics" : "companies"} are listed here. They may not show in Zoho&apos;s Sent
+            Only Rehabify&apos;s outreach emails to {many} are listed here. They may not show in Zoho&apos;s Sent
             folder, so this list is the record.
           </p>
           <p>Emails from a warm-up tool such as TrulyInbox are never listed: they aren&apos;t ours.</p>

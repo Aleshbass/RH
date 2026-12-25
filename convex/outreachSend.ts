@@ -49,7 +49,7 @@ import {
   patchPerson,
   stopEnrollment,
 } from "./helpers/outreachShared";
-import { STAGE_LABEL, emailSendable, firstNameOf, stageStopsEmails } from "../lib/employerOutreach";
+import { STAGE_LABEL, emailSendable, firstNameOf, stageStopsEmails, type OutreachList } from "../lib/employerOutreach";
 
 const sendOneRef = makeFunctionReference<"action", { enrollmentId: Id<"outreachEnrollments"> }, null>("actions/outreachMail:sendOne");
 
@@ -124,10 +124,19 @@ async function zonesInUse(ctx: Ctx, s: ReturnType<typeof withDefaults>) {
 
 /**
  * The name an email comes from and how it's signed. Employer emails use Employer outreach's own
- * sender where one is saved (employerOutreach.ts adminSaveSender), and the clinic one otherwise.
+ * sender where one is saved (employerOutreach.ts adminSaveSender), HMO emails theirs, and the
+ * clinic one otherwise.
  */
-function signedAs(row: Settings | null, audience: Doc<"outreachSequences">["audience"]) {
+function signedAs(row: Settings | null, audience: Doc<"outreachSequences">["audience"], list?: OutreachList) {
   const s = withDefaults(row);
+  if (audience === "employer" && list === "hmo") {
+    return {
+      fromName: row?.hmoFromName ?? s.fromName,
+      signature: row?.hmoSignature ?? s.signature.replace("/platform/clinics", "/organisations/hmos"),
+      optOut: row?.hmoOptOut ?? s.optOut,
+      own: Boolean(row?.hmoFromName || row?.hmoSignature !== undefined || row?.hmoOptOut),
+    };
+  }
   if (audience !== "employer") return { fromName: s.fromName, signature: s.signature, optOut: s.optOut, own: false };
   return {
     fromName: row?.employerFromName ?? s.fromName,
@@ -147,8 +156,13 @@ async function patchSettings(ctx: MutationCtx, patch: Partial<Settings>) {
 export async function saveEmployerSender(
   ctx: MutationCtx,
   sender: { fromName: string; signature: string; optOut: string } | null,
-  userId: Id<"users">
+  userId: Id<"users">,
+  list?: OutreachList
 ) {
+  if (list === "hmo") {
+    await patchSettings(ctx, { hmoFromName: sender?.fromName, hmoSignature: sender?.signature, hmoOptOut: sender?.optOut, updatedBy: userId });
+    return;
+  }
   await patchSettings(
     ctx,
     sender
@@ -233,7 +247,7 @@ export const tick = internalMutation({
       const lead = await ctx.db.get(e.leadId);
       const closed = e.contactId ? CLOSED_FOR_PERSON : CLOSED_LEAD;
       if (!lead || closed.has(lead.status)) {
-        const what = lead?.kind === "employer" ? "company" : "clinic";
+        const what = lead?.kind === "employer" ? (lead.sector === "hmo" ? "HMO" : "company") : "clinic";
         await stopEnrollment(ctx, e, "stopped", lead ? `The ${what} was marked ${lead.status.replace(/_/g, " ")}` : "The clinic was removed");
         continue;
       }
@@ -282,7 +296,7 @@ export const loadForSend = internalQuery({
     const step = seq.steps[e.nextStep];
     if (!step) return { ok: false as const, reason: "no step" };
     const row = await settingsRow(ctx);
-    const s = signedAs(row, seq.audience);
+    const s = signedAs(row, seq.audience, seq.list);
     // Abroad: the business address goes under the email (the schedule waits until it's set)
     const postalAddress = e.timeZone ? withDefaults(row).postalAddress : "";
     if (e.timeZone && !postalAddress.trim()) return { ok: false as const, reason: "no business address" };
@@ -518,11 +532,11 @@ export const recordInboxError = internalMutation({
  * page), today's emails against the one daily cap both lists share, and the name and signature
  * companies see (their own, or the clinic one until Employer outreach saves its own).
  */
-export async function senderSummary(ctx: QueryCtx) {
+export async function senderSummary(ctx: QueryCtx, list?: OutreachList) {
   const now = Date.now();
   const row = await settingsRow(ctx);
   const s = withDefaults(row);
-  const employer = signedAs(row, "employer");
+  const employer = signedAs(row, "employer", list);
   const clock = lagosClock(now);
   return {
     configured: Boolean(process.env.OUTREACH_SMTP_USER && process.env.OUTREACH_SMTP_PASS),
@@ -833,7 +847,8 @@ export async function saveSequence(
     steps: { subject: string; body: string; waitDays: number }[];
     status: Doc<"outreachSequences">["status"];
   },
-  audience: "clinic" | "employer"
+  audience: "clinic" | "employer",
+  list?: OutreachList
 ): Promise<Id<"outreachSequences">> {
   const employer = audience === "employer";
   const name = args.name.trim().slice(0, 80);
@@ -860,12 +875,16 @@ export async function saveSequence(
     if ((seq.audience === "employer") !== employer) {
       throw new ConvexError(employer ? "That's a clinic sequence: edit it in Clinic outreach." : "That's an employer sequence: edit it in Employer outreach.");
     }
+    if (seq.list !== list) {
+      throw new ConvexError(seq.list === "hmo" ? "That's an HMO sequence: edit it in HMO outreach." : "That's an employer sequence: edit it in Employer outreach.");
+    }
     await ctx.db.patch(seq._id, { name, steps, status: args.status, updatedAt: now });
     // Clinics already past the last step are done; a step added later doesn't reopen them
     return seq._id;
   }
   return await ctx.db.insert("outreachSequences", {
     ...(employer ? { audience: "employer" as const } : {}),
+    ...(employer && list ? { list } : {}),
     name,
     steps,
     status: args.status,
@@ -976,9 +995,9 @@ export const testPayload = internalQuery({
     if (!seq) throw new ConvexError("That sequence isn't there any more.");
     const lead = args.leadId ? await ctx.db.get(args.leadId) : null;
     const row = await settingsRow(ctx);
-    const s = signedAs(row, seq.audience);
+    const s = signedAs(row, seq.audience, seq.list);
     // Employer sequences greet a sample person; clinic ones never use {first_name} or {company}
-    const sample = seq.audience === "employer" ? "Your Company" : "Your Clinic Name";
+    const sample = seq.list === "hmo" ? "Your HMO" : seq.audience === "employer" ? "Your Company" : "Your Clinic Name";
     const country = canonicalCountry(lead?.country ?? args.country);
     const abroad = seq.audience !== "employer" && !isHomeCountry(country);
     const sampleCity = findOutreachCountry(country)?.cities[0]?.name ?? (abroad ? "your city" : "Lagos");

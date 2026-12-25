@@ -32,10 +32,25 @@ export const EMPLOYER_SECTORS: readonly EmployerSector[] = [
   { key: "other", label: "Other (type your own)", queries: [] },
 ];
 
-export const SECTOR_LABEL: Record<string, string> = Object.fromEntries(EMPLOYER_SECTORS.map((s) => [s.key, s.label]));
+/**
+ * HMO outreach (owner, 25 Dec 2026): HMOs and health insurers live in the same pipeline as
+ * companies, under this sector, with their own page, sequences and signature. Every list, sequence
+ * and export is one or the other, so an HMO never gets a Rehabify for Work email or the reverse.
+ */
+export const HMO_SECTOR = "hmo";
+export type OutreachList = "hmo" | undefined;
+export const inOutreachList = (sector: string | null | undefined, list: OutreachList) => (sector === HMO_SECTOR) === (list === "hmo");
+
+const HMO_ENTRY: EmployerSector = {
+  key: HMO_SECTOR,
+  label: "HMOs and health insurers",
+  queries: ["HMO", "health maintenance organisation", "health insurance company"],
+};
+
+export const SECTOR_LABEL: Record<string, string> = Object.fromEntries([...EMPLOYER_SECTORS, HMO_ENTRY].map((s) => [s.key, s.label]));
 
 export function sectorByKey(key: string): EmployerSector | undefined {
-  return EMPLOYER_SECTORS.find((s) => s.key === key);
+  return key === HMO_SECTOR ? HMO_ENTRY : EMPLOYER_SECTORS.find((s) => s.key === key);
 }
 
 /** The most sectors one "Find companies" run searches (each one costs searches) */
@@ -116,6 +131,8 @@ export function roleGroupOf(role: string | undefined): RoleGroup {
   if (/\b(hr|human resources?|human capital|people|talent|personnel|recruit\w*|culture)\b/.test(r)) return "hr";
   // "Admin Manager" in a Nigerian company usually runs facilities and staff welfare
   if (/\b(operations?|operating|ops|coo|plant|facility|facilities|fleet|logistics|warehouse|production|supply chain|admin|administration|administrative)\b/.test(r)) return "operations";
+  // At an HMO: the provider network, claims and medical services teams
+  if (/\b(provider (relations?|network|management|services|affairs)|claims|medical services|utili[sz]ation|case management|benefits?)\b/.test(r)) return "operations";
   if (/\b(ceo|md|managing director|chief|director|founder|co founder|president|general manager|gm|country manager|executive)\b/.test(r)) return "leadership";
   return "other";
 }

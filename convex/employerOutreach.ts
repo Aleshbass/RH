@@ -15,6 +15,8 @@
  *  - Emails go through the clinic outreach sender (outreachSend.ts): the same inbox, weekday
  *    window and daily cap, employer sequences only, to a company's own address or named people.
  *    The name, signature and "reply stop" line can be Employer outreach's own (adminSaveSender).
+ *  - HMO outreach (owner, 25 Dec 2026) is this same pipeline for HMOs and health insurers: sector
+ *    "hmo", its own page, sequences (list "hmo") and signature (lib/employerOutreach.ts HMO_SECTOR).
  *  - A pilot request on /platform/employers joins the pipeline at "Replied" (pilotToPipeline).
  */
 import { ConvexError, v } from "convex/values";
@@ -38,13 +40,15 @@ import {
   type Candidate,
 } from "./outreach";
 import {
-  EMPLOYER_SECTORS,
+  HMO_SECTOR,
   MAX_PEOPLE_RUN,
   MAX_SECTORS_PER_RUN,
   PEOPLE_SEARCH_COOLDOWN_MS,
+  SECTOR_LABEL,
   STAGE_LABEL,
   canAutoAdvance,
   emailSendable,
+  inOutreachList,
   roleGroupOf,
   sectorByKey,
   stageStopsEmails,
@@ -99,7 +103,7 @@ const logSearchesRef = makeFunctionReference<
 const peopleLeadRef = makeFunctionReference<
   "query",
   { leadId: Id<"outreachLeads"> },
-  { name: string; city: string; country: string | null; website: string | null; domain: string | null } | null
+  { name: string; city: string; country: string | null; website: string | null; domain: string | null; hmo: boolean } | null
 >("employerOutreach:leadForPeople");
 const savePeopleRef = makeFunctionReference<
   "mutation",
@@ -193,10 +197,11 @@ async function placesForSector(key: string, other: string | undefined, city: str
 }
 
 async function aiForSector(ctx: AiTrack["ctx"], key: string, other: string | undefined, city: string, country: string): Promise<CompanyCandidate[]> {
-  const what = key === "other" ? `companies matching "${other}"` : `companies in the ${sectorByKey(key)?.label.toLowerCase() ?? key} sector`;
+  const what = key === HMO_SECTOR ? "health maintenance organisations (HMOs) and health insurance companies" : key === "other" ? `companies matching "${other}"` : `companies in the ${sectorByKey(key)?.label.toLowerCase() ?? key} sector`;
   const input = [
     `Find ${what} with offices or operations in ${city}, ${country}.`,
     "Search the web: company websites, business directories, news and search results. Do not open or scrape LinkedIn pages.",
+    ...(key === HMO_SECTOR ? ["Include the ones on the health insurance regulator's published list (in Nigeria: the NHIA's accredited HMOs). Leave out hospitals, clinics, brokers and government schemes."] : []),
     "For each company give: name, address (its office in that city), phone, email (a general company email such as info@ or hr@), website, staff_size (the approximate number of employees as published, e.g. \"200-500\"), linkedin_url (the company's LinkedIn page, only if it appears in your search results), and source_url (the page where you found its details).",
     "Only include an email, phone or staff size you actually saw published for that company. Never guess or build one; use null instead.",
     "Only real companies that operate in that city. No guessing.",
@@ -347,6 +352,10 @@ export const upsertCompanies = internalMutation({
         if (!existing.website && c.website) Object.assign(patch, { website: c.website, domain, crawlStatus: "pending" as const });
         if (!existing.placeId && c.placeId) Object.assign(patch, { placeId: c.placeId, mapsUrl: c.mapsUrl, rating: c.rating, reviews: c.reviews });
         if (!existing.sector) patch.sector = c.sector;
+        // An HMO found earlier as an insurer or employer moves to HMO outreach, unless it's been emailed
+        else if (c.sector === HMO_SECTOR && existing.sector !== HMO_SECTOR && !canAutoAdvance("contacts_found", existing.stage ?? "found") &&
+          !(await ctx.db.query("outreachEnrollments").withIndex("by_lead", (q) => q.eq("leadId", existing._id)).first())
+        ) patch.sector = HMO_SECTOR;
         if (!existing.staffSize && c.staffSize) patch.staffSize = c.staffSize;
         if (!existing.linkedinUrl && c.linkedinUrl) patch.linkedinUrl = c.linkedinUrl;
         if (!existing.email && email && !(await emailDoNotContact(ctx, email))) {
@@ -427,13 +436,17 @@ export const logSearches = internalMutation({
 // ─── Finding people ──────────────────────────────────────────────────────────
 
 /** The AI web search for the people who decide on staff health at one company, filtered hard. */
-async function findPeopleAt(ctx: AiTrack["ctx"], by: Id<"users">, lead: { name: string; city: string; country: string | null; website: string | null; domain: string | null }): Promise<FoundPerson[]> {
+async function findPeopleAt(ctx: AiTrack["ctx"], by: Id<"users">, lead: { name: string; city: string; country: string | null; website: string | null; domain: string | null; hmo: boolean }): Promise<FoundPerson[]> {
   const where = [lead.city, lead.country ?? "Nigeria"].filter(Boolean).join(", ");
   const input = [
-    `Find the people who decide on staff health and welfare at ${lead.name}${lead.website ? ` (${lead.website})` : ""}${where ? `, ${where}` : ""}:`,
-    "- the HR manager, Head of HR or Head of People",
-    "- the Head of Operations",
-    "- the HSE or Health and Safety officer or manager",
+    `Find the people who decide on ${lead.hmo ? "care providers and member services" : "staff health and welfare"} at ${lead.name}${lead.website ? ` (${lead.website})` : ""}${where ? `, ${where}` : ""}:`,
+    ...(lead.hmo
+      ? [
+          "- the Medical Director, Chief Medical Officer or Head of Medical Services",
+          "- the head or manager of the provider network (provider relations or provider management)",
+          "- the Head of Operations, Claims, Product or Strategy",
+        ]
+      : ["- the HR manager, Head of HR or Head of People", "- the Head of Operations", "- the HSE or Health and Safety officer or manager"]),
     "If none of these can be found, give one senior leader instead (MD, CEO, General Manager or Country Manager).",
     "Search the web: the company's own website (team, leadership, contact and careers pages), news, press releases, event speaker pages and public directories.",
     "Do not open or scrape LinkedIn pages. Only give a LinkedIn profile link if it appears in your search results.",
@@ -490,7 +503,7 @@ export const leadForPeople = internalQuery({
   handler: async (ctx, args) => {
     const lead = await ctx.db.get(args.leadId);
     if (!lead || lead.kind !== "employer") return null;
-    return { name: lead.name, city: lead.city, country: lead.country ?? null, website: lead.website ?? null, domain: lead.domain ?? null };
+    return { name: lead.name, city: lead.city, country: lead.country ?? null, website: lead.website ?? null, domain: lead.domain ?? null, hmo: lead.sector === HMO_SECTOR };
   },
 });
 
@@ -627,14 +640,15 @@ export const peopleSearchFailed = internalMutation({
 
 /** Every company, the pipeline counts and what the finders can do. Filters run on the page. */
 export const adminCompanies = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { list: v.optional(v.literal("hmo")) },
+  handler: async (ctx, args) => {
     await requireAdmin(ctx, "employerOutreach:adminCompanies");
     const now = Date.now();
-    const leads = await ctx.db
+    const everyLead = await ctx.db
       .query("outreachLeads")
       .withIndex("by_kind_stage", (q) => q.eq("kind", "employer"))
       .take(MAX_COMPANIES);
+    const leads = everyLead.filter((l) => inOutreachList(l.sector, args.list));
     leads.sort((a, b) => b.updatedAt - a.updatedAt);
     const ids = new Set(leads.map((l) => l._id));
     // People per company in one read (the table only holds people at these companies)
@@ -694,13 +708,13 @@ export const adminCompanies = query({
         };
       }),
       total: leads.length,
-      capped: leads.length >= MAX_COMPANIES,
+      capped: everyLead.length >= MAX_COMPANIES,
       counts,
       pipelineValue,
       cities: [...cities.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
       owners: await adminNames(ctx),
       finders: { googlePlaces: Boolean(process.env.GOOGLE_PLACES_API_KEY), aiSearch: Boolean(process.env.OPENAI_API_KEY) },
-      searches: searches.filter((s) => !isRetiredModelError(s.error)).slice(0, 12).map((s) => ({
+      searches: searches.filter((s) => !isRetiredModelError(s.error) && inOutreachList(s.sectors?.[0], args.list)).slice(0, 12).map((s) => ({
         city: s.city,
         sector: s.sectors?.[0] ?? null,
         source: s.source,
@@ -899,7 +913,14 @@ export const adminUpdateCompany = mutation({
       patch.name = name;
     }
     if (args.city !== undefined) patch.city = clean(args.city, 80) ?? "";
-    if (args.sector !== undefined) patch.sector = sectorByKey(args.sector) ? args.sector : undefined;
+    if (args.sector !== undefined) {
+      patch.sector = sectorByKey(args.sector) ? args.sector : undefined;
+      // Between Employer and HMO outreach: not while the other list's emails are still going to them
+      if ((patch.sector === HMO_SECTOR) !== (lead.sector === HMO_SECTOR)) {
+        const rows = await ctx.db.query("outreachEnrollments").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).take(50);
+        if (rows.some((e) => e.status === "active")) throw new ConvexError("Take them out of their email sequence first, then change the sector.");
+      }
+    }
     if (args.staffSize !== undefined) patch.staffSize = clean(args.staffSize, 40);
     if (args.phone !== undefined) patch.phone = clean(args.phone, 40);
     if (args.linkedinUrl !== undefined) {
@@ -1093,10 +1114,10 @@ const stepValidator = v.object({ subject: v.string(), body: v.string(), waitDays
 
 /** Employer sequences, their numbers, the shared sender and the latest replies from companies. */
 export const adminSequences = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { list: v.optional(v.literal("hmo")) },
+  handler: async (ctx, args) => {
     await requireAdmin(ctx, "employerOutreach:adminSequences");
-    const sequences = (await ctx.db.query("outreachSequences").order("desc").take(200)).filter((q) => q.audience === "employer");
+    const sequences = (await ctx.db.query("outreachSequences").order("desc").take(200)).filter((q) => q.audience === "employer" && q.list === args.list);
     const ids = new Set<string>(sequences.map((q) => q._id));
     // Every employer enrollment read below, for the headline numbers (outreachNumbers)
     const everyEnrollment: Doc<"outreachEnrollments">[] = [];
@@ -1112,7 +1133,7 @@ export const adminSequences = query({
       }
       return out;
     };
-    const sender = await senderSummary(ctx);
+    const sender = await senderSummary(ctx, args.list);
     const today = await ctx.db.query("outreachMessages").withIndex("by_day", (q) => q.eq("day", sender.day)).take(1000);
     const sequenceRows = await Promise.all(
       sequences.map(async (q) => ({ _id: q._id, name: q.name, status: q.status, steps: q.steps, updatedAt: q.updatedAt, stats: await stats(q._id) }))
@@ -1145,10 +1166,11 @@ export const adminSaveSequence = mutation({
     name: v.string(),
     steps: v.array(stepValidator),
     status: v.union(v.literal("draft"), v.literal("active"), v.literal("paused")),
+    list: v.optional(v.literal("hmo")),
   },
   handler: async (ctx, args) => {
     const { user } = await requireAdmin(ctx, "employerOutreach:adminSaveSequence");
-    return await saveSequence(ctx, user._id, args, "employer");
+    return await saveSequence(ctx, user._id, args, "employer", args.list);
   },
 });
 
@@ -1163,11 +1185,12 @@ export const adminSaveSender = mutation({
     signature: v.optional(v.string()),
     optOut: v.optional(v.string()),
     useClinic: v.optional(v.boolean()),
+    list: v.optional(v.literal("hmo")),
   },
   handler: async (ctx, args) => {
     const { user } = await requireAdmin(ctx, "employerOutreach:adminSaveSender");
     if (args.useClinic) {
-      await saveEmployerSender(ctx, null, user._id);
+      await saveEmployerSender(ctx, null, user._id, args.list);
       return null;
     }
     const fromName = (args.fromName ?? "").trim().slice(0, 60);
@@ -1175,7 +1198,7 @@ export const adminSaveSender = mutation({
     if (!fromName) throw new ConvexError("Type the name companies see the emails come from.");
     // The law and the inbox providers both expect a way to say no
     if (!optOut) throw new ConvexError("Keep a line telling companies how to stop the emails.");
-    await saveEmployerSender(ctx, { fromName, signature: (args.signature ?? "").trim().slice(0, 500), optOut }, user._id);
+    await saveEmployerSender(ctx, { fromName, signature: (args.signature ?? "").trim().slice(0, 500), optOut }, user._id, args.list);
     return null;
   },
 });
@@ -1197,6 +1220,7 @@ export const adminEnroll = mutation({
     const { user } = await requireAdmin(ctx, "employerOutreach:adminEnroll");
     const seq = await ctx.db.get(args.sequenceId);
     if (!seq || seq.audience !== "employer") throw new ConvexError("Choose an employer sequence.");
+    // An HMO only ever gets HMO emails, and a company only Rehabify for Work ones
     if (!args.companyEmail && !args.people) throw new ConvexError("Choose company emails, named people or both.");
     if (args.leadIds.length > 300) throw new ConvexError("Choose up to 300 companies at a time.");
     const groups = args.roleGroups?.length ? new Set<string>(args.roleGroups) : null;
@@ -1206,7 +1230,7 @@ export const adminEnroll = mutation({
     let companies = 0;
     for (const id of new Set(args.leadIds)) {
       const lead = await ctx.db.get(id);
-      if (!lead || lead.kind !== "employer" || CLOSED_STATUS.has(lead.status) || stageStopsEmails(lead.stage)) {
+      if (!lead || lead.kind !== "employer" || !inOutreachList(lead.sector, seq.list) || CLOSED_STATUS.has(lead.status) || stageStopsEmails(lead.stage)) {
         skipped++;
         continue;
       }
@@ -1265,13 +1289,13 @@ export const adminStopEnrollment = mutation({
 
 /** Companies with their people as CSV rows: one row per person (or one per company without people). */
 export const adminExport = query({
-  args: { leadIds: v.optional(v.array(v.id("outreachLeads"))) },
+  args: { leadIds: v.optional(v.array(v.id("outreachLeads"))), list: v.optional(v.literal("hmo")) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, "employerOutreach:adminExport");
     // Two reads in all (companies, then people), however many companies are chosen
     const chosen = args.leadIds?.length ? new Set<string>(args.leadIds) : null;
     const leads = (await ctx.db.query("outreachLeads").withIndex("by_kind_stage", (q) => q.eq("kind", "employer")).take(MAX_COMPANIES)).filter(
-      (l) => !chosen || chosen.has(l._id)
+      (l) => inOutreachList(l.sector, args.list) && (!chosen || chosen.has(l._id))
     );
     const ids = new Set<string>(leads.map((l) => l._id));
     const peopleByLead = new Map<string, Person[]>();
@@ -1283,7 +1307,7 @@ export const adminExport = query({
     for (const lead of leads) {
       const base = {
         company: lead.name,
-        sector: lead.sector ? (EMPLOYER_SECTORS.find((s) => s.key === lead.sector)?.label ?? lead.sector) : "",
+        sector: lead.sector ? (SECTOR_LABEL[lead.sector] ?? lead.sector) : "",
         city: lead.city,
         staff_size: lead.staffSize ?? "",
         stage: STAGE_LABEL[lead.stage ?? "found"],
