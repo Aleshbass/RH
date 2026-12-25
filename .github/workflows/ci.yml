@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ai-usage-ci]
     # Joy has its own workflow (joy.yml)
     paths-ignore: ['joy/**']
   pull_request:
