@@ -20,7 +20,7 @@ import { requireAdmin } from "./helpers/partnerAccess";
 import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { partnerApprovalStatus } from "./helpers/partnerShared";
 import { isJoyLoginEmail } from "../lib/auth/joyLoginEmail";
-import { MARKETING_SEGMENTS, usesClinicName, type GreetBy, type MarketingSegment } from "../lib/email/marketing";
+import { HEADING_SIZE, MARKETING_SEGMENTS, TEXT_SIZE, cleanSize, usesClinicName, type GreetBy, type MarketingSegment } from "../lib/email/marketing";
 import { bodyHasText, isRichBody } from "../lib/email/richText";
 
 type Recipient = { email: string; name?: string; clinicName?: string };
@@ -34,6 +34,8 @@ type Content = {
   imageUrl?: string;
   imageLinkUrl?: string;
   greetBy?: GreetBy;
+  textSize?: number;
+  headingSize?: number;
 };
 /** The test email and the composer preview name this clinic when an email uses the clinic name */
 const SAMPLE_CLINIC_NAME = "Your Clinic Name";
@@ -61,6 +63,8 @@ const content = {
   imageUrl: v.optional(v.string()),
   imageLinkUrl: v.optional(v.string()),
   greetBy: v.optional(v.union(v.literal("first_name"), v.literal("clinic_name"), v.literal("none"))),
+  textSize: v.optional(v.number()),
+  headingSize: v.optional(v.number()),
 };
 
 // Plain references: these modules aren't in the generated api types until the next codegen
@@ -91,6 +95,8 @@ function cleanContent(args: Content) {
     // Only kept with an image to click
     imageLinkUrl: (clean(args.imageUrl, 500) && clean(args.imageLinkUrl, 500)) || undefined,
     greetBy: args.greetBy && args.greetBy !== "first_name" ? args.greetBy : undefined,
+    textSize: cleanSize(args.textSize, TEXT_SIZE),
+    headingSize: cleanSize(args.headingSize, HEADING_SIZE),
   };
   if (!out.subject || !out.heading || !bodyHasText(out.body)) throw new ConvexError("Add a subject, a heading and a message.");
   if (out.body.length > (isRichBody(out.body) ? 120_000 : 10_000)) throw new ConvexError("The message is too long. Shorten it or split it into two emails.");

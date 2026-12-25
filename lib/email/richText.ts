@@ -134,7 +134,7 @@ function list(node: RichNode, color: string = C.text, nested = false): string {
     .map((li) => `<li style="margin:0 0 8px;padding-left:2px;">${innerBlocks(li.content, color)}</li>`)
     .join("");
   const margin = nested ? "margin:8px 0 0;" : "margin:0 0 18px;";
-  return `<${tag}${start} style="${margin}padding-left:24px;font-family:${FONT};font-size:17px;line-height:1.6;color:${color};">${items}</${tag}>`;
+  return `<${tag}${start} style="${margin}padding-left:24px;font-family:${FONT};font-size:15px;line-height:1.6;color:${color};">${items}</${tag}>`;
 }
 
 function block(node: RichNode): string {
@@ -149,8 +149,8 @@ function block(node: RichNode): string {
       if (!html.trim()) return "";
       const level = Number(node.attrs?.level) === 3 ? 3 : 2;
       return level === 2
-        ? `<h2 style="margin:28px 0 12px;font-family:${FONT};font-size:21px;line-height:1.3;font-weight:700;color:${C.ink};">${html}</h2>`
-        : `<h3 style="margin:22px 0 10px;font-family:${FONT};font-size:18px;line-height:1.35;font-weight:700;color:${C.ink};">${html}</h3>`;
+        ? `<h2 style="margin:28px 0 12px;font-family:${FONT};font-size:18px;line-height:1.3;font-weight:700;color:${C.ink};">${html}</h2>`
+        : `<h3 style="margin:22px 0 10px;font-family:${FONT};font-size:16px;line-height:1.35;font-weight:700;color:${C.ink};">${html}</h3>`;
     }
     case "bulletList":
     case "orderedList":
@@ -158,7 +158,7 @@ function block(node: RichNode): string {
     case "blockquote": {
       const html = innerBlocks(node.content, C.ink);
       if (!html.trim()) return "";
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td style="border-left:4px solid ${C.lime};padding:4px 0 4px 18px;font-family:${FONT};font-size:18px;line-height:1.6;font-style:italic;color:${C.ink};">${html}</td></tr></table>`;
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td style="border-left:4px solid ${C.lime};padding:4px 0 4px 18px;font-family:${FONT};font-size:15px;line-height:1.6;font-style:italic;color:${C.ink};">${html}</td></tr></table>`;
     }
     case "image": {
       const src = safeImageSrc(node.attrs?.src);

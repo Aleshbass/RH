@@ -18,7 +18,30 @@ export type MarketingContent = {
   imageLinkUrl?: string;
   /** Who "Hello …," names: the person's first name (the default), their clinic's name, or nobody */
   greetBy?: GreetBy;
+  /** Message and heading sizes in px, when the admin changed them (TEXT_SIZE, HEADING_SIZE) */
+  textSize?: number;
+  headingSize?: number;
 };
+
+type SizeRule = { min: number; max: number; usual: number; good: [number, number]; tooBig: number };
+/** `good` reads well on phones and computers; from `tooBig` up it shouts. */
+export const TEXT_SIZE: SizeRule = { min: 11, max: 24, usual: 15, good: [14, 16], tooBig: 18 };
+export const HEADING_SIZE: SizeRule = { min: 16, max: 44, usual: 26, good: [20, 30], tooBig: 35 };
+
+/** What the composer says about a size. */
+export function sizeAdvice(px: number, rule: SizeRule): { level: "good" | "careful" | "bad"; text: string } {
+  if (px < rule.good[0]) return { level: "bad", text: "Too small: hard to read, especially on a phone." };
+  if (px <= rule.good[1]) return { level: "good", text: "Good size: easy to read on phones and computers." };
+  if (px < rule.tooBig) return { level: "careful", text: "A little big." };
+  return { level: "bad", text: "Too big: people will scroll a lot on a phone." };
+}
+
+/** A saved size: whole px inside the slider's range, or nothing when it's the usual one. */
+export function cleanSize(px: number | undefined, rule: SizeRule): number | undefined {
+  if (px === undefined || !Number.isFinite(px)) return undefined;
+  const size = Math.round(Math.min(rule.max, Math.max(rule.min, px)));
+  return size === rule.usual ? undefined : size;
+}
 
 export type GreetBy = "first_name" | "clinic_name" | "none";
 
@@ -90,10 +113,17 @@ function renderMarketingHtml(content: MarketingContent, opts: { greetingName?: s
       : "";
   const hello = opts.greetingName ? greeting(escapeEmailText(opts.greetingName)) : "";
 
+  // Headings, lists and quotes in the message grow and shrink with its text
+  const textSize = cleanSize(content.textSize, TEXT_SIZE);
+  const resized = (html: string) =>
+    textSize ? html.replace(/font-size:(\d+)px/g, (all, px) => (Number(px) < 8 ? all : `font-size:${Math.round((Number(px) * textSize) / TEXT_SIZE.usual)}px`)) : html;
+
   return renderEmail({
     title: escapeEmailText(content.heading),
+    titleSize: cleanSize(content.headingSize, HEADING_SIZE),
+    textSize,
     preheader: content.previewText?.trim() || content.heading,
-    body: image + hello + paragraphs + cta,
+    body: image + resized(hello + paragraphs) + cta,
     safetyNote: false,
     footerNote: opts.unsubscribeUrl
       ? `You're receiving this because you're part of the Rehabify community. <a href="${escapeEmailText(opts.unsubscribeUrl)}" style="color:#ffffff;text-decoration:underline;">Unsubscribe</a>`

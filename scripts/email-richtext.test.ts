@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { escapeEmailText, paragraph } from '../lib/email/layout'
-import { renderMarketingEmail } from '../lib/email/marketing'
+import { HEADING_SIZE, TEXT_SIZE, cleanSize, renderMarketingEmail, sizeAdvice } from '../lib/email/marketing'
 import { bodyHasText, bodyPlainText, isRichBody, plainTextToDoc, renderEmailBody, type RichNode } from '../lib/email/richText'
 
 let passed = 0
@@ -103,6 +103,19 @@ test('the full email keeps the greeting, button and unsubscribe around rich text
   assert.match(html, /<strong style="[^"]+">Hello world<\/strong>/)
   assert.ok(html.includes('>Book<'))
   assert.ok(html.includes('Unsubscribe'))
+})
+
+test('message and heading sizes: usual by default, scaled together, clamped, with advice', () => {
+  const c = { subject: 's', heading: 'H', body: 'Words here' }
+  const usual = renderMarketingEmail(c, { greetingName: 'Ada' })
+  assert.ok(usual.includes(paragraph('Words here')) && usual.includes('font-size:26px'))
+  assert.equal(renderMarketingEmail({ ...c, textSize: 15, headingSize: 26 }, { greetingName: 'Ada' }), usual)
+  const big = renderMarketingEmail({ ...c, textSize: 20, headingSize: 40 }, { greetingName: 'Ada' })
+  assert.ok(big.includes(paragraph('Words here', { size: 20 })) && big.includes('font-size:40px') && big.includes('.rh-title { font-size:34px'))
+  assert.equal(cleanSize(999, TEXT_SIZE), TEXT_SIZE.max)
+  assert.equal(cleanSize(NaN, TEXT_SIZE), undefined)
+  assert.deepEqual([12, 15, 17, 20].map((n) => sizeAdvice(n, TEXT_SIZE).level), ['bad', 'good', 'careful', 'bad'])
+  assert.deepEqual([18, 26, 32, 40].map((n) => sizeAdvice(n, HEADING_SIZE).level), ['bad', 'good', 'careful', 'bad'])
 })
 
 console.log(`\n${passed} passed`)

@@ -75,6 +75,8 @@ function contentOf(c: Doc<"marketingCampaigns">): MarketingContent {
     imageUrl: c.imageUrl,
     imageLinkUrl: c.imageLinkUrl,
     greetBy: c.greetBy,
+    textSize: c.textSize,
+    headingSize: c.headingSize,
   };
 }
 
@@ -180,6 +182,8 @@ export const sendTest = internalAction({
     imageUrl: v.optional(v.string()),
     imageLinkUrl: v.optional(v.string()),
     greetBy: v.optional(v.union(v.literal("first_name"), v.literal("clinic_name"), v.literal("none"))),
+    textSize: v.optional(v.number()),
+    headingSize: v.optional(v.number()),
   },
   handler: async (_ctx, args) => {
     const { to, name, clinicName, ...content } = args;

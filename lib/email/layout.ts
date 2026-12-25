@@ -69,7 +69,7 @@ export function escapeEmailText(value: unknown): string {
 // ── Blocks ────────────────────────────────────────────────────────────────────
 
 export function paragraph(html: string, opts: { muted?: boolean; size?: number; center?: boolean } = {}): string {
-  const size = opts.size ?? 17;
+  const size = opts.size ?? 15;
   return `<p style="margin:0 0 18px;font-family:${FONT};font-size:${size}px;line-height:1.65;color:${opts.muted ? C.muted : C.text};${opts.center ? "text-align:center;" : ""}">${html}</p>`;
 }
 
@@ -86,7 +86,7 @@ export function greeting(name?: string): string {
 }
 
 export function heading(html: string): string {
-  return `<h2 style="margin:30px 0 14px;font-family:${FONT};font-size:19px;line-height:1.3;font-weight:700;color:${C.ink};">${html}</h2>`;
+  return `<h2 style="margin:30px 0 14px;font-family:${FONT};font-size:17px;line-height:1.3;font-weight:700;color:${C.ink};">${html}</h2>`;
 }
 
 /** Bulletproof pill button. Primary is lime on ink; secondary is an outline. */
@@ -138,7 +138,7 @@ ${title ? `<div style="margin:0 0 6px;font-family:${FONT};font-size:15px;font-we
 /** A quoted personal note (from a clinic owner, physio, etc.). */
 export function quote(html: string, from?: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 26px;"><tr><td style="padding:4px 0 4px 20px;border-left:3px solid ${C.lime};">
-<div style="font-family:${FONT};font-size:17px;line-height:1.6;font-style:italic;color:${C.ink};">&ldquo;${html}&rdquo;</div>
+<div style="font-family:${FONT};font-size:15px;line-height:1.6;font-style:italic;color:${C.ink};">&ldquo;${html}&rdquo;</div>
 ${from ? `<div style="margin-top:8px;font-family:${FONT};font-size:14px;color:${C.muted};">&mdash; ${from}</div>` : ""}
 </td></tr></table>`;
 }
@@ -166,7 +166,7 @@ export function steps(items: string[]): string {
 }
 
 export function bulletList(items: string[]): string {
-  return `<ul style="margin:0 0 20px;padding-left:22px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.text};">${items.map((i) => `<li style="margin:0 0 6px;">${i}</li>`).join("")}</ul>`;
+  return `<ul style="margin:0 0 20px;padding-left:22px;font-family:${FONT};font-size:15px;line-height:1.6;color:${C.text};">${items.map((i) => `<li style="margin:0 0 6px;">${i}</li>`).join("")}</ul>`;
 }
 
 /** "Button not working?" with the raw link. `url` must already be escaped. */
@@ -204,6 +204,10 @@ export interface EmailLayoutOptions {
   title: string;
   /** Inbox preview line. Plain text. */
   preheader?: string;
+  /** Title size in px on a computer (phones get 85% of it). */
+  titleSize?: number;
+  /** Sign-off size in px, to match a body in another size. */
+  textSize?: number;
   /** Small label above the title. */
   eyebrow?: string;
   tone?: EmailTone;
@@ -222,7 +226,7 @@ export function renderEmail(opts: EmailLayoutOptions): string {
   const signOff =
     opts.signOff === false
       ? ""
-      : `<p style="margin:30px 0 0;font-family:${FONT};font-size:17px;line-height:1.6;color:${C.text};">${opts.signOff ?? `Warmly,<br><strong style="color:${C.ink};">The Rehabify Team</strong>`}</p>`;
+      : `<p style="margin:30px 0 0;font-family:${FONT};font-size:${opts.textSize ?? 15}px;line-height:1.6;color:${C.text};">${opts.signOff ?? `Warmly,<br><strong style="color:${C.ink};">The Rehabify Team</strong>`}</p>`;
   const safety =
     opts.safetyNote === false
       ? ""
@@ -255,7 +259,7 @@ export function renderEmail(opts: EmailLayoutOptions): string {
     .rh-logo { width:250px !important; }
     .rh-card-wrap { padding:0 12px !important; }
     .rh-card { padding:34px 22px 30px !important; }
-    .rh-title { font-size:27px !important; }
+    .rh-title { font-size:${Math.round((opts.titleSize ?? 26) * 0.85)}px !important; }
     .rh-highlight { font-size:28px !important; }
     .rh-footer { padding:30px 24px 40px !important; }
   }
@@ -273,7 +277,7 @@ ${preheader}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff;border-radius:22px;">
         <tr><td class="rh-card" style="padding:46px 42px 38px;">
           ${eyebrow}
-          <h1 class="rh-title" style="margin:0 0 28px;font-family:${FONT};font-size:32px;line-height:1.18;font-weight:800;letter-spacing:-0.02em;color:${C.ink};text-align:center;">${opts.title}</h1>
+          <h1 class="rh-title" style="margin:0 0 28px;font-family:${FONT};font-size:${opts.titleSize ?? 26}px;line-height:1.22;font-weight:800;letter-spacing:-0.02em;color:${C.ink};text-align:center;">${opts.title}</h1>
           ${opts.body}
           ${signOff}
           ${safety}

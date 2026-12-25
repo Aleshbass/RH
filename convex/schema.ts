@@ -5073,6 +5073,8 @@ export default defineSchema({
     unsubscribedCount: v.optional(v.number()),
     // Who "Hello …," names (lib/email/marketing.ts GreetBy); first name when unset
     greetBy: v.optional(v.union(v.literal("first_name"), v.literal("clinic_name"), v.literal("none"))),
+    textSize: v.optional(v.number()), // px, when changed from the usual size (lib/email/marketing.ts)
+    headingSize: v.optional(v.number()),
     // Sent one email at a time through marketingQueue: every campaign since the move to SES (and,
     // before it, groups naming each clinic); older group campaigns were Resend Broadcasts
     oneByOne: v.optional(v.boolean()),

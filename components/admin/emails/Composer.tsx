@@ -11,9 +11,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { cardClass, ConfirmDialog, inputClass, primaryButtonClass, softButtonClass } from '@/components/admin/ui'
 import {
   AUDIENCE_LABEL,
+  HEADING_SIZE,
   MERGE_TAGS,
+  TEXT_SIZE,
+  cleanSize,
   fillMergeTags,
   renderMarketingEmail,
+  sizeAdvice,
   usesClinicName,
   type GreetBy,
   type MarketingAudience,
@@ -54,6 +58,47 @@ function useDebounced<T>(value: T, ms = 250) {
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] : fallback
 
+const ADVICE_TONE = {
+  good: 'text-emerald-700 dark:text-emerald-300',
+  careful: 'text-amber-700 dark:text-amber-300',
+  bad: 'text-red-700 dark:text-red-300',
+} as const
+
+/** A size slider that says when it's too small or too big (owner, 25 Dec 2026). */
+function SizeSlider({ id, label, value, rule, onChange }: { id: string; label: string; value: number | undefined; rule: typeof TEXT_SIZE; onChange: (px: number | undefined) => void }) {
+  const px = value ?? rule.usual
+  const advice = sizeAdvice(px, rule)
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={id} className={labelClass}>{label}</Label>
+        <span className="flex items-center gap-2 text-xs tabular-nums text-neutral-600 dark:text-neutral-300">
+          {px !== rule.usual && (
+            <button type="button" onClick={() => onChange(undefined)} className="font-medium text-rh-ink underline underline-offset-2 dark:text-white">
+              Reset
+            </button>
+          )}
+          {px} px
+        </span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={rule.min}
+        max={rule.max}
+        step={1}
+        value={px}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-describedby={`${id}-advice`}
+        className="h-6 w-full cursor-pointer accent-[#00cd0f]"
+      />
+      <p id={`${id}-advice`} aria-live="polite" className={cn('text-xs font-medium', ADVICE_TONE[advice.level])}>
+        {advice.text}
+      </p>
+    </div>
+  )
+}
+
 export function Composer({ overview, onSent }: { overview: MarketingOverview | undefined; onSent: () => void }) {
   const createCampaign = useMutation(marketingApi.createCampaign)
   const sendTest = useMutation(marketingApi.sendTest)
@@ -89,7 +134,7 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
   const q = useDebounced(search.trim())
   const people = useQuery(marketingApi.findPeople, audience === 'individual' && q.length >= 2 ? { q } : 'skip')
 
-  const set = (key: Exclude<keyof MarketingContent, 'greetBy'>) => (value: string) => setContent((c) => ({ ...c, [key]: value }))
+  const set = (key: Exclude<keyof MarketingContent, 'greetBy' | 'textSize' | 'headingSize'>) => (value: string) => setContent((c) => ({ ...c, [key]: value }))
   // The clinic name is known only for clinics (and for chosen people who own one)
   const clinicNameAllowed = audience === 'clinics' || audience === 'individual'
   const greetBy: GreetBy = content.greetBy === 'clinic_name' && !clinicNameAllowed ? 'first_name' : content.greetBy ?? 'first_name'
@@ -136,6 +181,8 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
     imageUrl: content.imageUrl || undefined,
     imageLinkUrl: (content.imageUrl && content.imageLinkUrl) || undefined,
     ...(greetBy !== 'first_name' ? { greetBy } : {}),
+    textSize: cleanSize(content.textSize, TEXT_SIZE),
+    headingSize: cleanSize(content.headingSize, HEADING_SIZE),
   })
 
   const test = async () => {
@@ -328,6 +375,10 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
               )}
               , and each email gets its own.
             </p>
+          </div>
+          <div className="grid gap-4 rounded-xl bg-rh-canvas p-4 dark:bg-white/[0.04] sm:grid-cols-2">
+            <SizeSlider id="mk-text-size" label="Message size" value={content.textSize} rule={TEXT_SIZE} onChange={(textSize) => setContent((c) => ({ ...c, textSize }))} />
+            <SizeSlider id="mk-heading-size" label="Heading size" value={content.headingSize} rule={HEADING_SIZE} onChange={(headingSize) => setContent((c) => ({ ...c, headingSize }))} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
