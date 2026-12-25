@@ -31,6 +31,7 @@ import { LearnCard, LearnNavRow } from '@/components/learn/LearnCard'
 import { useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
 import { cn } from '@/lib/utils'
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 import { NewTag } from '@/components/common/NewTag'
 import {
   LIMITED_NAV,
@@ -52,17 +53,23 @@ export function PhysioBrand({ className, onBrand = false }: { className?: string
   if (onBrand) {
     return (
       <span className={cn('flex items-center', className)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logos/White%20MainRehabify.svg" alt="Rehabify" className="h-6 w-auto" />
+        <span className="relative block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logos/White%20MainRehabify.svg" alt="Rehabify" className="h-6 w-auto" />
+          <ChristmasHat />
+        </span>
       </span>
     )
   }
   return (
     <span className={cn('flex items-center', className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logos/Ink%20MainRehabify.svg" alt="Rehabify" className="h-6 w-auto dark:hidden" />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logos/White%20MainRehabify.svg" alt="Rehabify" className="hidden h-6 w-auto dark:block" />
+      <span className="relative block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logos/Ink%20MainRehabify.svg" alt="Rehabify" className="h-6 w-auto dark:hidden" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logos/White%20MainRehabify.svg" alt="Rehabify" className="hidden h-6 w-auto dark:block" />
+        <ChristmasHat />
+      </span>
     </span>
   )
 }

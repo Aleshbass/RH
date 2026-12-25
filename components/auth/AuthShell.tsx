@@ -16,6 +16,7 @@ import { EASE } from "./AuthControls";
 import { RehabifyLoader } from "@/components/brand/RehabifyLoader";
 import { LearnThemeRoot } from "@/components/learn/platform/theme";
 import { cn } from "@/lib/utils";
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 
 function BrandPanel({ audience, home }: { audience: AuthAudience; home: string }) {
   const copy = AUTH_COPY[audience].panel;
@@ -41,7 +42,10 @@ function BrandPanel({ audience, home }: { audience: AuthAudience; home: string }
           aria-label="Rehabify Health home"
           className="relative inline-flex w-fit rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         >
-          <Image src="/logos/WhiteGreen MainRehabify.svg" alt="Rehabify Health" width={132} height={36} priority className="h-9 w-auto" />
+          <span className="relative block">
+            <Image src="/logos/WhiteGreen MainRehabify.svg" alt="Rehabify Health" width={132} height={36} priority className="h-9 w-auto" />
+            <ChristmasHat />
+          </span>
         </Link>
 
         <motion.div
@@ -114,7 +118,10 @@ export function AuthShell({
             aria-label="Rehabify Health home"
             className="inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-teal/40"
           >
-            <Image src="/logos/MainRehabify.svg" alt="Rehabify Health" width={118} height={32} priority className="h-[clamp(28px,4.6dvh,32px)] w-auto" />
+            <span className="relative block">
+              <Image src="/logos/MainRehabify.svg" alt="Rehabify Health" width={118} height={32} priority className="h-[clamp(28px,4.6dvh,32px)] w-auto" />
+              <ChristmasHat />
+            </span>
           </Link>
         </header>
 

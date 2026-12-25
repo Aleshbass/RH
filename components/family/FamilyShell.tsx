@@ -21,14 +21,18 @@ import { PatientNotifications, PatientThemeToggle, SoundSwitchRow, topBarButtonC
 import { FamilyHelp } from '@/components/family/FamilyHelp'
 import { AppIconBadge, AppSetupButton, AppSetupPrompt } from '@/components/pwa/AppSetup'
 import { cn } from '@/lib/utils'
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 
 export const FAMILY_HOME = '/dashboard/family'
 
 function Brand() {
   return (
     <span className="flex items-center">
-      <Image src="/logos/Ink%20MainRehabify.svg" alt="Rehabify" width={112} height={24} className="h-6 w-auto dark:hidden" priority unoptimized />
-      <Image src="/logos/White%20MainRehabify.svg" alt="Rehabify" width={112} height={24} className="hidden h-6 w-auto dark:block" priority unoptimized />
+      <span className="relative block">
+        <Image src="/logos/Ink%20MainRehabify.svg" alt="Rehabify" width={112} height={24} className="h-6 w-auto dark:hidden" priority unoptimized />
+        <Image src="/logos/White%20MainRehabify.svg" alt="Rehabify" width={112} height={24} className="hidden h-6 w-auto dark:block" priority unoptimized />
+        <ChristmasHat />
+      </span>
     </span>
   )
 }

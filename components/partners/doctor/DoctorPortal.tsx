@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Home, UserPlus, UserRound, Users, Wallet } from "@/components/icons";
 import { PageSkeleton, primaryButtonClass } from "@/components/physio/ui";
 import { cn } from "@/lib/utils";
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 import { publicAppUrl } from "@/lib/public-app-url";
 import type { PartnerInfo } from "@/components/partners/portal/shared";
 import { doctorRefs } from "./refs";
@@ -101,7 +102,10 @@ export function DoctorPortal({
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link href={publicAppUrl()} className="shrink-0 transition-opacity hover:opacity-80" aria-label="Rehabify Health">
-              <Image src="/logos/MainRehabify.svg" alt="Rehabify Health" width={104} height={28} className="h-6 w-auto sm:h-7" priority />
+              <span className="relative block">
+                <Image src="/logos/MainRehabify.svg" alt="Rehabify Health" width={104} height={28} className="h-6 w-auto sm:h-7" priority />
+                <ChristmasHat />
+              </span>
             </Link>
             <span className="hidden h-5 w-px bg-pt-line-strong sm:block" />
             <span className="hidden truncate text-sm font-medium text-pt-muted sm:block">Referral portal</span>

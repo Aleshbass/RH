@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import NextImage from "next/image";
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 import { useQuery } from "convex/react";
 import { UserButton } from "@clerk/nextjs";
 import { api } from "@/convex/_generated/api";
@@ -132,7 +133,10 @@ export function PartnerDashboard({
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1 sm:flex-initial">
             <Link href="/" className="shrink-0 transition-opacity hover:opacity-85">
-              <NextImage src="/logos/MainRehabify.svg" alt="Rehabify Health" width={100} height={26} className="h-6 sm:h-7 w-auto object-contain" />
+              <span className="relative block">
+                <NextImage src="/logos/MainRehabify.svg" alt="Rehabify Health" width={100} height={26} className="h-6 sm:h-7 w-auto object-contain" />
+                <ChristmasHat />
+              </span>
             </Link>
             <div className="h-5 sm:h-6 w-px bg-rh-ink/15 shrink-0" />
             <div className="flex items-center gap-2 min-w-0">

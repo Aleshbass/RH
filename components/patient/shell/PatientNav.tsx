@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { PatientDrawer, initials } from '@/components/patient/ui'
 import { cn } from '@/lib/utils'
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 import {
   FIND_A_PHYSIO,
   MOBILE_TABS,
@@ -59,8 +60,11 @@ export function PatientBrand({ className }: { className?: string }) {
   }
   return (
     <span className={cn('flex items-center', className)}>
-      <Image src="/logos/Black%20MainRehabify.svg" alt="Rehabify" width={112} height={28} className="h-6 w-auto dark:hidden" priority />
-      <Image src="/logos/White%20MainRehabify.svg" alt="Rehabify" width={112} height={28} className="hidden h-6 w-auto dark:block" priority />
+      <span className="relative block">
+        <Image src="/logos/Black%20MainRehabify.svg" alt="Rehabify" width={112} height={28} className="h-6 w-auto dark:hidden" priority />
+        <Image src="/logos/White%20MainRehabify.svg" alt="Rehabify" width={112} height={28} className="hidden h-6 w-auto dark:block" priority />
+        <ChristmasHat />
+      </span>
     </span>
   )
 }
