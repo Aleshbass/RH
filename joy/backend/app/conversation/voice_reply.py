@@ -20,6 +20,7 @@ import re
 import httpx
 
 from app.config import get_settings
+from app.llm import usage
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +111,8 @@ def _yarngpt(text: str) -> bytes | None:
             logger.warning("joy_voice_reply_yarngpt_no_stream")
             return None
         stream = httpx.get(f"{_YARNGPT}{path}", timeout=45.0, follow_redirects=True)
+        if getattr(stream, "is_error", False):
+            usage.record(provider="yarngpt", model="yarngpt", kind="speak", feature="joy_voice", error=stream)
         if stream.status_code == 402:
             logger.warning("joy_voice_reply_yarngpt_out_of_credit: top up the YarnGPT account")
             return None
@@ -118,12 +121,15 @@ def _yarngpt(text: str) -> bytes | None:
             logger.warning("joy_voice_reply_yarngpt_partial")
             return None
     except httpx.HTTPStatusError as error:
+        if error.request.method == "POST":  # a refused stream was counted above
+            usage.record(provider="yarngpt", model="yarngpt", kind="speak", feature="joy_voice", error=error)
         # The status only: the address holds the ticket
         logger.warning("joy_voice_reply_yarngpt_failed status=%s", error.response.status_code)
         return None
     except Exception as error:
         logger.warning("joy_voice_reply_yarngpt_failed error=%s", type(error).__name__)
         return None
+    usage.record(provider="yarngpt", model="yarngpt", kind="speak", feature="joy_voice", characters=len(text))
     audio = stream.content or b""
     if len(audio) <= 100:
         return None
@@ -155,9 +161,11 @@ def _elevenlabs(text: str, language: str | None) -> bytes | None:
             timeout=45.0,
         )
         response.raise_for_status()
-    except Exception:
+    except Exception as error:
+        usage.record(provider="elevenlabs", model=model, kind="speak", feature="joy_voice", error=error)
         logger.warning("joy_voice_reply_elevenlabs_failed", exc_info=True)
         return None
+    usage.record(provider="elevenlabs", model=model, kind="speak", feature="joy_voice", characters=len(text))
     audio = response.content or b""
     return audio if len(audio) > 100 and audio[:4] == b"OggS" else None
 
@@ -200,9 +208,11 @@ def synthesize(text: str, language: str | None) -> bytes | None:
             timeout=45.0,
         )
         response.raise_for_status()
-    except Exception:
+    except Exception as error:
+        usage.record(provider="openai", model=settings.openai_tts_model, kind="speak", feature="joy_voice", error=error)
         logger.warning("joy_voice_reply_tts_failed", exc_info=True)
         return None
+    usage.record(provider="openai", model=settings.openai_tts_model, kind="speak", feature="joy_voice", characters=len(text))
     audio = response.content or b""
     return audio if len(audio) > 100 else None
 
@@ -236,7 +246,8 @@ def send_voice_reply(phone: str, text: str, language: str | None) -> bool:
     spoken, _ = speakable(_localized(phone, text))
     if len(spoken) < 2:
         return False
-    audio = synthesize(spoken, language)
+    with usage.scope(phone=phone):
+        audio = synthesize(spoken, language)
     media_id = _upload(audio) if audio else None
     if not media_id:
         return False

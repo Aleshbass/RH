@@ -359,6 +359,8 @@ crons.interval("care-clips-poll", { minutes: 2 }, internal.careClipsNode.pollDue
 crons.interval("care-followups-tick", { minutes: 15 }, internal.careFollowUps.tick, {});
 // Rehabify Care: cases nobody picked up by their response time alert the admins (careClinician.ts)
 crons.interval("care-sla-sweep", { minutes: 10 }, internal.careClinician.slaSweep, {});
+// Admin › AI usage: what's left with each AI provider, the forecast and its alerts (aiUsage.ts)
+crons.interval("ai-usage-refresh", { hours: 1 }, internal.aiUsage.refresh, {});
 // Rehabify Care: yesterday's and today's HMO analytics totals (careAnalytics.ts)
 crons.interval("care-metrics-rollup", { hours: 1 }, internal.careAnalytics.rollupRecent, {});
 

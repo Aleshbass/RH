@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.llm import usage
 from app.models.conversation import Conversation, Message
 from app.models.patient import Patient
 from app.models.types import Persona
@@ -84,7 +85,8 @@ def refresh_patient_memory(session: Session, llm, patient: Patient) -> bool:
         return False
     current = (patient.memory_summary or "").strip() or "(nothing yet)"
     try:
-        response = llm.complete(MEMORY_PROMPT, f"CURRENT MEMORY:\n{current}\n\nNEW MESSAGES (oldest first):\n{transcript}")
+        with usage.scope(phone=getattr(patient, "phone_e164", None), feature="joy_memory"):
+            response = llm.complete(MEMORY_PROMPT, f"CURRENT MEMORY:\n{current}\n\nNEW MESSAGES (oldest first):\n{transcript}")
     except Exception:
         logger.warning("joy_memory_refresh_failed", exc_info=True)
         return False  # tried again next run: nothing is marked done

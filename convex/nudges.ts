@@ -29,6 +29,7 @@ import { firstSessionNoteAt } from "./helpers/payoutStage";
 import { practiceZoneForPhysio } from "./helpers/practiceZone";
 import { zonedDateKey, zonedTimeKey } from "./helpers/lagosTime";
 import { callLlmJson, llmKeyPresent, OPENAI_DEFAULT_MODEL } from "./helpers/llm";
+import type { AiTrack } from "./helpers/aiMeter";
 import {
   NUDGE_DEFS,
   NUDGE_KEYS,
@@ -498,7 +499,7 @@ function parseJson(text: string): Record<string, unknown> | null {
  * Writes `count` new versions of one nudge, then keeps only those that pass the code rules and a
  * separate AI reviewer. Returns them with the reviewer's note; nothing is saved here.
  */
-async function writeAndReview(key: NudgeKey, existing: { title: string; body: string; sent: number; opened: number; acted: number }[], count: number) {
+async function writeAndReview(ctx: AiTrack["ctx"], key: NudgeKey, existing: { title: string; body: string; sent: number; opened: number; acted: number }[], count: number) {
   const def = NUDGE_DEFS[key];
   const allowed = def.placeholders.map((p) => `{${p}}`).join(", ");
   const performance = existing.length
@@ -519,7 +520,7 @@ async function writeAndReview(key: NudgeKey, existing: { title: string; body: st
       'Return JSON only: {"versions":[{"title":"...","body":"..."}]}',
     ].join("\n"),
     user: `Existing versions and how they did:\n${performance}`,
-  });
+  }, { ctx, feature: "nudges" });
   const drafts = ((parseJson(writer.text)?.versions as unknown[]) ?? [])
     .map((d) => (d && typeof d === "object" ? { title: String((d as NudgeCopy).title ?? "").trim(), body: String((d as NudgeCopy).body ?? "").trim() } : null))
     .filter((d): d is NudgeCopy => Boolean(d && !checkNudgeCopy(key, d)))
@@ -538,7 +539,7 @@ async function writeAndReview(key: NudgeKey, existing: { title: string; body: st
       'Return JSON only: {"results":[{"index":0,"ok":true,"reason":"short reason"}]} with one result per notification, in order.',
     ].join("\n"),
     user: drafts.map((d, i) => `${i}. Title: ${d.title}\n   Message: ${d.body}`).join("\n"),
-  });
+  }, { ctx, feature: "nudges" });
   const results = (parseJson(reviewer.text)?.results as { index?: number; ok?: boolean; reason?: string }[]) ?? [];
   return drafts
     .map((d, i) => ({ ...d, review: results.find((r) => r.index === i) }))
@@ -557,7 +558,7 @@ export const weeklyRefresh = internalAction({
     for (const item of brief.briefs) {
       if (item.waiting >= 2 || !isKey(item.key)) continue;
       try {
-        const versions = await writeAndReview(item.key, item.existing, 3);
+        const versions = await writeAndReview(ctx, item.key, item.existing, 3);
         const keep = versions.slice(0, 2 - item.waiting);
         if (keep.length) {
           const result = await ctx.runMutation(internal.nudges.insertVariants, {
@@ -753,7 +754,7 @@ export const adminWriteVersions = action({
     if (!llmKeyPresent("openai")) throw new ConvexError("The AI isn't set up on this deployment (OPENAI_API_KEY).");
     const brief = await ctx.runQuery(internal.nudges.writerBrief, { key: args.key });
     const item = brief.briefs[0];
-    const versions = await writeAndReview(args.key, item?.existing ?? [], 3);
+    const versions = await writeAndReview(ctx, args.key, item?.existing ?? [], 3);
     const status = brief.settings.requireApproval ? "draft" : "trial";
     if (versions.length === 0) return { added: 0, status };
     const result = await ctx.runMutation(internal.nudges.insertVariants, { key: args.key, status, versions, changedBy: admin.userId });

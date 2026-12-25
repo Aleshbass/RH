@@ -21,6 +21,7 @@ import { clinicBusinessTables } from "./schema/clinicBusiness";
 import { platformOpsTables } from "./schema/platformOps";
 import { wellbeingTables } from "./schema/wellbeing";
 import { careTables } from "./schema/care";
+import { aiUsageTables } from "./schema/aiUsage";
 import { measureValidator } from "./helpers/clinicalMeasures";
 import { goalMeasureValidator } from "./helpers/goalMeasures";
 import { reportSnapshotValidator } from "./helpers/progressReport";
@@ -4978,6 +4979,7 @@ export default defineSchema({
   ...wellbeingTables,
   // Rehabify Care: HMO organisations, member links, the video-guided pathway (schema/care.ts)
   ...careTables,
+  ...aiUsageTables,
 
   partnershipInquiries: defineTable({
     // "demo" = Book a demo on the partners page; "employer_pilot" = Request a pilot on

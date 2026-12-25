@@ -21,6 +21,8 @@ import hashlib
 import logging
 import re
 
+from app.llm import usage
+
 logger = logging.getLogger(__name__)
 
 LANGUAGE_NAMES = {"pcm": "Nigerian Pidgin English", "yo": "Yoruba", "ig": "Igbo", "ha": "Hausa"}
@@ -113,7 +115,8 @@ def localize(client, phone: str, text: str, *, llm=None) -> str:
             from app.llm.gemini_client import get_llm_client
 
             llm = get_llm_client()
-        translated = _translate(llm, text, language)
+        with usage.scope(phone=phone, feature="joy_translate"):
+            translated = _translate(llm, text, language)
         if translated is None:
             return text
         if _SAFETY_RE.search(text):

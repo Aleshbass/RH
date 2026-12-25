@@ -616,7 +616,7 @@ export const markingWork = internalQuery({
         answer: item.text ?? "",
       });
     }
-    return { work };
+    return { work, userId: attempt.userId };
   },
 });
 

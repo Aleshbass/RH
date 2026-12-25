@@ -30,6 +30,7 @@ import { learnAdminMeRef } from '@/lib/learnAdminsApi'
 import { AdminAccessContext, ConsoleRoleContext, useAdminAccess, useConsoleRole } from './consoleRole'
 import { TeamAccessIntro } from '@/components/admin/TeamAccessIntro'
 import { AdminWhatsNew } from './AdminWhatsNew'
+import { AiCreditAlert } from '@/components/admin/ai/AiCreditAlert'
 import { WebsiteLink } from '@/components/dashboard/shared/WebsiteLink'
 import { AppIconBadge, AppSetupButton, AppSetupPrompt } from '@/components/pwa/AppSetup'
 import { SafetyAlertBanner } from '@/components/visit-safety/SafetyAlertBanner'
@@ -197,6 +198,8 @@ function ShellFrame({ children }: { children: ReactNode }) {
       <AdminCommandPalette />
       {/* One-time "New" pop-up for admins (Blog & Learn access) */}
       {isAdmin && access.full && <TeamAccessIntro />}
+      {/* AI credit almost finished, or finished: a pop-up until each admin closes it */}
+      {isAdmin && adminItemAllowed(access, '/dashboard/admin/ai-usage') && <AiCreditAlert />}
       {/* Demo requests, approvals and other alerts on the admin's phone */}
       <AppSetupPrompt />
       <AppIconBadge />

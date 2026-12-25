@@ -38,7 +38,8 @@ import { findRelationship, physioOrNull, requireActiveRelationship, requirePhysi
 import { canReadNote, physioNoteReader } from "./helpers/noteAccess";
 import { measureDetail, measureResult, measureTitle, measureValidator } from "./helpers/clinicalMeasures";
 import { lagosShortDate } from "./helpers/lagosTime";
-import { callLlmJson, createRealtimeTranscriptionSecret, transcribeAudioChunk } from "./helpers/llm";
+import { callLlmJson, createRealtimeTranscriptionSecret, transcribeAudioChunk, transcribeModel } from "./helpers/llm";
+import { recordAi } from "./helpers/aiMeter";
 import {
   isNotStated,
   parseScribeDraft,
@@ -343,6 +344,13 @@ export const appendTranscript = mutation({
       status: "recording",
       updatedAt: Date.now(),
     });
+    // All of the session's audio passes here, live or sent in pieces: one call per recording
+    if (args.audioSeconds > 0) {
+      await recordAi(
+        { ctx, feature: "scribe_listen" },
+        { provider: "openai", model: transcribeModel(), kind: "listen", seconds: args.audioSeconds, calls: session.audioSeconds === 0 ? 1 : 0 }
+      );
+    }
     return null;
   },
 });
@@ -446,7 +454,7 @@ export const transcribeChunk = action({
     // Under a fifth of a second of audio holds no words
     if (args.audio.byteLength < 6_444) return { text: "" };
     const access: RecordingAccess = await ctx.runQuery(recordingAccessRef, { scribeSessionId: args.scribeSessionId });
-    const text = await transcribeAudioChunk(args.audio, { prompt: transcriptionPrompt(access.tail), language: language() });
+    const text = await transcribeAudioChunk(args.audio, { prompt: transcriptionPrompt(access.tail), language: language() }, null);
     return { text };
   },
 });
@@ -460,7 +468,7 @@ export const generateSoapNote = action({
   args: { scribeSessionId: v.id("scribeSessions") },
   handler: async (ctx, args): Promise<ScribeDraft> => {
     const input: DraftInput = await ctx.runMutation(beginDraftRef, args);
-    const reply = await callLlmJson({ system: SCRIBE_SYSTEM_PROMPT, user: scribeUserPrompt(input.transcript, input.context) });
+    const reply = await callLlmJson({ system: SCRIBE_SYSTEM_PROMPT, user: scribeUserPrompt(input.transcript, input.context) }, { ctx, feature: "scribe_notes" });
     const draft = parseScribeDraft(reply.text, {
       idPrefix: `ai${Date.now().toString(36)}`,
       firstVisit: input.context.earlierNotes === 0,
@@ -724,7 +732,7 @@ export const labDraft = internalAction({
     /** The current programme, one line per exercise ("Straight leg raise: 3 × 10, Once a day") */
     programme: v.optional(v.array(v.string())),
   },
-  handler: async (_ctx, args): Promise<{ model: string; draft: ScribeDraft }> => {
+  handler: async (ctx, args): Promise<{ model: string; draft: ScribeDraft }> => {
     if (!args.transcript.trim()) throw new ConvexError("Paste a made-up transcript.");
     const library = (args.library ?? []).map((name, i) => ({ id: `lab_exercise_${i}` as Id<"exercises">, name }));
     const current: CurrentProgramme | null = args.programme?.length
@@ -741,7 +749,7 @@ export const labDraft = internalAction({
       ...(current ? { programme: { title: current.title, items: args.programme! } } : {}),
       ...(library.length ? { library: library.map((e) => e.name) } : {}),
     };
-    const reply = await callLlmJson({ system: SCRIBE_SYSTEM_PROMPT, user: scribeUserPrompt(redactText(args.transcript, []), context) });
+    const reply = await callLlmJson({ system: SCRIBE_SYSTEM_PROMPT, user: scribeUserPrompt(redactText(args.transcript, []), context) }, { ctx, feature: "scribe_notes" });
     const draft = parseScribeDraft(reply.text, { idPrefix: "lab", firstVisit: context.earlierNotes === 0, library, current });
     if (!draft) throw new ConvexError("The AI's reply wasn't a readable draft. Try again.");
     return { model: `${reply.provider}:${reply.model}`, draft };

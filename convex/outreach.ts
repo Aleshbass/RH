@@ -23,6 +23,7 @@ import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { OPENAI_DEFAULT_MODEL } from "./helpers/llm";
+import { recordAi, type AiTrack } from "./helpers/aiMeter";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { autoAdvanceStage, clinicLeadsDesc, emailBounced, emailDoNotContact, isClinicLead } from "./helpers/outreachShared";
 import { canonicalCountry, clinicSearchPhrases, findOutreachCountry, isHomeCountry, isValidTimeZone, zoneForPlace } from "../lib/outreachCountries";
@@ -322,7 +323,7 @@ export function parseJsonArray(text: string): any[] {
  * One OpenAI Responses call with web search (OPENAI_API_KEY, OUTREACH_AI_MODEL): the answer's
  * text. Finds clinics here, and companies and the people at them in employerOutreach.ts.
  */
-export async function webSearchText(input: string, label = "AI search"): Promise<string> {
+export async function webSearchText(input: string, track: AiTrack, label = "AI search"): Promise<string> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY isn't set on Convex.");
   const model = process.env.OUTREACH_AI_MODEL?.trim() || OPENAI_DEFAULT_MODEL;
@@ -338,14 +339,24 @@ export async function webSearchText(input: string, label = "AI search"): Promise
     if (!res.ok) {
       lastError = data?.error?.message ?? `HTTP ${res.status}`;
       if (res.status === 400 && /tool|web_search/i.test(lastError)) continue;
+      await recordAi(track, { provider: "openai", model, kind: "search", failed: true, outOfCredit: data?.error?.code === "insufficient_quota" });
       throw new Error(`${label}: ${lastError}`);
     }
+    await recordAi(track, {
+      provider: "openai",
+      model,
+      kind: "search",
+      inputTokens: data?.usage?.input_tokens ?? 0,
+      cachedTokens: data?.usage?.input_tokens_details?.cached_tokens ?? 0,
+      outputTokens: data?.usage?.output_tokens ?? 0,
+      searches: Array.isArray(data?.output) ? data.output.filter((o: any) => o?.type === "web_search_call").length : 0,
+    });
     return responseText(data);
   }
   throw new Error(`${label}: ${lastError}`);
 }
 
-async function searchWithAi(city: string, country: string): Promise<Candidate[]> {
+async function searchWithAi(ctx: AiTrack["ctx"], city: string, country: string): Promise<Candidate[]> {
   const what = findOutreachCountry(country)?.physicalTherapy
     ? "physical therapy (physiotherapy) clinics and private physical therapy practices"
     : "physiotherapy clinics and private physiotherapy practices";
@@ -358,7 +369,7 @@ async function searchWithAi(city: string, country: string): Promise<Candidate[]>
     'Reply with only a JSON array, up to 40 items: [{"name":"","address":null,"phone":null,"email":null,"website":null,"source_url":null}]',
   ].join("\n");
   const out: Candidate[] = [];
-  for (const row of parseJsonArray(await webSearchText(input))) {
+  for (const row of parseJsonArray(await webSearchText(input, { ctx, feature: "clinic_outreach" }))) {
     const name = clean(row?.name, 150);
     if (!name) continue;
     const email = clean(row?.email, 100)?.toLowerCase();
@@ -488,7 +499,7 @@ export const adminFindClinics = action({
         const found =
           source === "google_places"
             ? await searchGooglePlaces(clinicSearchPhrases(city, country), 3, regionCode)
-            : await searchWithAi(city, country);
+            : await searchWithAi(ctx, city, country);
         candidates.push(...found);
         log.push({ source, found: found.length });
       } catch (err) {

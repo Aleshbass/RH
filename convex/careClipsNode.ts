@@ -26,10 +26,12 @@ import {
   heygenCreateVideo,
   heygenGetVideo,
   heygenUploadAudio,
+  JOY_VOICE,
   streamCopy,
   streamGet,
   streamUploadCaptions,
   streamUrls,
+  usdPerSecondFor,
   VendorError,
   yarnSpeak,
 } from "../lib/care/clips/vendors";
@@ -37,6 +39,7 @@ import { mp3Seconds } from "../lib/care/clips/audio";
 import { cuesFromWords, timeScriptWords, toWebVtt, wordsFromAlignment, type Cue } from "../lib/care/clips/captions";
 import { checkSpeech, type SpeechCheck } from "../lib/care/clips/speechCheck";
 import { textForSpeech } from "../lib/care/clips/pronunciation";
+import { recordAi, type AiTrack } from "./helpers/aiMeter";
 
 type Any = Record<string, unknown>;
 const q = <A extends Any, R>(name: string) => makeFunctionReference<"query", A, R>(`careClips:${name}`);
@@ -59,6 +62,7 @@ type ClipRow = {
   cues?: Cue[];
   locale: string;
   voiceId?: string;
+  requestedBy?: Id<"users">;
 };
 const refs = {
   work: q<{ clipId: Id<"clips"> }, { clip: ClipRow; lookId: string } | null>("getClipForWork"),
@@ -83,6 +87,11 @@ function env(name: string): string {
   if (!value) throw new VendorError(vendor, `${name} isn't set on this deployment.`, false);
   return value;
 }
+
+/** For Admin › AI usage: clips count for whoever asked for them. */
+const clipTrack = (ctx: ActionCtx, clip: ClipRow): AiTrack => ({ ctx, feature: "care_clips", userId: clip.requestedBy });
+/** YarnGPT and ElevenLabs answer 402 when the account has no credit left. */
+const outOfCredit = (e: unknown) => e instanceof VendorError && /failed \(402\)|quota_exceeded/.test(e.message);
 
 async function reportProblem(ctx: ActionCtx, clipId: Id<"clips">, e: unknown) {
   const retryable = e instanceof VendorError ? e.retryable : true;
@@ -122,7 +131,11 @@ export const processClip = internalAction({
       try {
         const heygenKey = env("HEYGEN_API_KEY");
         const voice = clip.voiceId?.startsWith("yarngpt:") ? clip.voiceId.slice(8) : process.env.YARNGPT_VOICE?.trim() || undefined;
-        const mp3 = await yarnSpeak(fetch, env("YARNGPT_API_KEY"), clip.scriptText, { idempotencyKey: `rh-care-${clipId}`, voice });
+        const mp3 = await yarnSpeak(fetch, env("YARNGPT_API_KEY"), clip.scriptText, { idempotencyKey: `rh-care-${clipId}`, voice }).catch(async (e) => {
+          await recordAi(clipTrack(ctx, clip), { provider: "yarngpt", model: "yarngpt", kind: "speak", failed: true, outOfCredit: outOfCredit(e) });
+          throw e;
+        });
+        await recordAi(clipTrack(ctx, clip), { provider: "yarngpt", model: "yarngpt", kind: "speak", characters: clip.scriptText.length });
         const seconds = mp3Seconds(mp3) ?? Math.max(3, clip.scriptText.split(/\s+/).length / 2.1);
         const cues = cuesFromWords(timeScriptWords(clip.scriptText, [], seconds));
         const assetId = await heygenUploadAudio(fetch, heygenKey, mp3);
@@ -147,10 +160,16 @@ export const processClip = internalAction({
       // Up to two takes: a second take fixes most dropped or slurred words
       let best: { take: Awaited<ReturnType<typeof elevenSpeak>>; check?: SpeechCheck & { heard: string } } | null = null;
       for (let take = 0; take < 2; take++) {
-        const audio = await elevenSpeak(fetch, elevenKey, textForSpeech(clip.scriptText));
+        const spoken = textForSpeech(clip.scriptText);
+        const audio = await elevenSpeak(fetch, elevenKey, spoken).catch(async (e) => {
+          await recordAi(clipTrack(ctx, clip), { provider: "elevenlabs", model: JOY_VOICE.model, kind: "speak", failed: true, outOfCredit: outOfCredit(e) });
+          throw e;
+        });
+        await recordAi(clipTrack(ctx, clip), { provider: "elevenlabs", model: JOY_VOICE.model, kind: "speak", characters: spoken.length });
         let check: (SpeechCheck & { heard: string }) | undefined;
         try {
           const heard = await elevenTranscribe(fetch, elevenKey, audio.mp3);
+          await recordAi(clipTrack(ctx, clip), { provider: "elevenlabs", model: "scribe_v1", kind: "listen", seconds: audio.seconds });
           check = { ...checkSpeech(clip.scriptText, heard), heard: heard.slice(0, 500) };
         } catch {
           check = undefined; // the check is a help, not a gate, when the transcriber is down
@@ -209,7 +228,12 @@ async function advance(ctx: ActionCtx, clipId: Id<"clips">) {
       const st = await heygenGetVideo(fetch, heygenKey, clip.providerJobId);
       if (st.state === "working") return void (await ctx.runMutation(refs.waiting, { clipId, inMs: 60_000 }));
       if (st.state === "failed") throw new VendorError("heygen", st.error ?? "HeyGen couldn't render this clip.", false);
-      await ctx.runMutation(refs.renderDone, { clipId, renderSeconds: st.durationSec });
+      // True the first time only, so a repeated check never counts the video twice
+      if (await ctx.runMutation(refs.renderDone, { clipId, renderSeconds: st.durationSec })) {
+        const seconds = st.durationSec ?? clip.durationSec ?? 0;
+        const engine = clip.engine ?? DEFAULT_HEYGEN_ENGINE;
+        await recordAi(clipTrack(ctx, clip), { provider: "heygen", model: engine, kind: "video", seconds, costUsd: seconds * usdPerSecondFor(engine) });
+      }
       if (host === "cloudinary") {
         const hostId = await cloudinaryUpload(fetch, cloudinary(), st.videoUrl!, `rehabify-care/clips/${clipId}`, Math.floor(Date.now() / 1000));
         await ctx.runMutation(refs.hosting, { clipId, hostId });

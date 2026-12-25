@@ -37,7 +37,7 @@ type DraftContext = {
   avoid: string[];
 };
 type MarkingWork = {
-  work: { index: number; scenario: string; prompt: string; rubric: { id: string; point: string; marks: number }[]; modelAnswer: string; answer: string }[];
+  userId: Id<"users">; work: { index: number; scenario: string; prompt: string; rubric: { id: string; point: string; marks: number }[]; modelAnswer: string; answer: string }[];
 };
 type TutorBegun = {
   chatId: Id<"learnTutorChats">;
@@ -200,7 +200,7 @@ async function runTranscribe(ctx: ActionCtx, lessonId: Id<"learnVideoLessons">, 
   try {
     if (target.youtubeId) {
       await ctx.runMutation(internal.learnExamAi.setTranscript, { lessonId, source, status: "working" });
-      const segments = await transcribeYoutube(target.youtubeId);
+      const segments = await transcribeYoutube(target.youtubeId, { ctx, feature: "learn_transcripts" });
       await ctx.runMutation(internal.learnExamAi.setTranscript, { lessonId, source, status: "ready", segments });
       return "ready";
     }
@@ -213,7 +213,7 @@ async function runTranscribe(ctx: ActionCtx, lessonId: Id<"learnVideoLessons">, 
       if (audio.state !== "ready") throw new ConvexError("The video isn't ready yet.");
       await ctx.runMutation(internal.learnExamAi.setTranscript, { lessonId, source, status: "working" });
       const url = await presignAudio(audio.key);
-      const segments = await transcribeAudioUrl(url, `Physiotherapy lesson: ${target.courseTitle}. ${target.title}.`);
+      const segments = await transcribeAudioUrl(url, `Physiotherapy lesson: ${target.courseTitle}. ${target.title}.`, { ctx, feature: "learn_transcripts" });
       await ctx.runMutation(internal.learnExamAi.setTranscript, { lessonId, source, status: "ready", segments });
       return "ready";
     }
@@ -386,7 +386,7 @@ export const adminDraftQuestions = action({
       "",
       `Write ${mcq} multiple-choice question(s) and ${written} written case question(s).`,
     ].join("\n");
-    const reply = await callLlmJson({ system: DRAFT_SYSTEM, user, maxOutputTokens: 16_000, config: llmConfig(), reasoningEffort: "medium" });
+    const reply = await callLlmJson({ system: DRAFT_SYSTEM, user, maxOutputTokens: 16_000, config: llmConfig(), reasoningEffort: "medium" }, { ctx, feature: "learn_authoring" });
     let parsed: unknown;
     try {
       parsed = JSON.parse(reply.text);
@@ -453,7 +453,7 @@ export const markAttempt = internalAction({
         ]
           .filter(Boolean)
           .join("\n\n");
-        const reply = await callLlmJson({ system: MARK_SYSTEM, user, maxOutputTokens: 4000, reasoningEffort: "low" });
+        const reply = await callLlmJson({ system: MARK_SYSTEM, user, maxOutputTokens: 4000, reasoningEffort: "low" }, { ctx, feature: "learn_marking", userId: work.userId });
         usage.calls++;
         usage.input += reply.usage.input;
         usage.output += reply.usage.output;
@@ -641,7 +641,7 @@ export const askTutor = action({
       ]
         .filter(Boolean)
         .join("\n\n");
-      const reply = await callLlmJson({ system: TUTOR_SYSTEM, user, maxOutputTokens: 3000, reasoningEffort: "low" });
+      const reply = await callLlmJson({ system: TUTOR_SYSTEM, user, maxOutputTokens: 3000, reasoningEffort: "low" }, { ctx, feature: "learn_tutor" });
       let parsed: { answer?: unknown; cites?: unknown } = {};
       try {
         parsed = JSON.parse(reply.text);

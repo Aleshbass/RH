@@ -22,6 +22,7 @@ import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
+import type { AiTrack } from "./helpers/aiMeter";
 import { autoAdvanceStage, crawlPendingRef as crawlRef, emailBounced, emailDoNotContact, logActivity, stopEnrollment } from "./helpers/outreachShared";
 import { outreachNumbers, saveEmployerSender, saveSequence, senderSummary } from "./outreachSend";
 import {
@@ -191,7 +192,7 @@ async function placesForSector(key: string, other: string | undefined, city: str
   );
 }
 
-async function aiForSector(key: string, other: string | undefined, city: string, country: string): Promise<CompanyCandidate[]> {
+async function aiForSector(ctx: AiTrack["ctx"], key: string, other: string | undefined, city: string, country: string): Promise<CompanyCandidate[]> {
   const what = key === "other" ? `companies matching "${other}"` : `companies in the ${sectorByKey(key)?.label.toLowerCase() ?? key} sector`;
   const input = [
     `Find ${what} with offices or operations in ${city}, ${country}.`,
@@ -202,7 +203,7 @@ async function aiForSector(key: string, other: string | undefined, city: string,
     'Reply with only a JSON array, up to 30 items: [{"name":"","address":null,"phone":null,"email":null,"website":null,"staff_size":null,"linkedin_url":null,"source_url":null}]',
   ].join("\n");
   const out: CompanyCandidate[] = [];
-  for (const row of parseJsonArray(await webSearchText(input))) {
+  for (const row of parseJsonArray(await webSearchText(input, { ctx, feature: "employer_outreach" }))) {
     const name = clean(row?.name, 150);
     if (!name) continue;
     const email = clean(row?.email, 100)?.toLowerCase();
@@ -257,7 +258,7 @@ export const adminFindCompanies = action({
           const found: CompanyCandidate[] =
             source === "google_places"
               ? (await placesForSector(sector, other, city, country)).map((c) => ({ ...c, sector }))
-              : await aiForSector(sector, other, city, country);
+              : await aiForSector(ctx, sector, other, city, country);
           return { sector, source, found, error: undefined as string | undefined };
         } catch (err) {
           return { sector, source, found: [] as CompanyCandidate[], error: err instanceof Error ? err.message : String(err) };
@@ -426,7 +427,7 @@ export const logSearches = internalMutation({
 // ─── Finding people ──────────────────────────────────────────────────────────
 
 /** The AI web search for the people who decide on staff health at one company, filtered hard. */
-async function findPeopleAt(lead: { name: string; city: string; country: string | null; website: string | null; domain: string | null }): Promise<FoundPerson[]> {
+async function findPeopleAt(ctx: AiTrack["ctx"], by: Id<"users">, lead: { name: string; city: string; country: string | null; website: string | null; domain: string | null }): Promise<FoundPerson[]> {
   const where = [lead.city, lead.country ?? "Nigeria"].filter(Boolean).join(", ");
   const input = [
     `Find the people who decide on staff health and welfare at ${lead.name}${lead.website ? ` (${lead.website})` : ""}${where ? `, ${where}` : ""}:`,
@@ -443,7 +444,7 @@ async function findPeopleAt(lead: { name: string; city: string; country: string 
     "- Only real people who work at this company now. No guessing. If you find nobody, reply with [].",
     'Reply with only a JSON array, up to 6 items: [{"name":"","role":"","email":null,"phone":null,"linkedin_url":null,"source_url":""}]',
   ].join("\n");
-  const rows = parseJsonArray(await webSearchText(input, "People search"));
+  const rows = parseJsonArray(await webSearchText(input, { ctx, feature: "employer_outreach", userId: by }, "People search"));
 
   // Each source page is read once to check the emails it is said to show (never LinkedIn)
   const pages = new Map<string, Promise<string | null>>();
@@ -538,7 +539,7 @@ export const runPeopleSearch = internalAction({
     try {
       const lead = await ctx.runQuery(peopleLeadRef, { leadId });
       if (lead) {
-        const people = await findPeopleAt(lead);
+        const people = await findPeopleAt(ctx, args.by, lead);
         await ctx.runMutation(savePeopleRef, { leadId, people, by: args.by });
       }
     } catch (err) {

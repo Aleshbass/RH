@@ -223,7 +223,7 @@ export const adminSuggestChapters = action({
       "Transcript:",
       transcriptForPrompt(context.segments, 60_000),
     ].join("\n");
-    const reply = await callLlmJson({ system: CHAPTER_SYSTEM, user, maxOutputTokens: 4000, config: llmConfig(), reasoningEffort: "low" });
+    const reply = await callLlmJson({ system: CHAPTER_SYSTEM, user, maxOutputTokens: 4000, config: llmConfig(), reasoningEffort: "low" }, { ctx, feature: "learn_authoring" });
     let parsed: unknown;
     try {
       parsed = JSON.parse(reply.text);

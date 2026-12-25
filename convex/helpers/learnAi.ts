@@ -10,6 +10,7 @@
  * never include the provider's response body.
  */
 import { ConvexError } from "convex/values";
+import { recordAi, type AiTrack } from "./aiMeter";
 import { mergeSegments, type TranscriptSegment } from "../../lib/learn/exams";
 
 const TIMEOUT_MS = 280_000;
@@ -60,7 +61,7 @@ function cleanSegments(raw: unknown): TranscriptSegment[] {
 }
 
 /** A public YouTube lesson, transcribed by Gemini with times. */
-export async function transcribeYoutube(videoId: string): Promise<TranscriptSegment[]> {
+export async function transcribeYoutube(videoId: string, track: AiTrack): Promise<TranscriptSegment[]> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new ConvexError("YouTube transcripts need GEMINI_API_KEY on Convex. Paste the transcript instead.");
   const model = process.env.LEARN_TRANSCRIBE_GEMINI_MODEL?.trim() || "gemini-3.6-flash";
@@ -85,7 +86,18 @@ export async function transcribeYoutube(videoId: string): Promise<TranscriptSegm
       generationConfig: { responseMimeType: "application/json", maxOutputTokens: 60_000, mediaResolution: "MEDIA_RESOLUTION_LOW" },
     }),
   });
-  const data = await readJson(res, "Gemini");
+  const data = await readJson(res, "Gemini").catch(async (err) => {
+    await recordAi(track, { provider: "gemini", model, kind: "listen", failed: true });
+    throw err;
+  });
+  const used = data?.usageMetadata;
+  await recordAi(track, {
+    provider: "gemini",
+    model,
+    kind: "listen",
+    inputTokens: Number(used?.promptTokenCount) || 0,
+    outputTokens: (Number(used?.candidatesTokenCount) || 0) + (Number(used?.thoughtsTokenCount) || 0),
+  });
   const candidate = data?.candidates?.[0];
   if (candidate?.finishReason === "MAX_TOKENS") throw new ConvexError("This video is too long to transcribe in one go. Paste the transcript instead.");
   const parts: unknown[] = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
@@ -102,16 +114,17 @@ export async function transcribeYoutube(videoId: string): Promise<TranscriptSegm
 }
 
 /** A protected lesson's audio track (a short-lived R2 link), transcribed by whisper-1 with times. */
-export async function transcribeAudioUrl(url: string, prompt: string): Promise<TranscriptSegment[]> {
+export async function transcribeAudioUrl(url: string, prompt: string, track: AiTrack): Promise<TranscriptSegment[]> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new ConvexError("Transcripts need OPENAI_API_KEY on Convex. Paste the transcript instead.");
   const audio = await fetchWithTimeout(url, { method: "GET" }, 120_000);
   if (!audio.ok) throw new ConvexError("The lesson's audio couldn't be read. Try again.");
   const bytes = await audio.arrayBuffer();
   if (bytes.byteLength > MAX_AUDIO_BYTES) throw new ConvexError("This lesson is too long to transcribe in one go (over about 100 minutes). Paste the transcript instead.");
+  const model = process.env.LEARN_TRANSCRIBE_MODEL?.trim() || "whisper-1";
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: "audio/mpeg" }), "lesson.mp3");
-  form.append("model", process.env.LEARN_TRANSCRIBE_MODEL?.trim() || "whisper-1");
+  form.append("model", model);
   form.append("response_format", "verbose_json");
   form.append("timestamp_granularities[]", "segment");
   form.append("prompt", prompt.slice(0, 800));
@@ -120,7 +133,12 @@ export async function transcribeAudioUrl(url: string, prompt: string): Promise<T
     headers: { Authorization: `Bearer ${key}` },
     body: form,
   });
-  const data = await readJson(res, "OpenAI");
+  const data = await readJson(res, "OpenAI").catch(async (err) => {
+    await recordAi(track, { provider: "openai", model, kind: "listen", failed: true });
+    throw err;
+  });
+  const lastEnd = Array.isArray(data?.segments) ? data.segments[data.segments.length - 1]?.end : 0;
+  await recordAi(track, { provider: "openai", model, kind: "listen", seconds: Number(data?.duration ?? lastEnd) || 0 });
   const segments = Array.isArray(data?.segments)
     ? cleanSegments(data.segments.map((s: { start?: number; text?: string }) => ({ s: s.start, t: s.text })))
     : typeof data?.text === "string"

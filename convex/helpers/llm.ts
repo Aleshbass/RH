@@ -13,6 +13,7 @@
  * never include the provider's response body. Plain fetch, so it runs in Convex's default runtime.
  */
 import { ConvexError } from "convex/values";
+import { recordAi, type AiCall, type AiTrack } from "./aiMeter";
 
 export type LlmProvider = "openai" | "gemini";
 
@@ -72,17 +73,46 @@ export function llmKeyPresent(provider: LlmProvider): boolean {
 
 export type JsonReply = { text: string; provider: LlmProvider; model: string; usage: { input: number; output: number } };
 
-/** Asks the model for a single JSON object and returns its raw text, to be parsed by the caller. */
-export async function callLlmJson(req: JsonRequest): Promise<JsonReply> {
+/**
+ * Asks the model for a single JSON object and returns its raw text, to be parsed by the caller.
+ * `track` says which feature asked and for whom, so it is counted on Admin › AI usage; an answer that
+ * was cut short is counted too, since it is still paid for.
+ */
+export async function callLlmJson(req: JsonRequest, track: AiTrack): Promise<JsonReply> {
   const { provider, model } = req.config ?? llmConfig();
-  const { text, usage } = provider === "gemini" ? await callGemini(model, req) : await callOpenAi(model, req);
-  return { text, provider, model, usage };
+  const spent: Spent = { input: 0, cached: 0, output: 0 };
+  let failure: unknown = null;
+  try {
+    const text = provider === "gemini" ? await callGemini(model, req, spent) : await callOpenAi(model, req, spent);
+    return { text, provider, model, usage: { input: spent.input, output: spent.output } };
+  } catch (err) {
+    failure = err ?? new Error("failed");
+    throw err;
+  } finally {
+    await recordAi(track, {
+      provider,
+      model,
+      kind: "text",
+      inputTokens: spent.input,
+      cachedTokens: spent.cached,
+      outputTokens: spent.output,
+      ...failed(failure),
+    });
+  }
 }
 
-type Answer = { text: string; usage: { input: number; output: number } };
+/** Tokens used, filled in as soon as the provider answers (so a cut-short answer still counts). */
+type Spent = { input: number; cached: number; output: number };
+
+const OUT_OF_CREDIT = "out of credit";
+function failed(err: unknown): Pick<AiCall, "failed" | "outOfCredit"> {
+  if (!err) return {};
+  const message = err instanceof ConvexError && typeof err.data === "string" ? err.data : "";
+  return { failed: true, ...(message.includes(` is ${OUT_OF_CREDIT}.`) ? { outOfCredit: true } : {}) };
+}
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-async function callOpenAi(model: string, req: JsonRequest): Promise<Answer> {
+async function callOpenAi(model: string, req: JsonRequest, spent: Spent): Promise<string> {
   const res = await postWithTimeout("https://api.openai.com/v1/chat/completions", {
     headers: { Authorization: `Bearer ${openAiKey()}` },
     body: {
@@ -107,13 +137,16 @@ async function callOpenAi(model: string, req: JsonRequest): Promise<Answer> {
     },
   });
   const data = await readJson(res, "OpenAI");
+  spent.input = num(data?.usage?.prompt_tokens);
+  spent.cached = num(data?.usage?.prompt_tokens_details?.cached_tokens);
+  spent.output = num(data?.usage?.completion_tokens);
   const choice = data?.choices?.[0];
   if (choice?.finish_reason === "length") {
     throw new ConvexError("The AI ran out of room writing the note. Try again, or split a very long session.");
   }
   const text = choice?.message?.content;
   if (typeof text !== "string" || !text.trim()) throw new ConvexError("The AI sent back an empty draft. Try again.");
-  return { text, usage: { input: num(data?.usage?.prompt_tokens), output: num(data?.usage?.completion_tokens) } };
+  return text;
 }
 
 /**
@@ -127,7 +160,7 @@ function reasoningEffort(model: string, override?: string): { reasoning_effort?:
   return { reasoning_effort: effort === "minimal" && /^gpt-(5\.|[6-9])/i.test(model) ? "none" : effort };
 }
 
-async function callGemini(model: string, req: JsonRequest): Promise<Answer> {
+async function callGemini(model: string, req: JsonRequest, spent: Spent): Promise<string> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new ConvexError("Rehabify Scribe isn't set up yet: GEMINI_API_KEY is missing on Convex.");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -140,6 +173,10 @@ async function callGemini(model: string, req: JsonRequest): Promise<Answer> {
     },
   });
   const data = await readJson(res, "Gemini");
+  spent.input = num(data?.usageMetadata?.promptTokenCount);
+  spent.cached = num(data?.usageMetadata?.cachedContentTokenCount);
+  // Thinking is billed as output
+  spent.output = num(data?.usageMetadata?.candidatesTokenCount) + num(data?.usageMetadata?.thoughtsTokenCount);
   const candidate = data?.candidates?.[0];
   if (candidate?.finishReason === "MAX_TOKENS") {
     throw new ConvexError("The AI ran out of room writing the note. Try again, or split a very long session.");
@@ -147,7 +184,7 @@ async function callGemini(model: string, req: JsonRequest): Promise<Answer> {
   const parts: unknown[] = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
   const text = parts.map((p) => (typeof (p as { text?: unknown })?.text === "string" ? (p as { text: string }).text : "")).join("");
   if (!text.trim()) throw new ConvexError("The AI sent back an empty draft. Try again.");
-  return { text, usage: { input: num(data?.usageMetadata?.promptTokenCount), output: num(data?.usageMetadata?.candidatesTokenCount) } };
+  return text;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -216,7 +253,21 @@ export async function createRealtimeTranscriptionSecret(opts: {
 }
 
 /** Transcribes one short recording (WAV), for when the live connection isn't available. */
-export async function transcribeAudioChunk(audio: ArrayBuffer, opts: { prompt: string; language?: string }): Promise<string> {
+/** `track` null: the caller counts the audio itself (the scribe does, as it saves the transcript). */
+export async function transcribeAudioChunk(audio: ArrayBuffer, opts: { prompt: string; language?: string }, track: AiTrack | null): Promise<string> {
+  // 16 kHz mono 16-bit WAV: 32,000 bytes a second
+  const call: AiCall = { provider: "openai", model: transcribeModel(), kind: "listen" };
+  try {
+    const text = await transcribeWav(audio, opts);
+    await recordAi(track, { ...call, seconds: audio.byteLength / 32_000 });
+    return text;
+  } catch (err) {
+    await recordAi(track, { ...call, ...failed(err) });
+    throw err;
+  }
+}
+
+async function transcribeWav(audio: ArrayBuffer, opts: { prompt: string; language?: string }): Promise<string> {
   const form = new FormData();
   form.append("file", new Blob([audio], { type: "audio/wav" }), "chunk.wav");
   form.append("model", transcribeModel());
@@ -265,7 +316,12 @@ async function readJson(res: Response, name: string): Promise<any> {
     if (res.status === 401 || res.status === 403) {
       throw new ConvexError(`${name} rejected the API key. Check the key set on Convex.`);
     }
-    if (res.status === 429) throw new ConvexError(`${name} is busy or out of credit. Try again in a minute.`);
+    if (res.status === 429) {
+      // Only the error's code is read, to tell "no credit left" from "too many at once"
+      const code = await res.json().then((d) => d?.error?.code ?? d?.error?.type).catch(() => null);
+      if (code === "insufficient_quota") throw new ConvexError(`${name} is ${OUT_OF_CREDIT}. The Rehabify team needs to top it up.`);
+      throw new ConvexError(`${name} is busy. Try again in a minute.`);
+    }
     throw new ConvexError(`${name} couldn't do that just now (HTTP ${res.status}). Try again.`);
   }
   try {

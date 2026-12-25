@@ -16,6 +16,7 @@ import { addTurn, finalizeConsult, isReviewer, memberOrNull, ownAttempt, version
 import { SIM_CASES } from "../content/sim-cases";
 import { LIBRARY } from "./exerciseLibraryContent";
 import { callLlmJson, simLlmConfig, transcribeAudioChunk, type LlmProvider } from "./helpers/llm";
+import { recordAi, type AiTrack } from "./helpers/aiMeter";
 import {
   coachPrompt,
   conversationText,
@@ -377,7 +378,7 @@ export const say = action({
       let verdict = null;
       const usage = { calls: 0, input: 0, output: 0 };
       for (let tries = 0; tries < 2 && !verdict; tries++) {
-        const reply = await callLlmJson({ system: begin.system, user: begin.user, maxOutputTokens: 4000, config: begin.model, reasoningEffort: replyEffort() });
+        const reply = await callLlmJson({ system: begin.system, user: begin.user, maxOutputTokens: 4000, config: begin.model, reasoningEffort: replyEffort() }, { ctx, feature: "learn_patient" });
         usage.calls += 1;
         usage.input += reply.usage.input;
         usage.output += reply.usage.output;
@@ -601,8 +602,8 @@ export const submitNote = action({
   handler: async (ctx, args): Promise<null> => {
     const begin: BeginNote = await ctx.runMutation(beginNoteRef, { attemptId: args.attemptId, sections: args.sections, skip: Boolean(args.skip) });
     const [mark, coach] = await Promise.allSettled([
-      begin.skip ? Promise.resolve(null) : callLlmJson({ system: begin.markSystem, user: begin.noteUser, maxOutputTokens: 8000, config: begin.model }),
-      callLlmJson({ system: begin.coachSystem, user: "Write the coaching now.", maxOutputTokens: 6000, config: begin.model }),
+      begin.skip ? Promise.resolve(null) : callLlmJson({ system: begin.markSystem, user: begin.noteUser, maxOutputTokens: 8000, config: begin.model }, { ctx, feature: "learn_patient" }),
+      callLlmJson({ system: begin.coachSystem, user: "Write the coaching now.", maxOutputTokens: 6000, config: begin.model }, { ctx, feature: "learn_patient" }),
     ]);
     const verdict = mark.status === "fulfilled" && mark.value ? parseNoteVerdict(mark.value.text) : null;
     if (!begin.skip && !verdict) {
@@ -672,7 +673,7 @@ const SELFTEST_NOTE = {
 
 export const selfTest = internalAction({
   args: { script: v.string(), slug: v.optional(v.string()), effort: v.optional(v.string()), model: v.optional(v.string()), full: v.optional(v.boolean()) },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const def = SIM_CASES.find((c) => c.slug === (args.slug ?? "ankle-sprain-after-football"));
     const script = SCRIPTS[args.script];
     if (!def?.consult || !script) throw new ConvexError("Unknown case or script.");
@@ -685,7 +686,7 @@ export const selfTest = internalAction({
     for (const message of script) {
       const system = patientSystemPrompt({ patient: p, spec: def.consult, facts: consultFacts(def, state, consult), mood: moodOf(consult.rapport), rapport: consult.rapport, cueUsed: consult.turns >= 4 });
       const started = Date.now();
-      const reply = await callLlmJson({ system, user: conversationText(turns, p.firstName, message), maxOutputTokens: 4000, config: model, reasoningEffort: args.effort ?? replyEffort() });
+      const reply = await callLlmJson({ system, user: conversationText(turns, p.firstName, message), maxOutputTokens: 4000, config: model, reasoningEffort: args.effort ?? replyEffort() }, { ctx, feature: "learn_patient" });
       const parsed = parsePatientVerdict(reply.text, p.firstName);
       const verdict = parsed && withJargon(parsed, message);
       if (!verdict) {
@@ -725,7 +726,7 @@ export const selfTest = internalAction({
     const explainLog = [];
     for (const message of SELFTEST_EXPLAIN) {
       const system = explainSystemPrompt({ patient: p, spec: def.consult, mood: moodOf(consult.rapport), rapport: consult.rapport, covered: consult.explainCovered, knownFacts: [], speakerName: explainSpeaker(def) ? def.speakers[explainSpeaker(def)!].name : undefined });
-      const reply = await callLlmJson({ system, user: conversationText(turns, p.firstName, message), maxOutputTokens: 4000, config: model, reasoningEffort: args.effort ?? replyEffort() });
+      const reply = await callLlmJson({ system, user: conversationText(turns, p.firstName, message), maxOutputTokens: 4000, config: model, reasoningEffort: args.effort ?? replyEffort() }, { ctx, feature: "learn_patient" });
       const parsed = parsePatientVerdict(reply.text, p.firstName);
       if (!parsed) {
         explainLog.push({ message, error: "unreadable reply" });
@@ -749,7 +750,7 @@ export const selfTest = internalAction({
       rubric: def.consult.note.rubric,
     });
     const [mark, coachReply] = await Promise.all([
-      callLlmJson({ system: markSystem, user: noteText(SELFTEST_NOTE), maxOutputTokens: 8000, config: model }),
+      callLlmJson({ system: markSystem, user: noteText(SELFTEST_NOTE), maxOutputTokens: 8000, config: model }, { ctx, feature: "learn_patient" }),
       callLlmJson({
         system: coachPrompt({
           patient: p,
@@ -765,7 +766,7 @@ export const selfTest = internalAction({
         user: "Write the coaching now.",
         maxOutputTokens: 6000,
         config: model,
-      }),
+      }, { ctx, feature: "learn_patient" }),
     ]);
     const noteVerdict = parseNoteVerdict(mark.text);
     const note = noteVerdict ? scoreNote(def, state, noteVerdict) : null;
@@ -902,7 +903,7 @@ export const transcribe = action({
     // 16 kHz mono 16-bit WAV: 32,000 bytes a second
     const access = await ctx.runMutation(beginAudioRef, { attemptId: args.attemptId, purpose: "transcribe", seconds: args.audio.byteLength / 32000 });
     try {
-      return { text: (await transcribeAudioChunk(args.audio, { prompt: access.prompt })).slice(0, MAX_MESSAGE) };
+      return { text: (await transcribeAudioChunk(args.audio, { prompt: access.prompt }, { ctx, feature: "learn_voice" })).slice(0, MAX_MESSAGE) };
     } catch {
       throw new ConvexError("We couldn’t hear that. Try again, or type it.");
     }
@@ -916,12 +917,12 @@ export const speak = action({
     if (!process.env.ELEVENLABS_API_KEY?.trim()) throw new ConvexError("Voice replies aren’t set up.");
     const line = await ctx.runMutation(beginAudioRef, { attemptId: args.attemptId, purpose: "speak", index: args.index });
     if (!line.voiceId) throw new ConvexError("This patient has no voice yet.");
-    return await elevenTts(line.text, line.voiceId);
+    return await elevenTts(ctx, line.text, line.voiceId);
   },
 });
 
 /** One line in a case voice (ElevenLabs, MP3). ELEVENLABS_SIM_MODEL picks the model. */
-async function elevenTts(text: string, voiceId: string, modelOverride?: string): Promise<ArrayBuffer> {
+async function elevenTts(ctx: AiTrack["ctx"], text: string, voiceId: string, modelOverride?: string): Promise<ArrayBuffer> {
   const key = process.env.ELEVENLABS_API_KEY?.trim();
   if (!key) throw new ConvexError("Voice replies aren’t set up.");
   const model = modelOverride || process.env.ELEVENLABS_SIM_MODEL?.trim() || "eleven_multilingual_v2";
@@ -935,8 +936,11 @@ async function elevenTts(text: string, voiceId: string, modelOverride?: string):
       signal: controller.signal,
     });
     if (!res.ok) throw new ConvexError(res.status === 401 ? "Voice replies aren’t set up." : `The voice didn’t come through (HTTP ${res.status}).`);
-    return await res.arrayBuffer();
+    const audio = await res.arrayBuffer();
+    await recordAi({ ctx, feature: "learn_voice" }, { provider: "elevenlabs", model, kind: "speak", characters: text.length });
+    return audio;
   } catch (err) {
+    await recordAi({ ctx, feature: "learn_voice" }, { provider: "elevenlabs", model, kind: "speak", failed: true });
     if (err instanceof ConvexError) throw err;
     throw new ConvexError("The voice didn’t come through.");
   } finally {
@@ -947,12 +951,12 @@ async function elevenTts(text: string, voiceId: string, modelOverride?: string):
 /** Voice check: one patient line through the same call students use. Bytes and time only. */
 export const voiceTest = internalAction({
   args: { text: v.optional(v.string()), model: v.optional(v.string()) },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const def = SIM_CASES.find((c) => c.slug === "ankle-sprain-after-football");
     const voiceId = def?.speakers.patient?.voice;
     if (!voiceId) throw new ConvexError("No patient voice in the case.");
     const started = Date.now();
-    const audio = await elevenTts(args.text ?? "Yes, sir. I'm on a sports scholarship, and if I miss the final, coach might drop me.", voiceId, args.model);
+    const audio = await elevenTts(ctx, args.text ?? "Yes, sir. I'm on a sports scholarship, and if I miss the final, coach might drop me.", voiceId, args.model);
     return { bytes: audio.byteLength, ms: Date.now() - started, model: args.model || process.env.ELEVENLABS_SIM_MODEL?.trim() || "eleven_multilingual_v2" };
   },
 });

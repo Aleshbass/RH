@@ -1416,7 +1416,7 @@ export const aiAssist = action({
     const gate = await ctx.runMutation(aiGateRef, {});
     let raw: Record<string, unknown>;
     try {
-      raw = parseJsonObject((await callLlmJson({ system: AI_HOUSE_RULES, user, maxOutputTokens, imageUrl })).text);
+      raw = parseJsonObject((await callLlmJson({ system: AI_HOUSE_RULES, user, maxOutputTokens, imageUrl }, { ctx, feature: "blog" })).text);
     } catch (error) {
       // The shared helper words its errors for the scribe; say the same thing for the blog
       const message = error instanceof ConvexError && typeof error.data === "string" ? error.data : "";

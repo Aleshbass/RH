@@ -20,6 +20,7 @@ from app.conversation.voice import (
 )
 from app.db import SessionLocal
 from app.llm.gemini_client import GeminiTimeoutError, LLMClient, get_llm_client
+from app.llm import usage
 from app.models.conversation import Message
 from app.models.appointment_reminder import AppointmentReminder
 from app.models.types import AuditKind, PatientPhase, TurnResult
@@ -297,21 +298,23 @@ def process_queue_once(
     db = session or SessionLocal()
     committed = False
     try:
-        result = process_inbound(
-            db,
-            payload["wa_message_id"],
-            payload["phone"],
-            payload.get("text") or "",
-            llm=llm,
-            audio_url=payload.get("audio_url"),
-            audio_media_id=payload.get("audio_media_id"),
-            audio_mime=payload.get("audio_mime"),
-            audio_duration_seconds=payload.get("audio_duration_seconds"),
-            media=_payload_media(payload),
-            location_lat=payload.get("location_lat"),
-            location_lng=payload.get("location_lng"),
-            flow_response=payload.get("flow_response") if isinstance(payload.get("flow_response"), dict) else None,
-        )
+        # AI calls in this turn count for the person who wrote (Admin › AI usage)
+        with usage.scope(phone=payload.get("phone")):
+            result = process_inbound(
+                db,
+                payload["wa_message_id"],
+                payload["phone"],
+                payload.get("text") or "",
+                llm=llm,
+                audio_url=payload.get("audio_url"),
+                audio_media_id=payload.get("audio_media_id"),
+                audio_mime=payload.get("audio_mime"),
+                audio_duration_seconds=payload.get("audio_duration_seconds"),
+                media=_payload_media(payload),
+                location_lat=payload.get("location_lat"),
+                location_lng=payload.get("location_lng"),
+                flow_response=payload.get("flow_response") if isinstance(payload.get("flow_response"), dict) else None,
+            )
         if own_session:
             db.commit()
             committed = True
@@ -1047,6 +1050,13 @@ def run_forever(timeout: int = 5) -> None:
         start_wellbeing_thread()
     except Exception:
         logger.exception("wellbeing thread did not start")
+    # What Joy's AI used goes to Admin › AI usage every 20 seconds (app/llm/usage.py)
+    try:
+        from app.llm.usage import start_usage_thread
+
+        start_usage_thread()
+    except Exception:
+        logger.exception("ai usage thread did not start")
     while True:
         try:
             _redis().ping()

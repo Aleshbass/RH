@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import httpx
 
 from app.config import Settings, get_settings
+from app.llm import usage
 
 logger = logging.getLogger(__name__)
 
@@ -125,9 +126,11 @@ class _HTTPJSONTextClient:
                     timeout=self._settings.llm_provider_timeout_seconds,
                 )
                 if response.status_code in {429, 502, 503, 504} and index < len(models) - 1:
+                    usage.record(provider=self.provider_name, model=model, kind="text", error=response)
                     continue
                 response.raise_for_status()
                 data = response.json()
+                usage.record(provider=self.provider_name, model=model, kind="text", usage=data.get("usage") if isinstance(data, dict) else None)
                 choices = data.get("choices") if isinstance(data, dict) else None
                 content = (
                     choices[0].get("message", {}).get("content")
@@ -142,17 +145,31 @@ class _HTTPJSONTextClient:
                 # OpenAI is Joy's only provider since Gemini was removed: a slow first model gets
                 # one try on the backup model rather than "please send that again"
                 last_error = exc
+                usage.record(provider=self.provider_name, model=model, kind="text", error=exc)
                 if index == len(models) - 1:
                     raise
                 logger.warning("joy_llm_model_timeout provider=%s model=%s trying=%s", self.provider_name, model, models[index + 1])
             except Exception as exc:
                 last_error = exc
+                if isinstance(exc, httpx.HTTPError):  # an unreadable answer was already counted
+                    usage.record(provider=self.provider_name, model=model, kind="text", error=exc)
                 if index == len(models) - 1:
                     break
         raise RuntimeError(f"{self.provider_name} text request failed safely") from last_error
 
     def complete_voice(self, audio_bytes: bytes, mime: str) -> LLMResponse:
         raise RuntimeError(f"{self.provider_name} can't transcribe voice notes; OpenAI does")
+
+
+def _audio_seconds(audio: bytes, mime: str) -> float:
+    """How long a voice note is; when it can't be read, WhatsApp's usual 16 kbps."""
+    try:
+        from app.conversation.voice import estimate_audio_duration_seconds
+
+        measured = estimate_audio_duration_seconds(audio, mime)
+    except Exception:
+        measured = None
+    return float(measured) if measured else len(audio) / 2000
 
 
 class OpenAIClient(_HTTPJSONTextClient):
@@ -181,6 +198,11 @@ class OpenAIClient(_HTTPJSONTextClient):
             data={"model": self._settings.openai_transcribe_model},
             files={"file": (f"voice.{extension}", audio_bytes, mime or "audio/ogg")},
             timeout=30.0,
+        )
+        failed = response if getattr(response, "is_error", False) else None
+        usage.record(
+            provider="openai", model=self._settings.openai_transcribe_model, kind="listen", feature="joy_listen",
+            seconds=0 if failed else _audio_seconds(audio_bytes, mime), error=failed,
         )
         response.raise_for_status()
         text = str((response.json() or {}).get("text") or "").strip()
