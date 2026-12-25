@@ -58,6 +58,7 @@ import { PointsPill } from '../points/PointsPill'
 import { InviteCapture } from '../points/InviteCapture'
 import { ActiveSpaceProvider } from '../spaces/ActiveSpace'
 import { BadgeUnlock } from '../points/BadgeUnlock'
+import { ChristmasHat } from '@/components/brand/ChristmasHat'
 
 const SUPPORT_EMAIL = 'support@physioaroundme.com'
 
@@ -69,14 +70,17 @@ const NO_FOOTER = /^\/(?:learn\/)?spaces\/[^/]+\/?$/
 function Logo({ onDark = false }: { onDark?: boolean }) {
   return (
     <Link href={learnPath()} className="flex shrink-0 items-center gap-2" aria-label="Rehabify Learn home">
-      <Image
-        src={onDark ? '/logos/White%20MainRehabify.svg' : '/logos/Ink%20MainRehabify.svg'}
-        alt="Rehabify"
-        width={104}
-        height={32}
-        className="h-6 w-auto sm:h-7"
-        priority
-      />
+      <span className="relative block">
+        <Image
+          src={onDark ? '/logos/White%20MainRehabify.svg' : '/logos/Ink%20MainRehabify.svg'}
+          alt="Rehabify"
+          width={104}
+          height={32}
+          className="h-6 w-auto sm:h-7"
+          priority
+        />
+        <ChristmasHat />
+      </span>
       <span
         className={cn(
           'rounded-full px-2 py-0.5 text-[11px] font-semibold',

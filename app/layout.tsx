@@ -44,7 +44,7 @@ const matter = localFont({
   display: 'swap',
 });
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   // Same origin as every link we hand out: www.physioaroundme.com has no DNS, so og:image
   // URLs built on a www. base would never load
   metadataBase: new URL(publicAppUrl()),
@@ -141,6 +141,23 @@ export const metadata: Metadata = {
   },
 };
 
+// In season the browser tab icon wears a Santa hat (lib/holiday.ts). The installed app's icons don't change.
+export function generateMetadata(): Metadata {
+  if (!isChristmasSeason()) return baseMetadata;
+  return {
+    ...baseMetadata,
+    icons: {
+      icon: [
+        { url: '/logos/christmas/favicon-48.png', sizes: '48x48', type: 'image/png' },
+        { url: '/logos/christmas/favicon-192.png', sizes: '192x192', type: 'image/png' },
+      ],
+      apple: { url: '/icons/apple-touch-icon.png', sizes: '180x180' },
+      shortcut: '/logos/christmas/favicon-48.png',
+    },
+  };
+}
+
+import { isChristmasSeason } from "@/lib/holiday";
 import { headers } from "next/headers";
 import { clinicThemeNoFlashScript } from "@/lib/clinic-theme";
 import { domTranslationGuardScript } from "@/lib/domTranslationGuard";

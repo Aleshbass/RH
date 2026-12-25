@@ -14,6 +14,7 @@ import { LearnAnnouncementBar } from "@/components/learn/LearnAnnouncementBar";
 import { DashboardButton, GetStartedList, GetStartedMenu } from "@/components/auth/GetStartedMenu";
 import { ChevronDown } from "@/components/icons";
 import { NewTag } from "@/components/common/NewTag";
+import { ChristmasHat } from "@/components/brand/ChristmasHat";
 
 // Logo component for Rehabify Health
 const RehabifyLogo = () => (
@@ -25,6 +26,7 @@ const RehabifyLogo = () => (
       height={32}
       className="h-8 sm:h-10 w-auto"
     />
+    <ChristmasHat />
   </Link>
 );
 
