@@ -20,6 +20,7 @@ import { adminPatientPrivacy } from "./helpers/clinicPatientPrivacy";
 import { notifyAllAdmins } from "./helpers/adminAlerts";
 import { platformAdminEmails } from "./helpers/adminRecipients";
 import { appLink } from "./helpers/appUrl";
+import { isDemoEmail, isDemoUser } from "./helpers/demo";
 import { averagePerDay, forecast, useFromReadings, type Forecast } from "./helpers/aiForecast";
 import { AI_FEATURES, AI_KINDS, AI_PROVIDERS, aiCostUsd, aiDay, isAiFeature, isAiProvider, type AiKind, type AiProvider } from "./helpers/aiFeatures";
 
@@ -28,6 +29,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const KEEP_DAYS = 760;
 /** Convex reads are capped: past this many person rows the list says it isn't complete */
 const MAX_PEOPLE_ROWS = 12_000;
+/** The most accounts looked up to tell demo accounts from real people */
+const MAX_PEOPLE_READ = 3000;
 
 const callValidator = v.object({
   provider: v.string(),
@@ -238,22 +241,34 @@ export const adminPeople = query({
       p.features.set(r.feature, plus(p.features.get(r.feature) ?? zero(), r));
       people.set(r.person, p);
     }
-    const all = [...people.values()];
+    const everyone = [...people.values()];
+    // Demo accounts (sales demo, Learn films, tests) are listed apart: they're nobody real (owner, 25 Dec 2026)
+    const users = new Map<string, Doc<"users"> | null>();
+    for (const p of everyone.slice(0, MAX_PEOPLE_READ)) if (p.userId) users.set(p.person, await ctx.db.get(p.userId));
+    const isDemo = (p: Person) => {
+      const user = users.get(p.person);
+      return isDemoUser(user) || isDemoEmail(user?.email);
+    };
+    const demoPeople = everyone.filter(isDemo);
+    const all = everyone.filter((p) => !isDemo(p));
     const tokens = (c: Counters) => c.inputTokens + c.outputTokens;
     // The top 40 by each measure, so the list is right whichever one the page sorts by
     const top = new Set<Person>();
-    for (const by of [(c: Counters) => c.costUsd, tokens, (c: Counters) => c.calls]) {
-      for (const p of [...all].sort((a, b) => by(b.total) - by(a.total)).slice(0, 40)) top.add(p);
+    for (const group of [all, demoPeople]) {
+      for (const by of [(c: Counters) => c.costUsd, tokens, (c: Counters) => c.calls]) {
+        for (const p of [...group].sort((a, b) => by(b.total) - by(a.total)).slice(0, 40)) top.add(p);
+      }
     }
     const privacy = adminPatientPrivacy(ctx);
     const list = [];
     for (const p of top) {
-      const user = p.userId ? await ctx.db.get(p.userId) : null;
+      const user = p.userId ? (users.get(p.person) ?? (await ctx.db.get(p.userId))) : null;
       list.push({
         person: p.person,
         name: p.person === "system" ? "Automatic work" : p.person.startsWith("wa:") ? `WhatsApp visitor ${p.person.slice(3, 9)}` : user ? await privacy.name(user, "No name") : "Deleted account",
         kind: p.person === "system" ? "system" : p.person.startsWith("wa:") ? "visitor" : "user",
         role: user?.role ?? null,
+        demo: isDemoUser(user) || isDemoEmail(user?.email),
         rehabifyId: user?.patientNumber ?? null,
         userId: user?._id ?? null,
         lastAt: p.lastAt,
@@ -262,7 +277,14 @@ export const adminPeople = query({
         features: [...p.features].map(([feature, c]) => ({ feature, ...c })),
       });
     }
-    return { people: list, count: all.filter((p) => p.person !== "system").length, capped: rows.length === MAX_PEOPLE_ROWS };
+    const real = all.filter((p) => p.person !== "system");
+    return {
+      people: list,
+      count: real.length,
+      costUsd: real.reduce((n, p) => n + p.total.costUsd, 0),
+      demo: { count: demoPeople.length, costUsd: demoPeople.reduce((n, p) => n + p.total.costUsd, 0) },
+      capped: rows.length === MAX_PEOPLE_ROWS || everyone.length > MAX_PEOPLE_READ,
+    };
   },
 });
 

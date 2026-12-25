@@ -23,6 +23,8 @@ export type Person = {
   name: string
   kind: 'system' | 'visitor' | 'user'
   role: string | null
+  /** A made-up account for demos, films and testing */
+  demo: boolean
   rehabifyId: string | null
   userId: string | null
   lastAt: number
@@ -30,7 +32,8 @@ export type Person = {
   total: Counters
   features: (Counters & { feature: string })[]
 }
-export type People = { people: Person[]; count: number; capped: boolean }
+/** `count` and `costUsd` are real people only; demo accounts are in `demo` (and flagged in the list) */
+export type People = { people: Person[]; count: number; costUsd: number; demo: { count: number; costUsd: number }; capped: boolean }
 export type Balance = {
   provider: string
   label: string

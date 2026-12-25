@@ -187,6 +187,7 @@ export function AiUsageDashboard() {
         <div className={cn('ai-viz space-y-6 transition-opacity', (overview.stale || people.stale) && 'opacity-60')}>
           <Usage view={view} data={data} measure={measure} days={days} people={people.data} area={area} />
           <HeavyUsers people={people.data} measure={measure} />
+          <HeavyUsers people={people.data} measure={measure} demo />
           <Failures rows={view.rows} />
           <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
             Costs are our estimate from each provider’s list prices, not their bill.
@@ -265,7 +266,7 @@ function Usage({ view, data, measure, days, people, area }: { view: View; data: 
         <StatTile label="Estimated cost" value={usd(cost)} hint={[data.nairaPerUsd ? `About ₦${whole(cost * data.nairaPerUsd)}` : null, change(cost, sum(before, (r) => r.costUsd), days)].filter(Boolean).join('. ')} />
         <StatTile label="Tokens" value={compact(tokens)} hint={change(tokens, sum(before, (r) => r.inputTokens + r.outputTokens), days)} info="The pieces of words the AI reads and writes. About 750 words make 1,000 tokens." />
         <StatTile label="AI calls" value={whole(calls)} hint={change(calls, sum(before, (r) => r.calls), days)} />
-        <StatTile label="People using AI" value={people ? `${whole(people.count)}${people.capped ? '+' : ''}` : '—'} hint={people && people.count > 0 && cost > 0 ? `${usd(cost / people.count)} each on average` : undefined} />
+        <StatTile label="People using AI" value={people ? `${whole(people.count)}${people.capped ? '+' : ''}` : '—'} hint={people ? [people.count > 0 && people.costUsd > 0 ? `${usd(people.costUsd / people.count)} each on average` : null, people.demo.count > 0 ? `${whole(people.demo.count)} demo ${people.demo.count === 1 ? 'account' : 'accounts'} not counted` : null].filter(Boolean).join('. ') || undefined : undefined} />
       </div>
 
       <ChartPanel
@@ -322,21 +323,32 @@ function Usage({ view, data, measure, days, people, area }: { view: View; data: 
 }
 
 const ROLES: Record<string, string> = { patient: 'Patient', physiotherapist: 'Physio', admin: 'Admin', clinic_admin: 'Clinic', learner: 'Learner', partner: 'Partner', doctor: 'Doctor', student: 'Student' }
-const roleLabel = (p: Person) => (p.kind === 'system' ? 'Runs by itself' : p.kind === 'visitor' ? 'No account' : p.role ? (ROLES[p.role] ?? p.role.replace(/_/g, ' ')) : 'No role')
+const roleLabel = (p: Person) => (p.demo ? 'Demo account' : p.kind === 'system' ? 'Runs by itself' : p.kind === 'visitor' ? 'No account' : p.role ? (ROLES[p.role] ?? p.role.replace(/_/g, ' ')) : 'No role chosen yet')
 
 /** Where an admin can look this person up */
 const personHref = (p: Person) => (p.userId ? `/dashboard/admin/users/${p.userId}` : null)
 
-function HeavyUsers({ people, measure }: { people?: People; measure: Measure }) {
+/** Real people, or (`demo`) the made-up accounts, in their own panel that only shows when they used AI. */
+function HeavyUsers({ people, measure, demo = false }: { people?: People; measure: Measure; demo?: boolean }) {
   const [all, setAll] = useState(false)
   const ranked = useMemo(
-    () => [...(people?.people ?? [])].filter((p) => amountOf(p.total, measure) > 0).sort((a, b) => amountOf(b.total, measure) - amountOf(a.total, measure)).slice(0, 40),
-    [people, measure]
+    () => [...(people?.people ?? [])].filter((p) => p.demo === demo && amountOf(p.total, measure) > 0).sort((a, b) => amountOf(b.total, measure) - amountOf(a.total, measure)).slice(0, 40),
+    [people, measure, demo]
   )
   const max = ranked[0] ? amountOf(ranked[0].total, measure) : 0
   const shown = all ? ranked : ranked.slice(0, 10)
+  const count = demo ? (people?.demo.count ?? 0) : (people?.count ?? 0)
+  if (demo && ranked.length === 0) return null
   return (
-    <Panel title="Heavy users" description="Heaviest first. The bar shows what they used it for." info="People who write to Joy without an account show as a WhatsApp visitor: their number is never kept. Clinic patients show by their Rehabify number when their clinic keeps names private.">
+    <Panel
+      title={demo ? 'Demo and test accounts' : 'Heavy users'}
+      description={demo ? `Made-up people we use for demos, films and testing, not real users. They cost ${usd(people?.demo.costUsd ?? 0)} in this period.` : 'Real people only, heaviest first. The bar shows what they used it for.'}
+      info={
+        demo
+          ? 'Their AI use is paid for like any other, so it stays in the cost, charts and forecast above. They are left out of Heavy users and People using AI.'
+          : 'Demo and test accounts are listed on their own below. People who write to Joy without an account show as a WhatsApp visitor: their number is never kept. Clinic patients show by their Rehabify number when their clinic keeps names private.'
+      }
+    >
       {people === undefined ? (
         <div className="space-y-2 p-5">
           {[0, 1, 2].map((i) => (
@@ -396,7 +408,7 @@ function HeavyUsers({ people, measure }: { people?: People; measure: Measure }) 
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-neutral-500 dark:text-neutral-400">
-            <span>{people.capped ? 'This period is too busy to read in full, so the oldest days may be missing here.' : `${whole(people.count)} ${people.count === 1 ? 'person' : 'people'} in this period`}</span>
+            <span>{people.capped ? 'This period is too busy to read in full, so the oldest days may be missing here.' : `${whole(count)} ${demo ? (count === 1 ? 'demo account' : 'demo accounts') : count === 1 ? 'person' : 'people'} in this period`}</span>
             {ranked.length > 10 && (
               <button type="button" onClick={() => setAll((a) => !a)} className="rounded-full px-2.5 py-1 font-medium text-rh-ink hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rh-lime dark:text-white dark:hover:bg-white/[0.06]">
                 {all ? 'Show the top 10' : `Show the top ${ranked.length}`}
