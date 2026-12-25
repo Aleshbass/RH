@@ -22,8 +22,9 @@ import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { OPENAI_DEFAULT_MODEL } from "./helpers/llm";
 import { requireAdmin } from "./helpers/partnerAccess";
-import { autoAdvanceStage, clinicLeadsDesc, emailDoNotContact, isClinicLead } from "./helpers/outreachShared";
+import { autoAdvanceStage, clinicLeadsDesc, emailBounced, emailDoNotContact, isClinicLead } from "./helpers/outreachShared";
 import { canonicalCountry, clinicSearchPhrases, findOutreachCountry, isHomeCountry, isValidTimeZone, zoneForPlace } from "../lib/outreachCountries";
 
 export type LeadStatus = Doc<"outreachLeads">["status"];
@@ -324,7 +325,7 @@ export function parseJsonArray(text: string): any[] {
 export async function webSearchText(input: string, label = "AI search"): Promise<string> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY isn't set on Convex.");
-  const model = process.env.OUTREACH_AI_MODEL?.trim() || "gpt-5-mini";
+  const model = process.env.OUTREACH_AI_MODEL?.trim() || OPENAI_DEFAULT_MODEL;
   let lastError = "";
   // "web_search" is the current tool name; older accounts only know the preview one
   for (const tool of ["web_search", "web_search_preview"]) {
@@ -562,7 +563,8 @@ export const upsertLeads = internalMutation({
         clinicOf(
           (await ctx.db.query("outreachLeads").withIndex("by_name_key", (q) => q.eq("nameKey", key)).take(5)).filter((l) => leadCountry(l) === country)
         );
-      const email = c.email?.toLowerCase();
+      const found = c.email?.toLowerCase();
+      const email = (await emailBounced(ctx, found)) ? undefined : found;
       if (existing) {
         // Fill gaps only: what the team edited or decided stays
         const patch: Partial<Doc<"outreachLeads">> = {};
@@ -573,7 +575,7 @@ export const upsertLeads = internalMutation({
         if (!existing.placeId && c.placeId) Object.assign(patch, { placeId: c.placeId, mapsUrl: c.mapsUrl, rating: c.rating, reviews: c.reviews });
         if (!existing.email && email) {
           Object.assign(patch, { email, emailSource: c.source });
-          if (existing.status === "new" || existing.status === "no_email") patch.status = "ready";
+          if (existing.status === "new" || existing.status === "no_email" || existing.status === "bounced") patch.status = "ready";
         }
         if (Object.keys(patch).length) {
           await ctx.db.patch(existing._id, { ...patch, updatedAt: now });
@@ -647,7 +649,8 @@ export const saveCrawl = internalMutation({
     if (!lead) return null;
     const now = Date.now();
     const employer = lead.kind === "employer";
-    const emails = args.emails.map((e) => e.toLowerCase()).slice(0, 10);
+    const emails: string[] = [];
+    for (const e of args.emails.slice(0, 10)) if (!(await emailBounced(ctx, e.toLowerCase()))) emails.push(e.toLowerCase());
     const best = lead.email ?? (employer ? bestEmployerEmail(emails, lead.domain) : bestEmail(emails, lead.domain));
     const patch: Partial<Doc<"outreachLeads">> = {
       crawlStatus: args.error ? "failed" : "done",
@@ -660,7 +663,7 @@ export const saveCrawl = internalMutation({
       patch.email = best;
       patch.emailSource = "website";
       if (await blockedEmail(ctx, best)) patch.status = "do_not_contact";
-      else if (lead.status === "new" || lead.status === "no_email") patch.status = "ready";
+      else if (lead.status === "new" || lead.status === "no_email" || lead.status === "bounced") patch.status = "ready";
     } else if (!lead.email && (lead.status === "new" || lead.status === "no_email")) {
       patch.status = "no_email";
     }
@@ -723,6 +726,7 @@ export const adminUpdateLead = mutation({
     if (args.email !== undefined) {
       const email = args.email.trim().toLowerCase();
       if (email && emailsIn(email)[0] !== email) throw new ConvexError("That doesn't look like an email address.");
+      if (email !== lead.email && (await emailBounced(ctx, email))) throw new ConvexError("Our email to that address bounced. Use a different one.");
       patch.email = email || undefined;
       patch.emailSource = email ? "admin" : undefined;
       // A new address for a clinic whose email bounced makes it ready again

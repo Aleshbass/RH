@@ -55,6 +55,58 @@ export async function emailDoNotContact(ctx: Ctx, email: string | undefined): Pr
   return people.some((p) => p.doNotContact === true);
 }
 
+/**
+ * Did an email to this address bounce? Its enrollment is the record (an address is only ever
+ * enrolled once), so searches, websites and contact providers can't bring the address back.
+ */
+export async function emailBounced(ctx: Ctx, email: string | undefined): Promise<boolean> {
+  if (!email) return false;
+  const rows = await ctx.db.query("outreachEnrollments").withIndex("by_email", (q) => q.eq("email", email)).take(5);
+  return rows.some((e) => e.status === "bounced");
+}
+
+/**
+ * Removes a bounced address from both lists (owner, 25 Dec 2026): every clinic, company and person
+ * that has it. They stay on the list, without the address, so the team can add a working one; the
+ * sent email and its bounce stay on record. "Do not contact" rows keep theirs, because that is how
+ * the address stays blocked. Returns how many rows lost the address.
+ */
+export async function removeBouncedEmail(ctx: MutationCtx, email: string, reason?: string, dryRun = false): Promise<number> {
+  const now = Date.now();
+  let removed = 0;
+  for (const lead of await ctx.db.query("outreachLeads").withIndex("by_email", (q) => q.eq("email", email)).take(20)) {
+    if (lead.status === "do_not_contact") continue;
+    removed++;
+    if (dryRun) continue;
+    const keepStatus = lead.status === "replied" || lead.status === "not_interested" || lead.status === "on_rehabify";
+    await ctx.db.patch(lead._id, {
+      email: undefined,
+      emailSource: undefined,
+      otherEmails: lead.otherEmails?.filter((e) => e !== email),
+      ...(keepStatus ? {} : { status: "bounced" as const }),
+      note: lead.note ?? reason,
+      updatedAt: now,
+    });
+  }
+  for (const person of await ctx.db.query("outreachContacts").withIndex("by_email", (q) => q.eq("email", email)).take(20)) {
+    if (person.doNotContact) continue;
+    removed++;
+    if (dryRun) continue;
+    await ctx.db.patch(person._id, {
+      email: undefined,
+      emailStatus: undefined,
+      verifyStatus: undefined,
+      verifiedBy: undefined,
+      verifiedAt: undefined,
+      sendAnyway: undefined,
+      confidence: undefined,
+      bouncedAt: person.bouncedAt ?? now,
+      updatedAt: now,
+    });
+  }
+  return removed;
+}
+
 /** Takes an enrollment out of the schedule (nothing more is sent). */
 export async function stopEnrollment(
   ctx: MutationCtx,

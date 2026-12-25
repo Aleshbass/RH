@@ -16,8 +16,14 @@ import { ConvexError } from "convex/values";
 
 export type LlmProvider = "openai" | "gemini";
 
+/**
+ * The OpenAI model used unless an environment variable names another (also outreach.ts, nudges.ts).
+ * It replaced gpt-5-mini, which OpenAI switched off on 11 December 2026.
+ */
+export const OPENAI_DEFAULT_MODEL = "gpt-6.1-terra";
+
 const DEFAULT_MODELS: Record<LlmProvider, string> = {
-  openai: "gpt-5-mini",
+  openai: OPENAI_DEFAULT_MODEL,
   gemini: "gemini-3.6-flash",
 };
 
@@ -111,12 +117,14 @@ async function callOpenAi(model: string, req: JsonRequest): Promise<Answer> {
 }
 
 /**
- * OpenAI's reasoning models (gpt-5*, o1, o3, o4...) think before answering; "low" is quicker and
+ * OpenAI's reasoning models (gpt-5 and later, o1, o3, o4...) think before answering; "low" is quicker and
  * enough for a note. LLM_REASONING_EFFORT overrides it. Other models don't take the setting.
+ * "minimal" only exists on the first gpt-5 models; later ones call it "none".
  */
 function reasoningEffort(model: string, override?: string): { reasoning_effort?: string } {
-  if (!/^(gpt-5|o\d)/i.test(model)) return {};
-  return { reasoning_effort: override?.trim() || process.env.LLM_REASONING_EFFORT?.trim() || "low" };
+  if (!/^(gpt-[5-9]|o\d)/i.test(model)) return {};
+  const effort = override?.trim() || process.env.LLM_REASONING_EFFORT?.trim() || "low";
+  return { reasoning_effort: effort === "minimal" && /^gpt-(5\.|[6-9])/i.test(model) ? "none" : effort };
 }
 
 async function callGemini(model: string, req: JsonRequest): Promise<Answer> {

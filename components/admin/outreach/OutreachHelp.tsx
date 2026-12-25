@@ -109,8 +109,8 @@ export function OutreachNumbersTiles({ n, audience }: { n: OutreachNumbers; audi
         hint={n.refused ? `${n.bouncedBack} came back, ${n.refused} refused before sending` : "address doesn't work"}
         info={
           <p>
-            Addresses that don&apos;t work: the email came back undelivered, or their mail server refused it before it went. They&apos;re never
-            emailed again.
+            Addresses that don&apos;t work: the email came back undelivered, or their mail server refused it before it went. We remove them
+            from your list and never email them again.
           </p>
         }
       />

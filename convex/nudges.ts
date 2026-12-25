@@ -28,7 +28,7 @@ import { computePhysioSetup } from "./physioSetup";
 import { firstSessionNoteAt } from "./helpers/payoutStage";
 import { practiceZoneForPhysio } from "./helpers/practiceZone";
 import { zonedDateKey, zonedTimeKey } from "./helpers/lagosTime";
-import { callLlmJson, llmKeyPresent } from "./helpers/llm";
+import { callLlmJson, llmKeyPresent, OPENAI_DEFAULT_MODEL } from "./helpers/llm";
 import {
   NUDGE_DEFS,
   NUDGE_KEYS,
@@ -483,7 +483,7 @@ export const insertVariants = internalMutation({
   },
 });
 
-const NUDGE_MODEL = () => ({ provider: "openai" as const, model: process.env.NUDGE_LLM_MODEL?.trim() || "gpt-5-mini" });
+const NUDGE_MODEL = () => ({ provider: "openai" as const, model: process.env.NUDGE_LLM_MODEL?.trim() || OPENAI_DEFAULT_MODEL });
 
 function parseJson(text: string): Record<string, unknown> | null {
   try {

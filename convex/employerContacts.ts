@@ -23,7 +23,7 @@ import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
-import { autoAdvanceStage, emailDoNotContact, logActivity } from "./helpers/outreachShared";
+import { autoAdvanceStage, emailBounced, emailDoNotContact, logActivity } from "./helpers/outreachShared";
 import {
   ProviderError,
   apolloHealth,
@@ -616,7 +616,11 @@ export const saveChain = internalMutation({
     const existing = await ctx.db.query("outreachContacts").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).take(200);
     let added = 0;
     let newEmails = 0;
-    for (const p of args.people) {
+    for (const found of args.people) {
+      // An address that already bounced doesn't come back, found or guessed
+      const p = { ...found };
+      if (await emailBounced(ctx, p.email)) Object.assign(p, { email: undefined, emailStatus: undefined, verifyStatus: undefined, verifiedBy: undefined, confidence: undefined });
+      if (await emailBounced(ctx, p.suggestedEmail)) p.suggestedEmail = undefined;
       // The run may have taken a while: match again against what's saved now
       const target =
         (p.contactId ? existing.find((e) => e._id === p.contactId) : undefined) ??
@@ -632,7 +636,7 @@ export const saveChain = internalMutation({
         if (p.contactId && !existing.some((e) => e._id === p.contactId)) continue; // removed meanwhile
         const patch: Partial<Person> = { updatedAt: now };
         if (p.email && !target.email) {
-          Object.assign(patch, { email: p.email, emailStatus: p.emailStatus, confidence: p.confidence, suggestedEmail: undefined, ...verify });
+          Object.assign(patch, { email: p.email, emailStatus: p.emailStatus, confidence: p.confidence, suggestedEmail: undefined, bouncedAt: undefined, ...verify });
           newEmails++;
         } else if (p.email && p.email === target.email && p.verifyStatus) {
           Object.assign(patch, verify);
@@ -760,6 +764,11 @@ export const saveVerification = internalMutation({
         await logActivity(ctx, p.leadId, "note", `Guessed ${args.email} for ${p.name}: ${label}, so it was dropped`, args.by);
         return null;
       }
+      if (await emailBounced(ctx, args.email)) {
+        await ctx.db.patch(p._id, { suggestedEmail: undefined, updatedAt: now });
+        await logActivity(ctx, p.leadId, "note", `Guessed ${args.email} for ${p.name}: our email to it bounced, so it was dropped`, args.by);
+        return null;
+      }
       // A checked guess becomes their email; "accepts all" and "unknown" still need "send anyway"
       const blocked = await emailDoNotContact(ctx, args.email);
       await ctx.db.patch(p._id, {
@@ -769,6 +778,7 @@ export const saveVerification = internalMutation({
         verifiedBy: "hunter",
         verifiedAt: now,
         suggestedEmail: undefined,
+        bouncedAt: undefined,
         sendAnyway: undefined,
         ...(blocked ? { doNotContact: true } : {}),
         updatedAt: now,

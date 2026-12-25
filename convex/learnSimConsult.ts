@@ -75,7 +75,7 @@ const dailyLimit = () => {
 };
 /**
  * OpenAI reasoning effort for the patient's replies; marking and coaching think more ("low").
- * "minimal" by default: in the live test (27 Nov, gpt-5-mini) it gave the same facts and signals as
+ * "minimal" by default (llm.ts sends "none" to models newer than gpt-5): in the live test (27 Nov, gpt-5-mini) it gave the same facts and signals as
  * "low" at 1.7 s a reply instead of 4.5 s, which matters in a spoken conversation.
  */
 const replyEffort = () => process.env.SIM_LLM_REASONING_EFFORT?.trim() || "minimal";

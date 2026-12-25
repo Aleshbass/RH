@@ -42,6 +42,7 @@ import { canonicalCountry, findOutreachCountry, isHomeCountry, isValidTimeZone, 
 import {
   autoAdvanceStage,
   emailDoNotContact,
+  removeBouncedEmail,
   isClinicLead,
   isClinicSequence,
   logActivity,
@@ -339,14 +340,12 @@ export const recordSend = internalMutation({
       else await ctx.db.patch(e._id, { attempts, claimedAt: undefined, nextSendAt: now + RETRY_AFTER_MS, updatedAt: now });
       return null;
     }
-    const lead = await ctx.db.get(e.leadId);
     if (args.outcome === "bounced") {
       await stopEnrollment(ctx, e, "bounced", error);
-      // A named person's address bouncing says nothing about the company's own address
-      if (e.contactId) await patchPerson(ctx, e.contactId, { bouncedAt: now, updatedAt: now });
-      else if (lead && !CLOSED_LEAD.has(lead.status)) await ctx.db.patch(lead._id, { status: "bounced", note: lead.note ?? error, updatedAt: now });
+      await removeBouncedEmail(ctx, e.email, error);
       return null;
     }
+    const lead = await ctx.db.get(e.leadId);
     // Sent
     const seq = await ctx.db.get(e.sequenceId);
     await ctx.db.insert("outreachMessages", {
@@ -459,9 +458,8 @@ export const processInbox = internalMutation({
       if (item.kind === "auto_reply") continue;
       if (item.kind === "bounce") {
         if (e.status === "active" || e.status === "finished") await stopEnrollment(ctx, e, "bounced", "The email bounced");
-        // A named person's address: only that person is marked, not the company
-        if (e.contactId) await patchPerson(ctx, e.contactId, { bouncedAt: now, updatedAt: now });
-        else await markLead(ctx, e.leadId, "bounced");
+        // Only whoever has that address loses it: a person's bounce doesn't touch the company's own
+        await removeBouncedEmail(ctx, e.email);
         continue;
       }
       if (item.intent === "stop") {
@@ -485,6 +483,23 @@ export const processInbox = internalMutation({
     }
     await patchSettings(ctx, { imapUidValidity: args.uidValidity, imapLastUid: args.lastUid, lastInboxCheckAt: now, lastInboxError: undefined });
     return { matched };
+  },
+});
+
+/**
+ * One-off (25 Dec 2026): removes the addresses that bounced before bounces removed them themselves.
+ * Safe to run again. `npx convex run outreachSend:removePastBounces '{"dryRun":true}' --prod` counts only.
+ */
+export const removePastBounces = internalMutation({
+  args: { dryRun: v.boolean() },
+  handler: async (ctx, args) => {
+    const bounced = await ctx.db
+      .query("outreachEnrollments")
+      .withIndex("by_status_next", (q) => q.eq("status", "bounced"))
+      .take(500);
+    let removed = 0;
+    for (const e of bounced) removed += await removeBouncedEmail(ctx, e.email, undefined, args.dryRun);
+    return { bouncedAddresses: bounced.length, removed, dryRun: args.dryRun, more: bounced.length === 500 };
   },
 });
 

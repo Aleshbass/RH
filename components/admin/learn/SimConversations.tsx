@@ -17,12 +17,12 @@ import { cn } from '@/lib/utils'
 type Usage = { llmCalls: number; inputTokens: number; outputTokens: number; ttsChars: number; sttSeconds: number } | null
 
 /**
- * A rough cost in US dollars from list prices (gpt-5-mini $0.25 / $2 per million tokens in / out,
+ * A rough cost in US dollars from list prices (gpt-6.1-terra $1 / $5 per million tokens in / out,
  * ElevenLabs about $0.20 per 1,000 characters, transcription about $0.006 a minute). Only a guide.
  */
 export function roughCost(u: Usage) {
   if (!u) return null
-  return (u.inputTokens / 1e6) * 0.25 + (u.outputTokens / 1e6) * 2 + (u.ttsChars / 1000) * 0.2 + (u.sttSeconds / 60) * 0.006
+  return (u.inputTokens / 1e6) * 1 + (u.outputTokens / 1e6) * 5 + (u.ttsChars / 1000) * 0.2 + (u.sttSeconds / 60) * 0.006
 }
 const money = (n: number | null) => (n === null ? '—' : n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`)
 

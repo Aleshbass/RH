@@ -22,7 +22,7 @@ import { makeFunctionReference } from "convex/server";
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./helpers/partnerAccess";
-import { autoAdvanceStage, crawlPendingRef as crawlRef, emailDoNotContact, logActivity, stopEnrollment } from "./helpers/outreachShared";
+import { autoAdvanceStage, crawlPendingRef as crawlRef, emailBounced, emailDoNotContact, logActivity, stopEnrollment } from "./helpers/outreachShared";
 import { outreachNumbers, saveEmployerSender, saveSequence, senderSummary } from "./outreachSend";
 import {
   JUNK_EMAIL,
@@ -336,7 +336,8 @@ export const upsertCompanies = internalMutation({
         (c.placeId ? employerOf(await ctx.db.query("outreachLeads").withIndex("by_place", (q) => q.eq("placeId", c.placeId)).take(5)) : null) ??
         (domain ? employerOf(await ctx.db.query("outreachLeads").withIndex("by_domain", (q) => q.eq("domain", domain)).take(5)) : null) ??
         employerOf(await ctx.db.query("outreachLeads").withIndex("by_name_key", (q) => q.eq("nameKey", key)).take(5));
-      const email = c.email?.toLowerCase();
+      const found = c.email?.toLowerCase();
+      const email = (await emailBounced(ctx, found)) ? undefined : found;
       if (existing) {
         // Fill gaps only: what the team edited or decided stays
         const patch: Partial<Lead> = {};
@@ -349,7 +350,7 @@ export const upsertCompanies = internalMutation({
         if (!existing.linkedinUrl && c.linkedinUrl) patch.linkedinUrl = c.linkedinUrl;
         if (!existing.email && email && !(await emailDoNotContact(ctx, email))) {
           Object.assign(patch, { email, emailSource: c.source });
-          if (existing.status === "new" || existing.status === "no_email") patch.status = "ready";
+          if (existing.status === "new" || existing.status === "no_email" || existing.status === "bounced") patch.status = "ready";
         }
         if (Object.keys(patch).length) {
           await ctx.db.patch(existing._id, { ...patch, updatedAt: now });
@@ -569,12 +570,12 @@ export const savePeople = internalMutation({
     const emails = new Set(existing.flatMap((p) => (p.email ? [p.email] : [])));
     const added: string[] = [];
     for (const p of args.people) {
-      const email = p.email && !emails.has(p.email) ? p.email : undefined;
+      const email = p.email && !emails.has(p.email) && !(await emailBounced(ctx, p.email)) ? p.email : undefined;
       const known = byName.get(personKey(p.name));
       if (known) {
         // Someone we have: only fill what's missing
         const patch: Partial<Person> = {};
-        if (!known.email && email) Object.assign(patch, { email, emailStatus: "published" as const, sourceUrl: known.sourceUrl ?? p.sourceUrl });
+        if (!known.email && email) Object.assign(patch, { email, emailStatus: "published" as const, bouncedAt: undefined, sourceUrl: known.sourceUrl ?? p.sourceUrl });
         if (!known.phone && p.phone) patch.phone = p.phone;
         if (!known.linkedinUrl && p.linkedinUrl) patch.linkedinUrl = p.linkedinUrl;
         if (!known.role && p.role) Object.assign(patch, { role: p.role, roleGroup: p.roleGroup });
@@ -914,6 +915,7 @@ export const adminUpdateCompany = mutation({
     let newEmail = false;
     if (args.email !== undefined) {
       const email = cleanEmail(args.email);
+      if (email !== lead.email && (await emailBounced(ctx, email))) throw new ConvexError("Our email to that address bounced. Use a different one.");
       patch.email = email;
       patch.emailSource = email ? "admin" : undefined;
       newEmail = Boolean(email && email !== lead.email);
@@ -1006,6 +1008,8 @@ export const adminSaveContact = mutation({
     if (email) {
       const twin = atCompany.find((p) => p.email === email && p._id !== args.contactId);
       if (twin) throw new ConvexError(`${twin.name} already has that email.`);
+      const unchanged = atCompany.some((p) => p._id === args.contactId && p.email === email);
+      if (!unchanged && (await emailBounced(ctx, email))) throw new ConvexError("Our email to that address bounced. Use a different one.");
     }
     const fields = {
       name,

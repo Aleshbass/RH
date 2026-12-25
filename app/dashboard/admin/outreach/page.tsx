@@ -618,7 +618,8 @@ export default function ClinicOutreachPage() {
                   </p>
                   <p>
                     A clinic whose email bounced moves to &ldquo;Email
-                    bounced&rdquo; and isn&apos;t counted here. The Send emails
+                    bounced&rdquo;, loses that address and isn&apos;t counted
+                    here. Add a working email to use it again. The Send emails
                     and Sent emails tabs have the full email numbers.
                   </p>
                 </>
