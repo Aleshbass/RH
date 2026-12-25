@@ -196,3 +196,59 @@ describe("approving", () => {
     expect(invite?.tokenHash).not.toBe(await hashCareToken(firstToken));
   });
 });
+
+describe("review deadline alerts", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  // Applied on Monday 21 Dec 2026, 10:00 Lagos (09:00 UTC); the promise is 5 business days
+  const mon = Date.UTC(2026, 11, 21, 9, 0);
+
+  it("alerts every admin once on the last review day and once when overdue, linking to the application", async () => {
+    const { t, adminId, applicationId } = await setup();
+    await t.run((ctx) => ctx.db.patch(applicationId, { createdAt: mon }));
+    const titles = async () =>
+      (await t.run((ctx) => ctx.db.query("notifications").filter((q) => q.eq(q.field("userId"), adminId)).collect()))
+        .map((n) => n.payload?.title ?? "")
+        .filter((title) => title.startsWith("HMO application")); // not the "new application" alert
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(mon + 4 * DAY); // Friday: 4 business days, fine
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {});
+      expect(await titles()).toEqual([]);
+
+      vi.setSystemTime(mon + 7 * DAY); // next Monday: the weekend didn't count, so the last day
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {});
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {}); // a second run says nothing new
+      expect(await titles()).toEqual([expect.stringContaining("due today")]);
+      const note = (await t.run((ctx) => ctx.db.query("notifications").filter((q) => q.eq(q.field("userId"), adminId)).collect())).find((n) =>
+        (n.payload?.title ?? "").startsWith("HMO application")
+      );
+      expect(note?.payload?.link).toBe(`/dashboard/admin/hmo-partners?app=${applicationId}`);
+
+      vi.setSystemTime(mon + 8 * DAY); // Tuesday: overdue
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {});
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {});
+      const all = await titles();
+      expect(all).toHaveLength(2);
+      expect(all[1]).toContain("overdue");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays quiet for possible spam, decided applications and ones waiting on the HMO", async () => {
+    const { t, adminId, applicationId, asAdmin } = await setup();
+    await t.run((ctx) => ctx.db.patch(applicationId, { createdAt: mon, spamSuspected: true }));
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(mon + 10 * DAY);
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {});
+      await t.run((ctx) => ctx.db.patch(applicationId, { spamSuspected: false }));
+      await asAdmin.mutation(careAdmin.requestInformation, { applicationId, message: "Please send your provider list." });
+      await t.mutation(careAdmin.alertReviewDeadlinesInternal, {});
+      const notes = await t.run((ctx) => ctx.db.query("notifications").filter((q) => q.eq(q.field("userId"), adminId)).collect());
+      expect(notes.filter((n) => (n.payload?.title ?? "").startsWith("HMO application"))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

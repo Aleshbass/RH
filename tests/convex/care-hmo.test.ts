@@ -252,6 +252,7 @@ describe("team", () => {
 
 describe("going live", () => {
   it("needs the agreement, profile, a published pathway and the demo; only a Rehabify admin switches it on", async () => {
+    vi.useFakeTimers();
     const { t, orgId, asAdmin } = await liveOrg();
     await expect(asAdmin.mutation(hmo.requestGoLive, { orgId })).rejects.toThrow("data processing agreement");
     await asAdmin.mutation(hmo.acceptAgreements, { orgId, termsVersion: HMO_TERMS_VERSION, dpaVersion: HMO_DPA_VERSION });
@@ -259,7 +260,9 @@ describe("going live", () => {
 
     const pathwayId = await t.run(async (ctx) => {
       const id = await ctx.db.insert("pathways", { slug: "msk-low-back", title: "Low back pain", createdAt: NOW });
-      const versionId = await ctx.db.insert("pathwayVersions", { pathwayId: id, version: "1.0.0", definition: {}, status: "published", checksum: "x", createdAt: NOW });
+      const reviewer = await ctx.db.insert("users", { clerkId: "clerk_mary", onboarded: true, firstName: "Mary", role: "physiotherapist" });
+      const signoff = { reviewerName: "Mary A.", licenceBody: "MRTB", licenceNo: "PT-0001", signedAt: NOW, recordedBy: reviewer };
+      const versionId = await ctx.db.insert("pathwayVersions", { pathwayId: id, version: "1.0.0", definition: {}, status: "published", checksum: "x", signoff, createdAt: NOW });
       await ctx.db.patch(id, { latestPublishedVersionId: versionId });
       return id;
     });
@@ -273,10 +276,34 @@ describe("going live", () => {
     // HMO staff can't approve their own go-live
     await expect(asAdmin.mutation(careAdmin.approveGoLive, { orgId })).rejects.toThrow();
     await seedUser(t, "clerk_rehabify", { role: "admin" });
-    await t.withIdentity({ subject: "clerk_rehabify" }).mutation(careAdmin.approveGoLive, { orgId });
+    const asRehabify = t.withIdentity({ subject: "clerk_rehabify" });
+
+    // The go-live checklist: nobody on to answer members, no escalation contact yet
+    const before = await asRehabify.query(careAdmin.goLiveChecklist, { orgId });
+    expect(before.ready).toBe(false);
+    expect(before.missing).toEqual(["a rehabify care clinician is on", "the hmo's escalation contact is set"]);
+    await expect(asRehabify.mutation(careAdmin.approveGoLive, { orgId })).rejects.toThrow("Before going live");
+    const physioId = await seedUser(t, "clerk_physio", { role: "physiotherapist" });
+    await t.run((ctx) => ctx.db.insert("careClinicians", { userId: physioId, active: true, addedBy: physioId, addedAt: NOW }));
+    await asAdmin.mutation(hmo.updateEscalationContact, { orgId, name: "Ngozi Okafor", phone: "0803 000 0000" });
+    expect((await asRehabify.query(careAdmin.goLiveChecklist, { orgId })).ready).toBe(true);
+
+    await t.run(async (ctx) => {
+      const admin = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", "clerk_admin_a")).unique();
+      await ctx.db.patch(admin!._id, { email: "ada.admin@alphahmo.ng" });
+    });
+    await asRehabify.mutation(careAdmin.approveGoLive, { orgId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
     const flags = await t.run(async (ctx) => getCareFlags(ctx, await ctx.db.get(orgId)));
     expect(flags.orgOpen).toBe(true);
     const org = await t.run((ctx) => ctx.db.get(orgId));
     expect(org).toMatchObject({ status: "active_pilot", careEnabled: true });
+
+    // "You're live" goes to the HMO's admin, with the link to make and share member links
+    const live = sent.filter((e) => e.subject === "Alpha HMO is live on Rehabify Care");
+    expect(live.map((e) => e.to)).toEqual(["ada.admin@alphahmo.ng"]);
+    expect(live[0].html).toContain(`/hmo/${orgId}/members`);
+    expect(live[0].html).toContain("Ngozi Okafor");
   });
 });
