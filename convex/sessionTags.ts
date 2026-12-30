@@ -120,7 +120,8 @@ async function packageTags(ctx: Ctx, scope: Scope, patientId: Id<"users">, wante
   for (const pkg of packages) {
     const uses = (await ctx.db.query("packageUses").withIndex("by_package", (q) => q.eq("patientPackageId", pkg._id)).take(200)).filter((u) => !u.skipped);
     const dated = await Promise.all(uses.map(async (u) => ({ u, at: (await ctx.db.get(u.appointmentId))?.startTime ?? u.usedAt })));
-    dated.sort((a, b) => a.at - b.at).forEach(({ u }, i) => counted.set(u.appointmentId, { pkg, n: i + 1 }));
+    // Sessions used before the package was put on Rehabify come first
+    dated.sort((a, b) => a.at - b.at).forEach(({ u }, i) => counted.set(u.appointmentId, { pkg, n: (pkg.usedBefore ?? 0) + i + 1 }));
   }
 
   // Booked visits not counted yet, in date order, as they'll be counted when attended

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useMutation, useQuery } from 'convex/react'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
@@ -20,7 +21,11 @@ import { EmptyState, Panel, StatusBadge, formatNaira } from '@/components/clinic
 import { errorText } from '@/components/clinic/hmo/hmoApi'
 import { playSound } from '@/lib/sounds'
 import { SellPackageDrawer } from './PackageForms'
+import { CorrectPackageDrawer } from './PackageStart'
+import { MoneyBadge } from './SessionBalance'
+import { SessionBar } from './SessionBar'
 import { packagesApi } from './packagesApi'
+import { cn } from '@/lib/utils'
 
 const STATUS = {
   active: { label: 'In use', tone: 'green' },
@@ -29,15 +34,26 @@ const STATUS = {
   cancelled: { label: 'Stopped', tone: 'neutral' },
 } as const
 
-/** A patient's packages on their record: sessions left, the visits each one paid for. */
+function Figure({ label, value, tone }: { label: string; value: string | number; tone?: 'amber' }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-pt-muted">{label}</dt>
+      <dd className={cn('mt-0.5 break-words text-lg font-semibold tabular-nums tracking-tight', tone === 'amber' ? 'text-pt-amber-fg' : 'text-pt-ink')}>{value}</dd>
+    </div>
+  )
+}
+
+/** A patient's packages on their record: sessions completed and remaining, the money, and the visits each one paid for. */
 export function PatientPackagesPanel({ patientId, patientName }: { patientId: Id<'users'>; patientName: string }) {
-  const { requireFullAccess } = useClinicAccess()
+  const { requireFullAccess, isSoloPractice } = useClinicAccess()
+  const invoicesHref = isSoloPractice ? '/dashboard/physiotherapist/billing' : '/dashboard/clinic/billing'
   const data = useQuery(packagesApi.getPatientPackages, { patientId })
   const setUse = useMutation(packagesApi.setVisitPackageUse)
   const cancel = useMutation(packagesApi.cancelPatientPackage)
   const [selling, setSelling] = useState(false)
   const [confirm, setConfirm] = useState<{ kind: 'return'; appointmentId: Id<'appointments'>; label: string } | { kind: 'stop'; id: Id<'patientPackages'>; name: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [correcting, setCorrecting] = useState<Id<'patientPackages'> | null>(null)
 
   if (data === undefined) return <Skeleton className="h-32 rounded-3xl bg-pt-sunken" />
   if (data === null) return null
@@ -69,15 +85,15 @@ export function PatientPackagesPanel({ patientId, patientName }: { patientId: Id
         title="Packages"
         actions={
           data.canSell && (
-            <Button size="sm" variant="outline" className="h-9" onClick={() => requireFullAccess('Sell a package', () => setSelling(true), { allowBillingReadOnly: true })}>
+            <Button size="sm" variant="outline" className="h-9" onClick={() => requireFullAccess('Add a package', () => setSelling(true), { allowBillingReadOnly: true })}>
               <Plus className="mr-1.5 h-4 w-4" />
-              Sell a package
+              Add a package
             </Button>
           )
         }
       >
         {data.packages.length === 0 ? (
-          <EmptyState icon={<Package />} title="No packages" description="Sessions paid upfront. Each visit they attend uses one." />
+          <EmptyState icon={<Package />} title="No packages" description="Record a package they bought, like 10 sessions. Each visit they attend uses one." />
         ) : (
           <ul className="divide-y divide-pt-line">
             {data.packages.map((pkg) => {
@@ -89,40 +105,61 @@ export function PatientPackagesPanel({ patientId, patientName }: { patientId: Id
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-pt-ink">{pkg.name}</p>
                         <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-                        {pkg.paid === false && <StatusBadge tone="amber">Not paid yet</StatusBadge>}
+                        {pkg.money ? <MoneyBadge money={pkg.money} /> : pkg.paid === false && <StatusBadge tone="amber">Not paid yet</StatusBadge>}
                       </div>
                       <p className="text-xs text-pt-muted">
-                        {formatNaira(pkg.priceNaira)} · bought {format(pkg.soldAt, 'd MMM yyyy')}
+                        {pkg.priceNaira !== null ? `${formatNaira(pkg.priceNaira)} · ` : ''}bought {format(pkg.soldAt, 'd MMM yyyy')}
                         {pkg.expiresAt ? ` · ends ${format(pkg.expiresAt, 'd MMM yyyy')}` : ''}
                       </p>
                     </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-pt-ink">
-                      {pkg.sessionsLeft} of {pkg.sessionsTotal} left
-                    </p>
-                    {data.canSell && pkg.status === 'active' && (
+                    {data.canSell && pkg.status !== 'cancelled' && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button size="sm" variant="ghost" className="h-8 w-8 shrink-0 p-0" aria-label="Package actions">
+                          <Button size="sm" variant="ghost" className="h-10 w-10 shrink-0 p-0" aria-label="Package actions">
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem
+                          <DropdownMenuItem onClick={() => requireFullAccess('Correct sessions used', () => setCorrecting(pkg._id), { allowBillingReadOnly: true })}>
+                            Correct sessions used
+                          </DropdownMenuItem>
+                          {pkg.status === 'active' && <DropdownMenuItem
                             className="text-pt-rose-fg focus:text-pt-rose-fg"
                             onClick={() => requireFullAccess('Stop package', () => setConfirm({ kind: 'stop', id: pkg._id, name: pkg.name }), { allowBillingReadOnly: true })}
                           >
                             Stop this package
-                          </DropdownMenuItem>
+                          </DropdownMenuItem>}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
                   </div>
-                  {/* Sessions used, as a row of dots, then the visits */}
-                  <div className="mt-2 flex flex-wrap gap-1" aria-hidden>
-                    {Array.from({ length: pkg.sessionsTotal }, (_, i) => (
-                      <span key={i} className={`h-2 w-5 rounded-full ${i < pkg.sessionsUsed ? 'bg-pt-primary' : 'bg-pt-sunken'}`} />
-                    ))}
-                  </div>
+                  {/* Sessions and money side by side, never mixed: they can have had 3 and still owe for 10 */}
+                  <dl className={cn('mt-3 grid grid-cols-2 gap-x-4 gap-y-3', pkg.money && 'sm:grid-cols-4')}>
+                    <Figure label="Completed" value={`${pkg.sessionsUsed} of ${pkg.sessionsTotal}`} />
+                    <Figure label="Remaining" value={pkg.sessionsLeft} tone={pkg.status === 'active' && pkg.sessionsLeft <= 1 ? 'amber' : undefined} />
+                    {pkg.money && <Figure label="Paid" value={formatNaira(pkg.money.paidNaira)} />}
+                    {pkg.money && <Figure label="Outstanding" value={formatNaira(pkg.money.outstandingNaira)} tone={pkg.money.outstandingNaira > 0 ? 'amber' : undefined} />}
+                  </dl>
+                  <SessionBar used={pkg.sessionsUsed} total={pkg.sessionsTotal} className="mt-3 max-w-xl" />
+                  {pkg.money && pkg.sessionsUsed > 0 && (
+                    <p className="mt-2 text-xs text-pt-muted">
+                      The {pkg.sessionsUsed} completed {pkg.sessionsUsed === 1 ? 'session is' : 'sessions are'} worth {formatNaira(pkg.money.deliveredNaira)}.
+                    </p>
+                  )}
+                  {pkg.money && pkg.money.outstandingNaira > 0 && (
+                    <p className="mt-1 text-xs text-pt-muted">
+                      When they pay, mark {pkg.money.invoiceNumber} as paid in{' '}
+                      <Link href={invoicesHref} className="font-medium text-pt-ink underline underline-offset-2">
+                        Invoices
+                      </Link>
+                      .
+                    </p>
+                  )}
+                  {pkg.usedBefore > 0 && (
+                    <p className="mt-2 text-xs text-pt-muted">
+                      {pkg.usedBefore} completed session{pkg.usedBefore === 1 ? ' has' : 's have'} no visit on Rehabify.
+                    </p>
+                  )}
                   {pkg.uses.length > 0 && (
                     <ul className="mt-2 space-y-1">
                       {pkg.uses.map((use) => (
@@ -157,6 +194,7 @@ export function PatientPackagesPanel({ patientId, patientName }: { patientId: Id
           </ul>
         )}
       </Panel>
+      <CorrectPackageDrawer pkg={data.packages.find((p) => p._id === correcting) ?? null} patientId={patientId} onClose={() => setCorrecting(null)} />
       <SellPackageDrawer open={selling} onClose={() => setSelling(false)} patient={{ _id: patientId, name: patientName }} />
       <ConfirmDrawer
         open={confirm !== null}

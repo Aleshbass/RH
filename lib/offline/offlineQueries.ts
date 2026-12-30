@@ -46,6 +46,7 @@ export const OFFLINE_QUERIES: Record<string, OfflineQueryRule> = {
   'patientInvitations:getMyPatientInvitations': same,
   'physioCare:getPatientWorkspace': withoutNow,
   'physioCare:getClinicalNotes': same,
+  'physioCare:getVisitDraft': same, // the plan written for a visit, to finalise without internet
   'physioCare:getClinicalNoteMeasures': same,
   'exercisePrograms:patientPlanForCareTeam': same,
   // Care plans offline (Phase 4): the plan's history, and the physio's plan templates to start from

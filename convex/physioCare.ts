@@ -1606,8 +1606,100 @@ export async function insertClinicalNote(
     ...extra,
   });
   await ensureActiveEpisode(ctx, physio, relationship);
+  // The visit's note is finalised: its plan or unfinished draft has done its job
+  if (args.appointmentId) {
+    const draft = await myDraftOn(ctx, args.appointmentId, physio._id);
+    if (draft) await ctx.db.delete(draft._id);
+  }
   return { noteId };
 }
+
+async function myDraftOn(ctx: QueryCtx | MutationCtx, appointmentId: Id<"appointments">, physioId: Id<"users">) {
+  return await ctx.db
+    .query("visitNoteDrafts")
+    .withIndex("by_appointment_and_physio", (q) => q.eq("appointmentId", appointmentId).eq("physiotherapistId", physioId))
+    .first();
+}
+
+/** The physio's own plan (or unfinished note) for a visit, null when there's none. Its author only. */
+export const getVisitDraft = query({
+  args: { appointmentId: v.id("appointments") },
+  handler: async (ctx, args) => {
+    const physio = await physioOrNull(ctx);
+    if (!physio) return null;
+    const draft = await myDraftOn(ctx, args.appointmentId, physio._id);
+    if (!draft) return null;
+    return {
+      toCheck: draft.toCheck ?? "",
+      subjectiveAssessment: draft.subjectiveAssessment ?? "",
+      objectiveAssessment: draft.objectiveAssessment ?? "",
+      diagnosis: draft.diagnosis ?? "",
+      treatmentAdministered: draft.treatmentAdministered ?? "",
+      planForNextSession: draft.planForNextSession ?? "",
+      createdAt: draft.createdAt,
+      updatedAt: draft.updatedAt,
+    };
+  },
+});
+
+const DRAFT_CLOSED_STATUSES = new Set(["cancelled_by_patient", "cancelled_by_therapist"]);
+
+/**
+ * The physio plans a visit before it starts, or keeps an unfinished note during or after it
+ * (clinic feedback, 30 Dec 2026). Nobody else sees it and it counts for nothing (payouts, reports)
+ * until the visit's note is finalised with addClinicalNote. Saving it empty removes it.
+ */
+export const saveVisitDraft = mutation({
+  args: {
+    appointmentId: v.id("appointments"),
+    toCheck: v.optional(v.string()),
+    subjectiveAssessment: v.optional(v.string()),
+    objectiveAssessment: v.optional(v.string()),
+    diagnosis: v.optional(v.string()),
+    treatmentAdministered: v.optional(v.string()),
+    planForNextSession: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const physio = await requirePhysio(ctx);
+    const appointment = await ctx.db.get(args.appointmentId);
+    if (!appointment || appointment.isRecordOnly || appointment.physiotherapistId !== physio._id) {
+      throw new ConvexError("This visit isn't on your schedule.");
+    }
+    if (DRAFT_CLOSED_STATUSES.has(appointment.status)) throw new ConvexError("This visit was cancelled, so it can't be planned.");
+    await requireActiveRelationship(ctx, physio._id, appointment.patientId);
+    if (await myLiveNoteOn(ctx, appointment._id, physio._id)) {
+      throw new ConvexError("This visit's note is already finalised. Open it to change it.");
+    }
+    const clean = (text?: string) => text?.trim() || undefined;
+    const fields = {
+      toCheck: clean(args.toCheck),
+      subjectiveAssessment: clean(args.subjectiveAssessment),
+      objectiveAssessment: clean(args.objectiveAssessment),
+      diagnosis: clean(args.diagnosis),
+      treatmentAdministered: clean(args.treatmentAdministered),
+      planForNextSession: clean(args.planForNextSession),
+    };
+    assertNoteTextLength(fields);
+    const now = Date.now();
+    const existing = await myDraftOn(ctx, appointment._id, physio._id);
+    if (!Object.values(fields).some(Boolean)) {
+      if (existing) await ctx.db.delete(existing._id);
+      return { saved: false };
+    }
+    if (existing) await ctx.db.patch(existing._id, { ...fields, updatedAt: now });
+    else {
+      await ctx.db.insert("visitNoteDrafts", {
+        appointmentId: appointment._id,
+        patientId: appointment.patientId,
+        physiotherapistId: physio._id,
+        ...fields,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    return { saved: true };
+  },
+});
 
 /** A note's date: the visit's, when the visit was on an earlier day (Lagos) than the writing. */
 function noteDateFor(visitStart: number | null, written: number) {

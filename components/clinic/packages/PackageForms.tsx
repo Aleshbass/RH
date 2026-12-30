@@ -13,6 +13,7 @@ import { dateInputToMs, errorText, msToDateInput, numberOrUndefined, paidDayToMs
 import { playSound } from '@/lib/sounds'
 import { clinicPatientsRef, packagesApi, practicePatientsRef, type PackageItem, type Voucher } from './packagesApi'
 import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
+import { PackageStartFields, wholeNumber } from './PackageStart'
 
 /** Add or edit a package the practice sells. */
 export function PackageFormDrawer({ open, onClose, item }: { open: boolean; onClose: () => void; item: PackageItem | null }) {
@@ -194,7 +195,7 @@ export function VoucherFormDrawer({ open, onClose, voucher }: { open: boolean; o
 
 type PayMode = 'request' | 'cash' | 'bank_transfer' | 'pos'
 const PAY_OPTIONS: { value: PayMode; label: string }[] = [
-  { value: 'request', label: 'Ask them to pay' },
+  { value: 'request', label: 'Not paid yet' },
   { value: 'bank_transfer', label: 'Paid by transfer' },
   { value: 'cash', label: 'Paid cash' },
   { value: 'pos', label: 'Paid by POS' },
@@ -235,8 +236,21 @@ export function SellPackageDrawer({
     paidOn: msToDateInput(Date.now()),
   })
   const [busy, setBusy] = useState(false)
+  // Bought before today: the sessions they've had already
+  const [partUsed, setPartUsed] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [before, setBefore] = useState('')
+  const chosenPatient = (patient?._id ?? (form.patientId || null)) as Id<'users'> | null
+  const uncounted = useQuery(packagesApi.getUncountedVisits, open && partUsed && chosenPatient ? { patientId: chosenPatient } : 'skip')
+  // Another patient's visits are never kept ticked
+  useEffect(() => {
+    setPicked(new Set())
+  }, [chosenPatient])
   useEffect(() => {
     if (!open) return
+    setPartUsed(false)
+    setPicked(new Set())
+    setBefore('')
     setForm((f) => ({
       ...f,
       patientId: patient?._id ?? '',
@@ -257,6 +271,9 @@ export function SellPackageDrawer({
 
   const chosen = sellable.find((p) => p._id === form.packageId)
   const custom = form.packageId === CUSTOM
+  const sessions = custom ? numberOrUndefined(form.customSessions) ?? 0 : chosen?.sessions ?? 0
+  const beforeCount = wholeNumber(before)
+  const startOk = !partUsed || (beforeCount !== null && beforeCount + picked.size <= sessions)
   const price = custom ? numberOrUndefined(form.customPrice) ?? 0 : chosen?.priceNaira ?? 0
   const voucher = useVoucher(form.voucher, price)
   const pays = Math.max(0, price - voucher.discountNaira)
@@ -272,7 +289,7 @@ export function SellPackageDrawer({
         packageId: custom ? undefined : (form.packageId as Id<'clinicPackages'>),
         custom: custom
           ? {
-              name: form.customName,
+              name: form.customName.trim() || `${sessions} sessions`,
               sessions: numberOrUndefined(form.customSessions) ?? 0,
               priceNaira: price,
               validDays: numberOrUndefined(form.customDays),
@@ -280,9 +297,10 @@ export function SellPackageDrawer({
           : undefined,
         voucherCode: form.voucher.trim() || undefined,
         payment: form.pay === 'request' ? { mode: 'request' } : { mode: 'record', method: form.pay, paidAt: paidDayToMs(form.paidOn) },
+        ...(partUsed ? { start: { usedBefore: beforeCount ?? 0, visitIds: [...picked] as Id<'appointments'>[] } } : {}),
       })
       playSound('paid')
-      toast.success('Package sold', {
+      toast.success('Package added', {
         description:
           form.pay === 'request'
             ? `Invoice ${result.invoiceNumber} was sent to the patient. Send the link from Invoices if they want it on WhatsApp.`
@@ -291,7 +309,7 @@ export function SellPackageDrawer({
       onClose()
     } catch (err) {
       playSound('error')
-      toast.error(errorText(err, 'Could not sell the package.'))
+      toast.error(errorText(err, 'Could not add the package.'))
     } finally {
       setBusy(false)
     }
@@ -301,12 +319,12 @@ export function SellPackageDrawer({
     <FormDrawer
       open={open}
       onClose={onClose}
-      title="Sell a package"
-      description={patient ? patient.name : 'Sessions paid upfront. Each visit they attend uses one.'}
-      submitLabel={form.pay === 'request' ? `Ask for ${formatNaira(pays)}` : `Record ${formatNaira(pays)} paid`}
+      title="Add a package"
+      description={patient ? `For ${patient.name}. Each visit they attend uses one session.` : 'Each visit the patient attends uses one session.'}
+      submitLabel={form.pay === 'request' ? `Add and ask for ${formatNaira(pays)}` : `Add, ${formatNaira(pays)} paid`}
       onSubmit={submit}
       busy={busy}
-      disabled={!(price > 0) || (!patient && !form.patientId)}
+      disabled={!(price > 0) || !(sessions > 1) || (!patient && !form.patientId) || !startOk}
     >
       {!patient && (
         <Field label="Patient">
@@ -332,11 +350,11 @@ export function SellPackageDrawer({
       </Field>
       {custom && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name">
-            <Input value={form.customName} onChange={(e) => setForm({ ...form, customName: e.target.value })} placeholder="e.g. 6 sessions" className={inputClass} />
+          <Field label="Total sessions">
+            <Input inputMode="numeric" value={form.customSessions} onChange={(e) => setForm({ ...form, customSessions: e.target.value })} placeholder="10" className={inputClass} />
           </Field>
-          <Field label="Sessions">
-            <Input inputMode="numeric" value={form.customSessions} onChange={(e) => setForm({ ...form, customSessions: e.target.value })} className={inputClass} />
+          <Field label="Name (optional)">
+            <Input value={form.customName} onChange={(e) => setForm({ ...form, customName: e.target.value })} placeholder={sessions > 1 ? `${sessions} sessions` : 'e.g. 10 sessions'} className={inputClass} />
           </Field>
           <Field label="Price (₦)">
             <Input inputMode="decimal" value={form.customPrice} onChange={(e) => setForm({ ...form, customPrice: e.target.value })} className={inputClass} />
@@ -351,10 +369,33 @@ export function SellPackageDrawer({
       <Field label="Payment">
         <ChoiceChips label="Payment" value={form.pay} options={PAY_OPTIONS} onChange={(pay) => setForm({ ...form, pay })} />
       </Field>
-      {form.pay !== 'request' && (
+      {form.pay === 'request' ? (
+        <p className="text-xs text-pt-muted">The patient gets a payment request. The package shows as outstanding until it’s paid.</p>
+      ) : (
         <Field label="Paid on">
           <Input type="date" value={form.paidOn} onChange={(e) => setForm({ ...form, paidOn: e.target.value })} className={inputClass} />
         </Field>
+      )}
+      <Field label="Have they used some of it already?">
+        <ChoiceChips
+          label="Have they used some of it already?"
+          value={partUsed ? 'yes' : 'no'}
+          options={[
+            { value: 'no', label: 'No, it starts now' },
+            { value: 'yes', label: 'Yes' },
+          ]}
+          onChange={(value) => setPartUsed(value === 'yes')}
+        />
+      </Field>
+      {partUsed && (
+        <PackageStartFields
+          visits={chosenPatient ? uncounted : []}
+          picked={picked}
+          onPicked={setPicked}
+          before={before}
+          onBefore={setBefore}
+          total={sessions}
+        />
       )}
     </FormDrawer>
   )

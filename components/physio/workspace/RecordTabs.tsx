@@ -17,6 +17,7 @@ import { NoteMediaView } from '@/components/physio/NoteMedia'
 import { programError } from '@/components/exercise-programs/errors'
 import { DIFFICULTY_LABELS, EXERCISES_LABELS, HIGH_PAIN, MOOD_LABELS, PainPill, useWorkspaceReadOnly, type ExerciseLog, type Workspace } from './shared'
 import { NoteDrawer, type EditableNote } from './WorkspaceDrawers'
+import { filledText } from '@/components/physio/notes/noteText'
 import { NoteHistoryDrawer } from './NoteHistoryDrawer'
 import { DeleteNoteDialog, canDeleteNote } from './DeleteNoteDialog'
 import { ShareNoteDialog, type ShareableNote } from './ShareNoteDialog'
@@ -72,19 +73,6 @@ const recordPaymentRef = makeFunctionReference<
 /** Notes shown at first, and how many more each "Show older notes" adds. */
 // The first page of notes; the offline caseload download asks for the same (lib/offline/caseload.ts)
 const NOTES_PAGE = RECORD_NOTES_PAGE
-
-/**
- * A note's text without the template prompts left empty ("How it started:" with nothing after it),
- * so a half-filled template doesn't read as a long list of blanks.
- */
-function filledText(text: string | undefined | null): string {
-  if (!text) return ''
-  return text
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*[^:\n]{1,48}:\s*$/.test(line))
-    .join('\n')
-    .trim()
-}
 
 /** Written on a later day than the visit it documents (a visit added afterwards). */
 function writtenLater(note: { writtenAt?: number | null }) {

@@ -72,6 +72,7 @@ import { RecordViewLogger } from '@/components/security/RecordAccess';
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel';
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel';
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel';
+import { PackageStrip } from '@/components/clinic/packages/SessionBalance';
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel';
 import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped';
 import { cn } from '@/lib/utils';
@@ -393,6 +394,13 @@ export default function PatientWorkspacePage() {
 
       {/* Opening the record is logged (the patient can see who looked: recordAccess.ts) */}
       <RecordViewLogger patientId={patientId} context="physio_workspace" />
+
+      {/* Sessions completed and remaining on their package */}
+      {tab !== 'payments' && (
+        <PracticeAccess>
+          <PackageStrip offerAdd={false} patientId={patientId} patientName={name} href={`/dashboard/physiotherapist/patients/${patientId}?tab=payments`} />
+        </PracticeAccess>
+      )}
 
       {/* Tabs */}
       <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">

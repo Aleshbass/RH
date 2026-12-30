@@ -3,7 +3,8 @@
  * patient's package. Kept apart from clinicPackages so the visit status mutations
  * (clinicTools, appointments) can call it without importing each other.
  */
-import type { MutationCtx } from "../_generated/server";
+import { ConvexError } from "convex/values";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -53,6 +54,84 @@ export async function usePackageForVisit(ctx: MutationCtx, appointment: Doc<"app
   const used = pkg.sessionsUsed + 1;
   await ctx.db.patch(pkg._id, { sessionsUsed: used, status: used >= pkg.sessionsTotal ? "used_up" : "active" });
   return { patientPackageId: pkg._id, sessionsLeft: pkg.sessionsTotal - used };
+}
+
+/** Recent attended visits the 15-minute check would count by itself (clinicPackages.countRecentPackageVisits). */
+const AUTO_WINDOW = 3 * DAY;
+
+/** A practice's attended visits with a patient that no package or HMO has counted, newest first. */
+export async function uncountedVisits(
+  ctx: Pick<QueryCtx, "db">,
+  owner: { clinicId?: Id<"clinics">; physioId?: Id<"users"> },
+  patientId: Id<"users">,
+  now: number
+) {
+  const visits = await ctx.db
+    .query("appointments")
+    .withIndex("by_patient_id_and_time", (q) => q.eq("patientId", patientId).gte("startTime", now - 366 * DAY).lte("startTime", now))
+    .order("desc")
+    .take(300);
+  const out: Doc<"appointments">[] = [];
+  for (const visit of visits) {
+    const ours = owner.clinicId ? visit.clinicId === owner.clinicId : !visit.clinicId && visit.physiotherapistId === owner.physioId;
+    if (!ours || visit.status !== "completed" || visit.isRecordOnly) continue;
+    const use = await ctx.db.query("packageUses").withIndex("by_appointment", (q) => q.eq("appointmentId", visit._id)).first();
+    if (use && !use.skipped) continue;
+    const hmo = await ctx.db.query("hmoClaimLines").withIndex("by_appointment", (q) => q.eq("appointmentId", visit._id)).first();
+    if (hmo) continue;
+    out.push(visit);
+  }
+  return out;
+}
+
+/**
+ * Sets where a package stands when it's put on Rehabify part-way, or corrects it later: the past
+ * visits it paid for (counted by the clinic), plus sessions with no visit here (`usedBefore`).
+ * A visit from the last days the clinic leaves out is kept as skipped, so the automatic check
+ * doesn't count it on top.
+ */
+export async function setPackageStart(
+  ctx: MutationCtx,
+  pkg: Doc<"patientPackages">,
+  start: { usedBefore: number; visitIds: Id<"appointments">[] },
+  by: Id<"users">
+) {
+  if (!Number.isInteger(start.usedBefore) || start.usedBefore < 0) throw new ConvexError("Sessions already used must be a whole number.");
+  const now = Date.now();
+  const chosen = new Set<string>(start.visitIds);
+  const open = await uncountedVisits(ctx, pkg, pkg.patientId, now);
+  const adding = open.filter((visit) => chosen.has(visit._id));
+  if (adding.length !== chosen.size) {
+    throw new ConvexError("One of those visits is already counted, or isn't an attended visit with this patient. Check the list and try again.");
+  }
+  const counted = (await ctx.db.query("packageUses").withIndex("by_package", (q) => q.eq("patientPackageId", pkg._id)).collect()).filter((u) => !u.skipped);
+  const used = start.usedBefore + counted.length + adding.length;
+  if (used > pkg.sessionsTotal) {
+    throw new ConvexError(`That makes ${used} sessions used, but the package has ${pkg.sessionsTotal}.`);
+  }
+  const owner = pkg.clinicId ? { clinicId: pkg.clinicId } : { physioId: pkg.physioId };
+  for (const visit of open) {
+    const add = chosen.has(visit._id);
+    if (!add && visit.startTime < now - AUTO_WINDOW) continue;
+    const skipped = await ctx.db.query("packageUses").withIndex("by_appointment", (q) => q.eq("appointmentId", visit._id)).first();
+    if (skipped && !add) continue;
+    if (skipped) await ctx.db.delete(skipped._id);
+    await ctx.db.insert("packageUses", {
+      ...owner,
+      patientPackageId: pkg._id,
+      appointmentId: visit._id,
+      usedAt: now,
+      how: "manual",
+      by,
+      ...(add ? {} : { skipped: true }),
+    });
+  }
+  await ctx.db.patch(pkg._id, {
+    usedBefore: start.usedBefore || undefined,
+    sessionsUsed: used,
+    status: pkg.status === "active" || pkg.status === "used_up" ? (used >= pkg.sessionsTotal ? "used_up" : "active") : pkg.status,
+  });
+  return { sessionsUsed: used, sessionsLeft: pkg.sessionsTotal - used };
 }
 
 /**

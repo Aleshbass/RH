@@ -23,14 +23,31 @@ export type PatientPackage = {
   name: string
   sessionsTotal: number
   sessionsUsed: number
+  /** Of those, used before the package was put on Rehabify (no visit here) */
+  usedBefore: number
   sessionsLeft: number
-  priceNaira: number
+  /** Null for roles without Billing: they see sessions, not amounts */
+  priceNaira: number | null
   soldAt: number
   expiresAt: number | null
   status: 'active' | 'used_up' | 'expired' | 'cancelled'
   invoiceId: Id<'invoices'> | null
   note: string | null
 }
+
+/** What a package brought in, apart from its sessions (clinicPackages.packageMoney). */
+export type PackageMoney = {
+  totalNaira: number
+  paidNaira: number
+  outstandingNaira: number
+  /** The price of the sessions they've had so far */
+  deliveredNaira: number
+  invoiceNumber: string
+  state: 'paid' | 'part' | 'unpaid' | 'void'
+}
+
+/** An attended visit no package has counted (clinicPackages.getUncountedVisits). */
+export type UncountedVisit = { appointmentId: Id<'appointments'>; at: number; service: string | null; clinician: string }
 
 export type PaymentChoice =
   | { mode: 'request' }
@@ -65,11 +82,12 @@ export const packagesApi = {
       canSell: boolean
       packages: (PatientPackage & {
         paid: boolean | null
+        money: PackageMoney | null
         uses: { _id: string; appointmentId: Id<'appointments'>; at: number; how: 'auto' | 'manual'; service: string | null }[]
       })[]
     } | null
   >('clinicPackages:getPatientPackages'),
-  getPatientPackageSummary: makeFunctionReference<'query', { patientId: Id<'users'> }, { name: string; sessionsLeft: number } | null>(
+  getPatientPackageSummary: makeFunctionReference<'query', { patientId: Id<'users'> }, { name: string; sessionsLeft: number; sessionsUsed: number; sessionsTotal: number } | null>(
     'clinicPackages:getPatientPackageSummary'
   ),
   sellPackage: makeFunctionReference<
@@ -81,9 +99,16 @@ export const packagesApi = {
       voucherCode?: string
       payment: PaymentChoice
       note?: string
+      start?: { usedBefore: number; visitIds: Id<'appointments'>[] }
     },
     { patientPackageId: Id<'patientPackages'>; invoiceId: Id<'invoices'>; invoiceNumber: string }
   >('clinicPackages:sellPackage'),
+  getUncountedVisits: makeFunctionReference<'query', { patientId: Id<'users'> }, UncountedVisit[]>('clinicPackages:getUncountedVisits'),
+  correctPackageUse: makeFunctionReference<
+    'mutation',
+    { patientPackageId: Id<'patientPackages'>; start: { usedBefore: number; visitIds: Id<'appointments'>[] } },
+    { sessionsUsed: number; sessionsLeft: number }
+  >('clinicPackages:correctPackageUse'),
   setVisitPackageUse: makeFunctionReference<'mutation', { appointmentId: Id<'appointments'>; use: boolean }, { sessionsLeft: number | null }>(
     'clinicPackages:setVisitPackageUse'
   ),
@@ -94,8 +119,8 @@ export const packagesApi = {
     'query',
     Record<string, never>,
     {
-      stats: { activeCount: number; sessionsLeft: number; soldThisMonthNaira: number; soldThisMonthCount: number }
-      active: (PatientPackage & { patientId: Id<'users'>; patientName: string })[]
+      stats: { activeCount: number; sessionsLeft: number; sessionsUsed: number; outstandingNaira: number; soldThisMonthNaira: number; soldThisMonthCount: number }
+      active: (PatientPackage & { money: PackageMoney | null; patientId: Id<'users'>; patientName: string })[]
     } | null
   >('clinicPackages:getPackagesOverview'),
 }

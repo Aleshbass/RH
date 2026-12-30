@@ -186,6 +186,25 @@ export type EditableNote = {
   hasMedia: boolean
 }
 
+/** The plan or unfinished note the physio wrote on the visit itself (physioCare.saveVisitDraft). */
+type VisitDraftText = {
+  toCheck: string
+  subjectiveAssessment: string
+  objectiveAssessment: string
+  diagnosis: string
+  treatmentAdministered: string
+  planForNextSession: string
+}
+const visitDraftRef = makeFunctionReference<'query', { appointmentId: Id<'appointments'> }, VisitDraftText | null>('physioCare:getVisitDraft')
+
+const fromVisitDraft = (visit: VisitDraftText) => ({
+  subjective: visit.subjectiveAssessment,
+  objective: visit.objectiveAssessment,
+  assessment: visit.diagnosis,
+  treatment: visit.treatmentAdministered,
+  plan: visit.planForNextSession,
+})
+
 export function NoteDrawer({
   workspace,
   open,
@@ -199,7 +218,7 @@ export function NoteDrawer({
   onOpenChange: (open: boolean) => void
   /** Opens the drawer on this note to edit it, instead of a new note */
   note?: EditableNote | null
-  /** The visit a new note is for (an AI scribe recording is linked to it) */
+  /** The visit a new note is for: the note is filed on it, and starts from the visit's plan */
   appointmentId?: Id<'appointments'>
   /** After an AI-drafted note is signed: the exercises and follow-up the session mentioned */
   onScribeSigned?: (steps: ScribeNextStepsData) => void
@@ -280,6 +299,29 @@ export function NoteDrawer({
     lastApplied.current = null
     setReplaceWith(null)
   }, [open, note, patientId, firstNote, resetMedia, userId])
+
+  // A new note opened from a visit starts from the plan or draft written there, once each time it
+  // opens and never over text already here
+  const visitDraft = useQuery(visitDraftRef, open && !editing && appointmentId ? { appointmentId } : 'skip')
+  const startedFrom = useRef(false)
+  useEffect(() => {
+    if (!open) {
+      startedFrom.current = false
+      return
+    }
+    if (!visitDraft || startedFrom.current) return
+    startedFrom.current = true
+    if (draftHasContent(draftRef.current)) return
+    setDraft((current) => ({ ...current, ...fromVisitDraft(visitDraft) }))
+    setOpenedAt(Date.now())
+  }, [open, visitDraft])
+  // Filed on the visit, unless it has this physio's note already (then it's a further note, as from the patient's page)
+  const visitHasNote = Boolean(
+    appointmentId &&
+      ((notesResult ?? []) as { appointmentId?: string; mine?: boolean; noteType?: string }[]).some(
+        (n) => n.appointmentId === appointmentId && n.mine !== false && isEditableNoteType(n.noteType ?? 'treatment_note')
+      )
+  )
 
   /** The AI's draft into the editor; if the physio has written something of their own, ask first. */
   const applyScribeDraft = useCallback((next: ScribeDraft, force = false) => {
@@ -376,7 +418,8 @@ export function NoteDrawer({
 
   const discardDraft = () => {
     if (userId) clearNoteDraft(userId, patientId, noteId)
-    setDraft(startDraft ?? emptyDraft(draft.noteType))
+    // On a visit, back to the plan written there
+    setDraft(startDraft ?? { ...emptyDraft(draft.noteType), ...(visitDraft ? fromVisitDraft(visitDraft) : {}) })
     setRestored(false)
     setOpenedAt(Date.now())
   }
@@ -648,6 +691,7 @@ export function NoteDrawer({
           measures: final.measures.length ? final.measures : undefined,
           voiceNoteStorageId: media.voiceStorageId,
           attachments: media.attachmentIds.length ? media.attachmentIds : undefined,
+          appointmentId: appointmentId && !visitHasNote ? appointmentId : undefined,
         },
         { label: `Clinical note · ${patientName}`, meta: { patientId } }
       )
@@ -787,6 +831,12 @@ export function NoteDrawer({
           <button type="button" onClick={discardDraft} className="font-semibold underline underline-offset-2">
             Discard it
           </button>
+        </div>
+      )}
+      {!editing && visitDraft?.toCheck && (
+        <div className="mb-4 rounded-xl bg-pt-sunken px-3 py-2.5">
+          <p className="text-xs font-medium text-pt-muted">You wanted to check</p>
+          <p className="mt-0.5 whitespace-pre-line text-sm text-pt-ink">{visitDraft.toCheck}</p>
         </div>
       )}
       <ClinicalNoteEditor

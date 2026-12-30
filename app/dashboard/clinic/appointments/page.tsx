@@ -57,6 +57,8 @@ import { CLINIC_BOOK_EVENT, listenForShortcut, takeQueryParam } from '@/componen
 import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { BookingRequests } from '@/components/clinic/appointments/BookingRequests'
 import { WebsiteRequests } from '@/components/clinic/appointments/WebsiteRequests'
+import { ClinicVisitDrawer } from '@/components/clinic/appointments/ClinicVisitDrawer'
+import { secondaryButtonClass } from '@/components/physio/ui'
 import AddPatientModal from '@/components/clinic/patients/AddPatientModal'
 import { RepeatPlanner, useRepeatPlan } from '@/components/appointments/RepeatPlanner'
 import { TimeChipGrid } from '@/components/appointments/TimeChipGrid'
@@ -245,6 +247,14 @@ export default function ClinicAppointmentsPage() {
     })
   const cancelRepeatVisits = useMutation(cancelRepeatVisitsRef)
 
+  // The visit opened from the calendar; read live, so it changes in place when it's updated
+  const [openVisit, setOpenVisit] = useState<Appointment | null>(null)
+  const [visitOpen, setVisitOpen] = useState(false)
+  const showVisit = (apt: Appointment) => {
+    setOpenVisit(apt)
+    setVisitOpen(true)
+  }
+
   const [bookOpen, setBookOpen] = useState(false)
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null)
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null)
@@ -374,6 +384,8 @@ export default function ClinicAppointmentsPage() {
   }
   useEffect(() => listenForShortcut(CLINIC_BOOK_EVENT, 'book', () => openBookRef.current()), [])
 
+  const roomOf = (apt: Appointment) => (apt.selectedResources ?? []).map((id) => roomNames.get(id)).find(Boolean) ?? null
+
   const actionsMenu = (apt: Appointment, trigger: React.ReactNode) => {
     const isOpen = OPEN_STATUSES.has(apt.status)
     return (
@@ -489,6 +501,9 @@ export default function ClinicAppointmentsPage() {
   }
 
   const listItems = groups[listTab]
+  const shownVisit = openVisit
+    ? ([...(weekRaw ?? []), ...currentRaw, ...pastRaw].find((a) => a._id === openVisit._id) ?? openVisit)
+    : null
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const weekEnd = addDays(weekStart, 6)
 
@@ -607,7 +622,8 @@ export default function ClinicAppointmentsPage() {
               <AppointmentRow
                 key={apt._id}
                 apt={apt}
-                room={(apt.selectedResources ?? []).map((id) => roomNames.get(id)).find(Boolean) ?? null}
+                room={roomOf(apt)}
+                onOpen={() => showVisit(apt)}
                 showDate={listTab !== 'today'}
                 menu={actionsMenu(
                   apt,
@@ -675,10 +691,9 @@ export default function ClinicAppointmentsPage() {
                       const inactive = !OPEN_STATUSES.has(apt.status) && apt.status !== 'completed'
                       return (
                         <div key={apt._id}>
-                          {actionsMenu(
-                            apt,
                             <button
                               type="button"
+                              onClick={() => showVisit(apt)}
                               className={cn(
                                 'w-full min-w-0 rounded-lg border px-2 py-1.5 text-left transition-colors hover:border-pt-line-strong',
                                 OPEN_STATUSES.has(apt.status)
@@ -706,7 +721,6 @@ export default function ClinicAppointmentsPage() {
                                 {personName(apt.physiotherapist, 'Clinician')}
                               </p>
                             </button>
-                          )}
                         </div>
                       )
                     })
@@ -721,6 +735,55 @@ export default function ClinicAppointmentsPage() {
       {/* Patients who want a time when one opens up; cancellations that fit show first */}
       <WaitlistPanel patients={patients} clinicians={clinicians} clinicName={clinicName} onBook={bookFor} />
 
+      <ClinicVisitDrawer
+        visit={
+          shownVisit && {
+            _id: String(shownVisit._id),
+            patientId: String((shownVisit as { patientId?: string }).patientId ?? shownVisit.patient?._id ?? ''),
+            patientName: personName(shownVisit.patient, 'Patient'),
+            clinicianName: personName(shownVisit.physiotherapist, 'The clinician'),
+            startTime: shownVisit.startTime,
+            endTime: shownVisit.endTime,
+            video: shownVisit.appointmentType === 'telehealth',
+            place:
+              shownVisit.appointmentType === 'telehealth' || shownVisit.location ? (
+                <AppointmentPlace appointment={shownVisit} viewer="provider" />
+              ) : (
+                'In clinic'
+              ),
+            room: roomOf(shownVisit),
+            service: shownVisit.serviceType ?? null,
+            note: shownVisit.notesForTherapist?.trim() || null,
+          }
+        }
+        open={visitOpen}
+        onOpenChange={setVisitOpen}
+        badges={
+          shownVisit && (
+            <>
+              {statusBadge(shownVisit)}
+              {shownVisit.arrivedAt && OPEN_STATUSES.has(shownVisit.status) && (
+                <StatusBadge tone="green">Arrived {format(shownVisit.arrivedAt, 'HH:mm')}</StatusBadge>
+              )}
+            </>
+          )
+        }
+        onAttended={
+          shownVisit && OPEN_STATUSES.has(shownVisit.status) && shownVisit.startTime <= Date.now()
+            ? () => void setStatus(shownVisit, 'completed')
+            : null
+        }
+        more={
+          shownVisit &&
+          actionsMenu(
+            shownVisit,
+            <Button className={cn(secondaryButtonClass, 'h-11')}>
+              <MoreHorizontal className="mr-2 h-4 w-4" />
+              More
+            </Button>
+          )
+        }
+      />
       <ChargeFeeDrawer target={feeTarget} onClose={() => setFeeTarget(null)} />
       <ChangeRoomDrawer visit={roomFor} onClose={() => setRoomFor(null)} />
 
@@ -818,11 +881,13 @@ function Segmented({
 
 function AppointmentRow({
   apt,
+  onOpen,
   room,
   showDate,
   menu,
 }: {
   apt: Appointment
+  onOpen: () => void
   room?: string | null
   showDate: boolean
   menu: React.ReactNode
@@ -831,7 +896,7 @@ function AppointmentRow({
   const minutes = Math.round((apt.endTime - apt.startTime) / 60000)
   const isVideo = apt.appointmentType === 'telehealth'
   return (
-    <div className="flex items-start gap-3 px-5 py-3 sm:items-center sm:px-6">
+    <div className="relative flex items-start gap-3 px-5 py-3 transition-colors hover:bg-pt-hover sm:items-center sm:px-6">
       <div className="w-16 shrink-0 sm:w-20">
         <p className="text-sm font-semibold tabular-nums text-pt-ink">
           {format(start, 'HH:mm')}
@@ -842,9 +907,14 @@ function AppointmentRow({
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="truncate text-sm font-medium text-pt-ink">
+          {/* The whole row opens the visit; its links and menu stay above */}
+          <button
+            type="button"
+            onClick={onOpen}
+            className="truncate text-left text-sm font-medium text-pt-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-pt-ink/30"
+          >
             {personName(apt.patient, 'Patient')}
-          </p>
+          </button>
           <SessionTag appointmentId={String(apt._id)} />
           {statusBadge(apt)}
           {apt.arrivedAt && OPEN_STATUSES.has(apt.status) && (
@@ -873,10 +943,10 @@ function AppointmentRow({
         </p>
         {/* The address for a visit away from the clinic, or the join link for a video visit */}
         {(isVideo || apt.location) && (
-          <AppointmentPlace appointment={apt} viewer="provider" className="mt-1 text-xs" />
+          <AppointmentPlace appointment={apt} viewer="provider" className="relative z-10 mt-1 w-fit text-xs" />
         )}
       </div>
-      {menu}
+      <div className="relative z-10">{menu}</div>
     </div>
   )
 }
@@ -1129,7 +1199,11 @@ function BookDialog({
             )}
             {packageLeft && (
               <p className="text-xs text-pt-muted">
-                {packageLeft.name}: <span className="font-medium text-pt-ink">{packageLeft.sessionsLeft} session{packageLeft.sessionsLeft === 1 ? '' : 's'} left</span>. This visit
+                {packageLeft.name}:{' '}
+                <span className="font-medium text-pt-ink">
+                  {packageLeft.sessionsUsed} of {packageLeft.sessionsTotal} completed, {packageLeft.sessionsLeft} remaining
+                </span>
+                . This visit
                 uses one once it&apos;s attended.
               </p>
             )}

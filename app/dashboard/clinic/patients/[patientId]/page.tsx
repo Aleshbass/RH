@@ -67,6 +67,7 @@ import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
 import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel'
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel'
+import { PackageStrip } from '@/components/clinic/packages/SessionBalance'
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel'
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel'
 import { useQueryUntyped } from '@/lib/convexUntyped'
@@ -531,6 +532,11 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
             )}
           </div>
         </section>
+
+        {/* Sessions completed and remaining on their package, and what's owed, without opening Payments */}
+        {tab !== 'payments' && (
+          <PackageStrip patientId={patientId} patientName={name} href={canUse('billing') ? `${CLINIC}/patients/${patientId}?tab=payments` : undefined} />
+        )}
 
         {/* Read-only, said once and plainly */}
         <div className="flex items-start gap-3 rounded-2xl bg-pt-sunken px-4 py-3 text-sm text-pt-muted">

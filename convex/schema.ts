@@ -1861,6 +1861,28 @@ export default defineSchema({
     .index("by_patient_id_and_date", ["patientId", "sessionDate"])
     .index("by_client_id", ["clientId"]),
 
+  // A clinician's plan for a booked visit, then their unfinished note, before it's finalised
+  // (physioCare.saveVisitDraft). Kept apart from sessionLogs on purpose: patients, colleagues,
+  // exports, reports and payouts only ever see finalised notes. One per visit and clinician;
+  // finalising the visit's note (physioCare.insertClinicalNote) removes it.
+  visitNoteDrafts: defineTable({
+    appointmentId: v.id("appointments"),
+    patientId: v.id("users"),
+    physiotherapistId: v.id("users"),
+    // Reminders for the visit ("Ask about night pain"): never part of the finalised note
+    toCheck: v.optional(v.string()),
+    subjectiveAssessment: v.optional(v.string()),
+    objectiveAssessment: v.optional(v.string()),
+    diagnosis: v.optional(v.string()),
+    treatmentAdministered: v.optional(v.string()),
+    planForNextSession: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_appointment_and_physio", ["appointmentId", "physiotherapistId"])
+    .index("by_patient", ["patientId"])
+    .index("by_physiotherapist", ["physiotherapistId"]),
+
   // Every earlier wording of a clinical note (sessionLogs), one row per edit, all kept. Clinician
   // only: patients never see these (convex/helpers/noteRevisions.ts, physioCare.getClinicalNoteHistory).
   sessionLogRevisions: defineTable({

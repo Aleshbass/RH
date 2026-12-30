@@ -63,6 +63,8 @@ const PERSON_ROWS: [string, string, string][] = [
   ["recurringSeries", "by_physiotherapist_id", "physiotherapistId"],
   ["sessionLogs", "by_patient_id_and_date", "patientId"],
   ["sessionLogRevisions", "by_patient", "patientId"],
+  ["visitNoteDrafts", "by_patient", "patientId"],
+  ["visitNoteDrafts", "by_physiotherapist", "physiotherapistId"],
   ["exercises", "by_creator", "createdBy"],
   ["treatmentTemplates", "by_created_by", "createdBy"],
   ["careEpisodes", "by_patient", "patientId"],

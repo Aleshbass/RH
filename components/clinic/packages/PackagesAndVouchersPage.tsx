@@ -11,6 +11,7 @@ import { useClinicAccess } from '@/components/clinic/ClinicAccessContext'
 import { rowClass } from '@/components/clinic/formKit'
 import { EmptyState, PageShell, Panel, StatTile, StatusBadge, formatNaira, primaryButtonClass } from '@/components/clinic/ui'
 import { PackageFormDrawer, SellPackageDrawer, VoucherFormDrawer } from '@/components/clinic/packages/PackageForms'
+import { MoneyBadge } from '@/components/clinic/packages/SessionBalance'
 import { packagesApi, type PackageItem, type Voucher } from '@/components/clinic/packages/packagesApi'
 
 /**
@@ -55,18 +56,28 @@ export function PackagesAndVouchersPage({ tabs, patientHref }: { tabs: ReactNode
     <PageShell
       title="Packages & vouchers"
       description="Sessions paid upfront, and discount codes you give out."
-      info="When a patient with a package attends a visit (marked attended), one session is used automatically. Visits billed to an HMO don't use one. You can count or give back a session by hand on the patient's record (Payments tab)."
+      info="When a patient with a package attends a visit (marked attended), one session is used automatically. Visits billed to an HMO don't use one. Correct or give back a session on the patient's record (Payments tab)."
       actions={
-        <Button size="sm" className={primaryButtonClass} onClick={() => act('Sell a package', () => setSelling(true))}>
+        <Button size="sm" className={primaryButtonClass} onClick={() => act('Add a package', () => setSelling(true))}>
           <Plus className="mr-1.5 h-4 w-4" />
-          Sell a package
+          Add a patient’s package
         </Button>
       }
     >
       {tabs}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatTile label="Patients on a package" value={overview.stats.activeCount} hint={`${overview.stats.sessionsLeft} sessions still to use`} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatTile
+          label="Packages in use"
+          value={overview.stats.activeCount}
+          hint={`${overview.stats.sessionsUsed} sessions completed, ${overview.stats.sessionsLeft} remaining`}
+        />
+        <StatTile
+          label="Outstanding on packages"
+          value={formatNaira(overview.stats.outstandingNaira)}
+          hint={overview.stats.outstandingNaira > 0 ? 'Not paid yet' : 'Nothing owed'}
+          tone={overview.stats.outstandingNaira > 0 ? 'attention' : 'default'}
+        />
         <StatTile
           label="Packages sold this month"
           value={formatNaira(overview.stats.soldThisMonthNaira)}
@@ -118,7 +129,7 @@ export function PackagesAndVouchersPage({ tabs, patientHref }: { tabs: ReactNode
         ) : (
           <ul className="divide-y divide-pt-line">
             {overview.active.map((row) => (
-              <li key={row._id} className={rowClass}>
+              <li key={row._id} className={`${rowClass} flex-wrap sm:flex-nowrap`}>
                 <div className="min-w-0 flex-1">
                   <Link href={patientHref(row.patientId)} className="truncate text-sm font-medium text-pt-ink hover:underline">
                     {row.patientName}
@@ -128,14 +139,14 @@ export function PackagesAndVouchersPage({ tabs, patientHref }: { tabs: ReactNode
                     {row.expiresAt ? ` · ends ${format(row.expiresAt, 'd MMM yyyy')}` : ''}
                   </p>
                 </div>
-                {row.status === 'expired' ? (
-                  <StatusBadge>Ended</StatusBadge>
-                ) : row.sessionsLeft <= 1 ? (
-                  <StatusBadge tone="amber">{row.sessionsLeft} left</StatusBadge>
-                ) : null}
-                <p className="shrink-0 text-sm tabular-nums text-pt-ink">
-                  {row.sessionsLeft} of {row.sessionsTotal} left
-                </p>
+                {row.status === 'expired' && <StatusBadge>Ended</StatusBadge>}
+                <MoneyBadge money={row.money?.outstandingNaira ? row.money : null} />
+                <div className="shrink-0 text-right text-sm tabular-nums">
+                  <p className="font-semibold text-pt-ink">
+                    {row.sessionsUsed} of {row.sessionsTotal} completed
+                  </p>
+                  <p className={row.sessionsLeft <= 1 ? 'text-xs text-pt-amber-fg' : 'text-xs text-pt-muted'}>{row.sessionsLeft} remaining</p>
+                </div>
               </li>
             ))}
           </ul>

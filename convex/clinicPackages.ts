@@ -24,7 +24,7 @@ import {
   type Practice,
 } from "./helpers/practiceScope";
 import { insertPracticeInvoice, settlePracticeInvoiceOffline } from "./helpers/practiceInvoices";
-import { isUsablePackage, releasePackageUse, usePackageForVisit } from "./helpers/packageSessions";
+import { isUsablePackage, releasePackageUse, setPackageStart, uncountedVisits, usePackageForVisit } from "./helpers/packageSessions";
 
 const DAY = 24 * 60 * 60 * 1000;
 const toKobo = (naira: number) => Math.round(naira * 100);
@@ -225,6 +225,7 @@ function packageView(pkg: Doc<"patientPackages">, now: number) {
     name: pkg.name,
     sessionsTotal: pkg.sessionsTotal,
     sessionsUsed: pkg.sessionsUsed,
+    usedBefore: pkg.usedBefore ?? 0,
     sessionsLeft: Math.max(0, pkg.sessionsTotal - pkg.sessionsUsed),
     priceNaira: toNaira(pkg.priceKobo),
     soldAt: pkg.soldAt,
@@ -235,13 +236,34 @@ function packageView(pkg: Doc<"patientPackages">, now: number) {
   };
 }
 
-/** A patient's packages with the visits each one paid for. */
+/**
+ * The money side of a package, kept apart from its sessions: what it costs, what has come in and
+ * what's still owed, from the invoice it was sold on. Null when it has no invoice.
+ */
+function packageMoney(pkg: Doc<"patientPackages">, invoice: Doc<"invoices"> | null) {
+  if (!invoice) return null;
+  const total = invoice.totalAmount;
+  const received = Math.max(0, (invoice.status === "paid" ? invoice.paidAmount ?? total : invoice.paidAmount ?? 0) - (invoice.refundedAmount ?? 0));
+  const closed = invoice.status === "void" || invoice.status === "paid" || pkg.status === "cancelled";
+  return {
+    totalNaira: toNaira(total),
+    paidNaira: toNaira(received),
+    outstandingNaira: closed ? 0 : toNaira(Math.max(0, total - received)),
+    /** The price of the sessions they've had so far */
+    deliveredNaira: toNaira((pkg.priceKobo * Math.min(pkg.sessionsUsed, pkg.sessionsTotal)) / pkg.sessionsTotal),
+    invoiceNumber: invoice.invoiceNumber,
+    state: invoice.status === "void" ? ("void" as const) : invoice.status === "paid" ? ("paid" as const) : received > 0 ? ("part" as const) : ("unpaid" as const),
+  };
+}
+
+/** A patient's packages with the visits each one paid for. Amounts only for roles with Billing. */
 export const getPatientPackages = query({
   args: { patientId: v.id("users") },
   handler: async (ctx, { patientId }) => {
     const practice = await getPracticeOrNull(ctx);
     if (!practice || (!practiceCan(practice, "billing") && !practiceCan(practice, "appointments") && !practiceCan(practice, "patients"))) return null;
     const now = Date.now();
+    const seesMoney = practiceCan(practice, "billing");
     const packages = await soldPackages(ctx, practice, patientId);
     const rows = [];
     for (const pkg of packages.sort((a, b) => b.soldAt - a.soldAt)) {
@@ -250,6 +272,8 @@ export const getPatientPackages = query({
       const invoice = pkg.invoiceId ? await ctx.db.get(pkg.invoiceId) : null;
       rows.push({
         ...packageView(pkg, now),
+        priceNaira: seesMoney ? toNaira(pkg.priceKobo) : null,
+        money: seesMoney ? packageMoney(pkg, invoice) : null,
         paid: invoice ? invoice.status === "paid" : null,
         uses: uses
           .map((u, i) => ({ _id: u._id, appointmentId: u.appointmentId, at: visits[i]?.startTime ?? u.usedAt, how: u.how, service: visits[i]?.serviceType ?? null }))
@@ -260,13 +284,55 @@ export const getPatientPackages = query({
   },
 });
 
+/**
+ * For "Sessions already used": this patient's attended visits that no package has counted, so a
+ * package bought before today starts where it really is (3 of 10), not at 0.
+ */
+export const getUncountedVisits = query({
+  args: { patientId: v.id("users") },
+  handler: async (ctx, { patientId }) => {
+    const practice = await getPracticeOrNull(ctx, "billing");
+    if (!practice) return [];
+    const visits = await uncountedVisits(ctx, practice, patientId, Date.now());
+    return await Promise.all(
+      visits.slice(0, 100).map(async (visit) => ({
+        appointmentId: visit._id,
+        at: visit.startTime,
+        service: visit.serviceType ?? null,
+        clinician: fullName(await ctx.db.get(visit.physiotherapistId), "Clinician"),
+      }))
+    );
+  },
+});
+
+const packageStartValidator = v.object({ usedBefore: v.number(), visitIds: v.array(v.id("appointments")) });
+
+/** Corrects how many of a package's sessions are used: counts past visits, or sessions with no visit here. */
+export const correctPackageUse = mutation({
+  args: { patientPackageId: v.id("patientPackages"), start: packageStartValidator },
+  handler: async (ctx, args) => {
+    const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
+    const pkg = await ctx.db.get(args.patientPackageId);
+    if (!pkg || !inPractice(practice, pkg)) throw new ConvexError("Package not found.");
+    if (pkg.status === "cancelled") throw new ConvexError("This package was stopped, so its sessions can't be changed.");
+    const result = await setPackageStart(ctx, pkg, args.start, practice.user._id);
+    await log(ctx, practice, "clinic_package_use_corrected", "patientPackage", pkg._id, { name: pkg.name, from: pkg.sessionsUsed, to: result.sessionsUsed }, pkg.patientId);
+    return result;
+  },
+});
+
 /** Sessions left for a patient's usable package, for the booking and visit screens. */
 export async function activePackageSummary(ctx: QueryCtx, owner: Id<"clinics"> | { clinicId?: Id<"clinics">; physioId?: Id<"users"> }, patientId: Id<"users">) {
   const now = Date.now();
   const packages = await soldPackages(ctx, typeof owner === "string" ? { clinicId: owner } : owner, patientId);
   const usable = packages.filter((p) => isUsablePackage(p, now));
   if (usable.length === 0) return null;
-  return { name: usable[0].name, sessionsLeft: usable.reduce((s, p) => s + p.sessionsTotal - p.sessionsUsed, 0) };
+  return {
+    name: usable[0].name,
+    sessionsLeft: usable.reduce((s, p) => s + p.sessionsTotal - p.sessionsUsed, 0),
+    sessionsUsed: usable.reduce((s, p) => s + p.sessionsUsed, 0),
+    sessionsTotal: usable.reduce((s, p) => s + p.sessionsTotal, 0),
+  };
 }
 
 export const getPatientPackageSummary = query({
@@ -294,6 +360,8 @@ export const sellPackage = mutation({
       v.object({ mode: v.literal("record"), method: v.union(v.literal("cash"), v.literal("bank_transfer"), v.literal("pos")), paidAt: v.optional(v.number()) })
     ),
     note: v.optional(v.string()),
+    // Bought before today and partly used: where it starts
+    start: v.optional(packageStartValidator),
   },
   handler: async (ctx, args) => {
     const practice = await getPractice(ctx, "billing", { write: true, allowBillingReadOnly: true });
@@ -353,6 +421,7 @@ export const sellPackage = mutation({
       status: "active",
       note: args.note?.trim().slice(0, 300) || undefined,
     });
+    if (args.start) await setPackageStart(ctx, (await ctx.db.get(patientPackageId))!, args.start, practice.user._id);
     await log(ctx, practice, "clinic_package_sold", "patientPackage", patientPackageId, { name: spec.name, sessions: spec.sessions, invoiceNumber: created.invoiceNumber }, args.patientId);
     return { patientPackageId, invoiceId: created.invoiceId, invoiceNumber: created.invoiceNumber };
   },
@@ -461,13 +530,19 @@ export const getPackagesOverview = query({
       const patient = await ctx.db.get(id);
       names.set(id, fullName(patient, "Patient"));
     }
+    const moneyOf = new Map<string, ReturnType<typeof packageMoney>>();
+    // Used-up packages can still be owed for
+    const owing = all.filter((p) => p.status === "active" || p.status === "used_up" || p.status === "expired");
+    for (const p of owing) moneyOf.set(p._id, packageMoney(p, p.invoiceId ? await ctx.db.get(p.invoiceId) : null));
     const rows = active
-      .map((p) => ({ ...packageView(p, now), patientId: p.patientId, patientName: names.get(p.patientId) ?? "Patient" }))
+      .map((p) => ({ ...packageView(p, now), money: moneyOf.get(p._id) ?? null, patientId: p.patientId, patientName: names.get(p.patientId) ?? "Patient" }))
       .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity) || a.sessionsLeft - b.sessionsLeft);
     return {
       stats: {
         activeCount: rows.filter((r) => r.status === "active").length,
         sessionsLeft: rows.filter((r) => r.status === "active").reduce((s, r) => s + r.sessionsLeft, 0),
+        sessionsUsed: rows.filter((r) => r.status === "active").reduce((s, r) => s + r.sessionsUsed, 0),
+        outstandingNaira: owing.reduce((s, p) => s + (moneyOf.get(p._id)?.outstandingNaira ?? 0), 0),
         soldThisMonthNaira: toNaira(all.filter((p) => p.soldAt >= startOfMonth && p.status !== "cancelled").reduce((s, p) => s + p.priceKobo, 0)),
         soldThisMonthCount: all.filter((p) => p.soldAt >= startOfMonth && p.status !== "cancelled").length,
       },

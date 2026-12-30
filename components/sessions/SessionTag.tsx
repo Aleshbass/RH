@@ -222,7 +222,7 @@ function CardBody({ tag, renewHref }: { tag: SessionTagData; renewHref?: string 
         href={renewHref}
         className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-pt-surface px-2.5 py-1.5 text-xs font-semibold text-pt-ink shadow-sm transition hover:bg-pt-hover"
       >
-        Sell a package <ArrowRight className="h-3 w-3" />
+        Add a package <ArrowRight className="h-3 w-3" />
       </Link>
     ) : null
 
@@ -268,10 +268,11 @@ function CardBody({ tag, renewHref }: { tag: SessionTagData; renewHref?: string 
       {!over && (
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-pt-muted">
           <span>
+            {done ? `${tag.n} of ${tag.total} completed · ` : `${(tag.n ?? 1) - 1} of ${tag.total} before this visit · `}
             {tag.leftAfter === 0
               ? done
-                ? 'This was the last paid session'
-                : 'This is the last paid session'
+                ? 'this was the last paid session'
+                : 'this is the last paid session'
               : `${tag.leftAfter} left after this visit`}
             {!done && ' · counted when you mark it attended'}
           </span>
@@ -284,11 +285,11 @@ function CardBody({ tag, renewHref }: { tag: SessionTagData; renewHref?: string 
 
       {over ? (
         <Nudge tone="rose" action={sell}>
-          The {tag.total} paid sessions of “{tag.name}” are used up. Sell the next package or ask for payment before this visit.
+          The {tag.total} paid sessions of “{tag.name}” are used up. Add the next package or ask for payment before this visit.
         </Nudge>
       ) : tag.leftAfter === 0 ? (
         <Nudge tone="amber" action={sell}>
-          {prepaid ? 'Last of their paid sessions. Rehabify’s care team arranges more with them.' : 'Last paid session. Sell the next package so their care carries on.'}
+          {prepaid ? 'Last of their paid sessions. Rehabify’s care team arranges more with them.' : 'Last paid session. Add the next package so their care carries on.'}
         </Nudge>
       ) : tag.unpaid ? (
         <Nudge tone="amber">The package’s payment request hasn’t been paid yet.</Nudge>

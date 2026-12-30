@@ -214,7 +214,10 @@ export const clinicBusinessTables = {
     packageId: v.optional(v.id("clinicPackages")),
     name: v.string(),
     sessionsTotal: v.number(),
+    // Every session used: visits counted here (packageUses) plus usedBefore
     sessionsUsed: v.number(),
+    // Sessions used before the package was put on Rehabify, or with no visit here to count
+    usedBefore: v.optional(v.number()),
     priceKobo: v.number(),
     // The invoice it was sold on (requested or recorded)
     invoiceId: v.optional(v.id("invoices")),
