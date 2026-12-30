@@ -930,45 +930,94 @@ export const adminEnroll = mutation({
       if (args.city) candidates = candidates.filter((l) => l.city === args.city);
       candidates.sort((a, b) => a.createdAt - b.createdAt);
     }
-    const now = Date.now();
-    const s = withDefaults(await settingsRow(ctx));
-    // Pick first, so nothing is added when a clinic abroad can't be yet
-    const chosen: { lead: Doc<"outreachLeads">; email: string; timeZone?: string }[] = [];
-    let skipped = 0;
-    for (const lead of candidates) {
-      if (chosen.length >= limit) break;
-      const email = lead.email?.toLowerCase();
-      const okStatus = (ENROLLABLE as readonly string[]).includes(lead.status) || lead.status === "new";
-      if (!email || !okStatus || (await emailBlocked(ctx, email)) || (await ctx.db.query("outreachEnrollments").withIndex("by_email", (q) => q.eq("email", email)).first())) {
-        skipped++;
-        continue;
-      }
-      chosen.push({ lead, email, timeZone: leadTimeZone(lead) });
+    return await enrollClinics(ctx, seq, candidates, limit, user._id);
+  },
+});
+
+/** Puts clinics in a sequence: only ones that may be emailed and never were. */
+async function enrollClinics(
+  ctx: MutationCtx,
+  seq: Doc<"outreachSequences">,
+  candidates: Doc<"outreachLeads">[],
+  limit: number,
+  enrolledBy: Doc<"outreachEnrollments">["enrolledBy"]
+) {
+  const now = Date.now();
+  const s = withDefaults(await settingsRow(ctx));
+  // Pick first, so nothing is added when a clinic abroad can't be yet
+  const chosen: { lead: Doc<"outreachLeads">; email: string; timeZone?: string }[] = [];
+  let skipped = 0;
+  for (const lead of candidates) {
+    if (chosen.length >= limit) break;
+    const email = lead.email?.toLowerCase();
+    const okStatus = (ENROLLABLE as readonly string[]).includes(lead.status) || lead.status === "new";
+    if (!email || !okStatus || (await emailBlocked(ctx, email)) || (await ctx.db.query("outreachEnrollments").withIndex("by_email", (q) => q.eq("email", email)).first())) {
+      skipped++;
+      continue;
     }
-    if (chosen.some((c) => c.timeZone) && !s.postalAddress.trim()) {
-      throw new ConvexError(
-        "Add your business address under Sender first. It goes under every email to clinics outside Nigeria: US and Canadian law ask for one."
-      );
+    chosen.push({ lead, email, timeZone: leadTimeZone(lead) });
+  }
+  if (chosen.some((c) => c.timeZone) && !s.postalAddress.trim()) {
+    throw new ConvexError(
+      "Add your business address under Sender first. It goes under every email to clinics outside Nigeria: US and Canadian law ask for one."
+    );
+  }
+  const zones = new Set(s.abroadZones);
+  for (const [i, c] of chosen.entries()) {
+    await ctx.db.insert("outreachEnrollments", {
+      sequenceId: seq._id,
+      leadId: c.lead._id,
+      email: c.email,
+      status: "active",
+      nextStep: 0,
+      nextSendAt: now + i, // keeps the order they were added in
+      ...(c.timeZone ? { timeZone: c.timeZone } : {}),
+      enrolledBy,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (c.timeZone) zones.add(c.timeZone);
+  }
+  // The schedule looks for due emails in each of these zones
+  if (zones.size !== s.abroadZones.length) await patchSettings(ctx, { abroadZones: [...zones].slice(0, 60) });
+  return { added: chosen.length, skipped };
+}
+
+/**
+ * A batch the owner approved, started from the CLI (internal, so nobody can call it from the web):
+ * saves the business address and the daily limit, starts the sequence and adds exactly these
+ * clinics. `apply: false` only says what it would do. Running it twice adds nobody twice.
+ *   npx convex run --prod outreachSend:startApprovedBatch '{"apply":false,...}'
+ */
+export const startApprovedBatch = internalMutation({
+  args: {
+    apply: v.boolean(),
+    sequenceId: v.id("outreachSequences"),
+    leadIds: v.array(v.id("outreachLeads")),
+    postalAddress: v.string(),
+    perDay: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const seq = await ctx.db.get(args.sequenceId);
+    if (!seq || !isClinicSequence(seq)) throw new ConvexError("That isn't a clinic sequence.");
+    const postalAddress = args.postalAddress.trim().slice(0, 300);
+    if (!postalAddress) throw new ConvexError("The business address is empty.");
+    const perDay = clampInt(args.perDay, 1, 150);
+    const leads: Doc<"outreachLeads">[] = [];
+    for (const id of [...new Set(args.leadIds)].slice(0, 500)) {
+      const lead = await ctx.db.get(id);
+      if (lead && isClinicLead(lead)) leads.push(lead);
     }
-    const zones = new Set(s.abroadZones);
-    for (const [i, c] of chosen.entries()) {
-      await ctx.db.insert("outreachEnrollments", {
-        sequenceId: seq._id,
-        leadId: c.lead._id,
-        email: c.email,
-        status: "active",
-        nextStep: 0,
-        nextSendAt: now + i, // keeps the order they were added in
-        ...(c.timeZone ? { timeZone: c.timeZone } : {}),
-        enrolledBy: user._id,
-        createdAt: now,
-        updatedAt: now,
-      });
-      if (c.timeZone) zones.add(c.timeZone);
+    const countries: Record<string, number> = {};
+    for (const lead of leads) {
+      const country = canonicalCountry(lead.country);
+      countries[country] = (countries[country] ?? 0) + 1;
     }
-    // The schedule looks for due emails in each of these zones
-    if (zones.size !== s.abroadZones.length) await patchSettings(ctx, { abroadZones: [...zones].slice(0, 60) });
-    return { added: chosen.length, skipped };
+    const plan = { sequence: seq.name, was: seq.status, clinics: leads.length, countries, perDay, postalAddress, sendingOn: (await settingsRow(ctx))?.sendingOn ?? false };
+    if (!args.apply) return { applied: false, ...plan, added: 0, skipped: 0 };
+    await patchSettings(ctx, { postalAddress, dailyStart: perDay, dailyMax: perDay });
+    await ctx.db.patch(seq._id, { status: "active", updatedAt: Date.now() });
+    return { applied: true, ...plan, ...(await enrollClinics(ctx, seq, leads, leads.length, seq.createdBy)) };
   },
 });
 
