@@ -4,7 +4,7 @@ import type { Id } from '@/convex/_generated/dataModel'
 /** Referral routes (convex/referralRoutes.ts), by name: the generated api type is too deep. */
 
 /** When referral routes went live: the "New" tag shows for 72 hours from here (components/common/NewTag.tsx). */
-export const REFERRAL_ROUTES_SINCE = '2026-12-31T06:00:00Z'
+export const REFERRAL_ROUTES_SINCE = '2026-12-30T19:15:00Z'
 
 export type ProfileType = 'pharmacy' | 'hospital' | 'doctor' | 'lab' | 'gym' | 'company' | 'community' | 'other'
 export type GeneralRoute = 'walk_in' | 'friend_family' | 'social_media' | 'online_search'

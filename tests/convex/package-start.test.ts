@@ -74,6 +74,12 @@ describe("packages already in use", () => {
     expect(rows[0]).toMatchObject({ sessionsUsed: 3, sessionsLeft: 7, sessionsTotal: 10, usedBefore: 1, status: "active" });
     expect(rows[0].uses).toHaveLength(2);
     expect(rows[0].money).toMatchObject({ paidNaira: 200_000, outstandingNaira: 0, deliveredNaira: 60_000, state: "paid" });
+    // A part refund, as helpers/paymentRefunds.ts leaves it: taken off once
+    await t.run(async (ctx) => {
+      const invoice = await ctx.db.query("invoices").first();
+      await ctx.db.patch(invoice!._id, { refundedAmount: 50_000 * 100, paidAmount: 150_000 * 100 });
+    });
+    expect((await asPhysio.query(packages.getPatientPackages, { patientId })).packages[0].money).toMatchObject({ paidNaira: 150_000, outstandingNaira: 0 });
     const tags = await asPhysio.query(anyApi.sessionTags.forAppointments, { appointmentIds: [a, b, next] });
     expect(Object.fromEntries(tags.map((x: { appointmentId: string; n: number }) => [x.appointmentId, x.n]))).toEqual({ [a]: 2, [b]: 3, [next]: 4 });
     expect(await asPhysio.query(packages.getUncountedVisits, { patientId })).toEqual([]);

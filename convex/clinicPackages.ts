@@ -243,7 +243,8 @@ function packageView(pkg: Doc<"patientPackages">, now: number) {
 function packageMoney(pkg: Doc<"patientPackages">, invoice: Doc<"invoices"> | null) {
   if (!invoice) return null;
   const total = invoice.totalAmount;
-  const received = Math.max(0, (invoice.status === "paid" ? invoice.paidAmount ?? total : invoice.paidAmount ?? 0) - (invoice.refundedAmount ?? 0));
+  // paidAmount already has refunds taken off (helpers/paymentRefunds.ts)
+  const received = invoice.status === "paid" ? invoice.paidAmount ?? total : invoice.paidAmount ?? 0;
   const closed = invoice.status === "void" || invoice.status === "paid" || pkg.status === "cancelled";
   return {
     totalNaira: toNaira(total),

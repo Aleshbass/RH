@@ -52,7 +52,8 @@ it("picks a route while adding a patient and works out a percentage rebate", asy
   // Nothing owed until they pay; refunds, voided and test payments don't count
   expect((await as.query(routes.getOverview, {})).routes[0]).toMatchObject({ patients: 1, rebateOwedNaira: 0 });
   await pay(t, patientId, id, 50_000);
-  await pay(t, patientId, id, 20_000, { refundedAmount: 5_000 * 100 });
+  // As a part refund leaves it (helpers/paymentRefunds.ts): what's paid is already lowered
+  await pay(t, patientId, id, 20_000, { refundedAmount: 5_000 * 100, paidAmount: 15_000 * 100 });
   await pay(t, patientId, id, 90_000, { status: "void" });
   await pay(t, patientId, id, 90_000, { paystackMode: "test" });
   await pay(t, patientId, id, 90_000, { status: "sent", paidAmount: undefined });
@@ -77,6 +78,21 @@ it("keeps the terms agreed at the time unless told to apply new ones", async () 
   expect((await as.query(routes.getRoute, { routeId })).rebateEarnedNaira).toBe(0);
   await as.mutation(routes.saveRoute, { ...terms, applyToExisting: true });
   expect((await as.query(routes.getRoute, { routeId })).rebateEarnedNaira).toBe(2_000);
+});
+
+it("keeps Referred by in step when the route changes, but not what the physio typed", async () => {
+  const t = newTest();
+  const { as } = await physio(t, "clerk_a");
+  const { patientId } = await as.mutation(add, person(1));
+  const rel = () => t.run((ctx) => ctx.db.query("patientPhysiotherapistRelationships").first());
+  const a = await as.mutation(routes.quickAddRoute, { name: "Alpha Pharmacy", type: "pharmacy" });
+  await as.mutation(routes.setPatientRoute, { patientId, route: { routeId: a.routeId } });
+  expect(await rel()).toMatchObject({ source: "referred", referredBy: "Alpha Pharmacy" });
+  await as.mutation(routes.setPatientRoute, { patientId });
+  expect((await rel())?.referredBy).toBeUndefined();
+  await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("patientPhysiotherapistRelationships").first())!._id, { source: "referred", referredBy: "Dr Okafor" }));
+  await as.mutation(routes.setPatientRoute, { patientId, route: { routeId: a.routeId } });
+  expect(await rel()).toMatchObject({ referredBy: "Dr Okafor" });
 });
 
 it("general routes need no profile, are made once and can't earn a rebate", async () => {

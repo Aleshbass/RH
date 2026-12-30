@@ -9,7 +9,7 @@
  * Billing. A practice is a clinic or a solo physio (helpers/practiceScope.ts).
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { offlinePaidAt } from "./helpers/clinicOfflinePayment";
 import { assertPatientInPractice, fullName, getPractice, getPracticeOrNull, logPracticeActivity, practiceCan, practiceKey, type Practice } from "./helpers/practiceScope";
@@ -43,7 +43,8 @@ async function paidByPatient(ctx: QueryCtx, owner: RouteOwner, patientId: Id<"us
   for (const i of invoices) {
     const ours = owner.clinicId ? i.clinicId === owner.clinicId : !i.clinicId && i.physiotherapistId === owner.physioId;
     if (!ours || i.status === "void" || i.paystackMode === "test") continue;
-    total += Math.max(0, (i.status === "paid" ? (i.paidAmount ?? i.totalAmount) : (i.paidAmount ?? 0)) - (i.refundedAmount ?? 0));
+    // paidAmount already has refunds taken off (helpers/paymentRefunds.ts)
+    total += i.status === "paid" ? (i.paidAmount ?? i.totalAmount) : (i.paidAmount ?? 0);
   }
   return total;
 }
@@ -86,6 +87,24 @@ const profileOf = (r: Doc<"referralRoutes">) => ({
   rebate: r.rebate ?? null,
   active: r.active,
 });
+
+/**
+ * An independent physio's record also says "Referred by …": kept in step with the route, unless
+ * they typed someone else there themselves.
+ */
+async function syncReferredBy(ctx: MutationCtx, practice: Practice, patientId: Id<"users">, before: string | undefined, route: Doc<"referralRoutes"> | null) {
+  if (practice.clinicId) return;
+  const rels = await ctx.db.query("patientPhysiotherapistRelationships").withIndex("by_patient", (q) => q.eq("patientId", patientId)).collect();
+  const episodes = await ctx.db.query("careEpisodes").withIndex("by_patient", (q) => q.eq("patientId", patientId)).collect();
+  const rows = [...rels.filter((r) => r.status === "active"), ...episodes.filter((e) => e.status === "active")];
+  const name = route && !routeIsGeneral(route) ? route.name : undefined;
+  for (const row of rows) {
+    if (row.clinicId || row.physiotherapistId !== practice.physioId || (row.source !== "referred" && row.source !== "existing_patient")) continue;
+    if (row.referredBy && row.referredBy !== before) continue;
+    if (name) await ctx.db.patch(row._id, { source: "referred", referredBy: name });
+    else if (row.referredBy) await ctx.db.patch(row._id, { source: "existing_patient", referredBy: undefined });
+  }
+}
 
 /** For the picker on patient forms: names only, no terms or money. */
 export const listRoutes = query({
@@ -194,10 +213,11 @@ export const setPatientRoute = mutation({
     const practice = await getPractice(ctx, "patients", { write: true });
     await assertPatientInPractice(ctx, practice, args.patientId);
     const before = await patientRouteLink(ctx, practice, args.patientId);
-    if (args.route) {
-      const route = await resolveRoute(ctx, practice, args.route, practice.user._id);
-      await linkPatientRoute(ctx, practice, args.patientId, route, practice.user._id);
-    } else if (before) await ctx.db.delete(before._id);
+    const beforeName = before ? (await ctx.db.get(before.routeId))?.name : undefined;
+    const route = args.route ? await resolveRoute(ctx, practice, args.route, practice.user._id) : null;
+    if (route) await linkPatientRoute(ctx, practice, args.patientId, route, practice.user._id);
+    else if (before) await ctx.db.delete(before._id);
+    await syncReferredBy(ctx, practice, args.patientId, beforeName, route);
     await logPracticeActivity(ctx, practice, { action: "patient_referral_route_set", entityType: "patient", entityId: args.patientId, patientId: args.patientId, details: { cleared: !args.route } });
     return null;
   },
