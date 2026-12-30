@@ -1039,6 +1039,8 @@ export default defineSchema({
     // Where the patient came from, chosen by the physio; copied to the relationship on accept
     source: v.optional(v.union(v.literal("referred"), v.literal("existing_patient"))),
     referredBy: v.optional(v.string()),
+    // The saved referral route (referralRoutes.ts); the patient is filed under it on accept
+    referralRouteId: v.optional(v.id("referralRoutes")),
   })
     .index("by_code", ["code"])
     .index("by_patient_email", ["patientEmail"])

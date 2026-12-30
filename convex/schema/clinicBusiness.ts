@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { generalRouteValidator, profileTypeValidator, rebateValidator } from "../helpers/referralRoutes";
 
 /** One question on a clinic form (clinicForms.ts) */
 export const formFieldValidator = v.object({
@@ -541,6 +542,62 @@ export const clinicBusinessTables = {
   })
     .index("by_patient", ["patientId"])
     .index("by_clinic", ["clinicId"]),
+
+  // Where patients come from: a pharmacy, doctor or health centre with its rebate, or a general
+  // one like "Walk-in" (referralRoutes.ts)
+  referralRoutes: defineTable({
+    // A clinic's, or an independent physio's own (physioId; helpers/practiceScope.ts)
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
+    name: v.string(),
+    type: v.union(profileTypeValidator, generalRouteValidator),
+    area: v.optional(v.string()),
+    contactName: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    // A share of what their patients pay (percent), or naira for each patient who pays (fixed)
+    rebate: v.optional(rebateValidator),
+    active: v.boolean(),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"]),
+
+  // A patient a route sent, with the rebate agreed at the time. One per patient and practice.
+  referralRoutePatients: defineTable({
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
+    routeId: v.id("referralRoutes"),
+    patientId: v.id("users"),
+    rebate: v.optional(rebateValidator),
+    referredAt: v.number(),
+    by: v.id("users"),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"])
+    .index("by_route", ["routeId"])
+    .index("by_patient", ["patientId"]),
+
+  // A rebate the practice paid a route, recorded by hand (paid outside Rehabify)
+  referralRoutePayments: defineTable({
+    clinicId: v.optional(v.id("clinics")),
+    physioId: v.optional(v.id("users")),
+    routeId: v.id("referralRoutes"),
+    amountKobo: v.number(),
+    method: v.union(v.literal("bank_transfer"), v.literal("cash"), v.literal("other")),
+    paidAt: v.number(),
+    note: v.optional(v.string()),
+    by: v.id("users"),
+    createdAt: v.number(),
+    removedAt: v.optional(v.number()),
+    removedBy: v.optional(v.id("users")),
+  })
+    .index("by_clinic", ["clinicId"])
+    .index("by_physio", ["physioId"])
+    .index("by_route", ["routeId"]),
 
   // A discount code the clinic gives out
   clinicVouchers: defineTable({

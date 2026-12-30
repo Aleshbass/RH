@@ -11,10 +11,11 @@
  * - A clinic's clinician adds the patient to the clinic (relationship.clinicId), as the clinic
  *   portal does, with the clinic's rules (team, suspension, read-only, role).
  */
+import { linkPatientRoute, resolveRoute, routeChoiceValidator, routeIsGeneral } from "./helpers/referralRoutes";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
 import { mutation, type MutationCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { requireClinicCareAccess, requirePhysio } from "./helpers/careAccess";
 import { ensureUserNumbers } from "./helpers/rehabifyIds";
@@ -39,7 +40,7 @@ function physioName(user: Doc<"users">) {
 async function invitePatient(
   ctx: MutationCtx,
   physio: Doc<"users">,
-  args: { email: string; name: string; source?: "referred" | "existing_patient"; referredBy?: string; notes?: string }
+  args: { email: string; name: string; source?: "referred" | "existing_patient"; referredBy?: string; notes?: string; referralRouteId?: Id<"referralRoutes"> }
 ) {
   const code = Math.random().toString(36).substring(2) + Date.now().toString(36);
   const now = Date.now();
@@ -55,6 +56,7 @@ async function invitePatient(
     notes: args.notes,
     source: args.source,
     referredBy: args.source === "referred" ? args.referredBy : undefined,
+    referralRouteId: args.referralRouteId,
   });
   await ctx.scheduler.runAfter(0, internal.actions.emails.sendInvitationEmail.sendPatientInvitationEmail, {
     patientEmail: args.email,
@@ -79,10 +81,16 @@ const addArgs = {
 };
 
 export const addPatientRecord = mutation({
-  args: addArgs,
-  handler: async (ctx, args) => {
+  // referralRoute: who sent them (referralRoutes.ts); it also fills in "Referred by"
+  args: { ...addArgs, referralRoute: v.optional(routeChoiceValidator) },
+  handler: async (ctx, { referralRoute, ...args }) => {
     const physio = await requirePhysio(ctx);
-    return await addPhysioPatient(ctx, physio, args, { notify: true });
+    const owner = physio.clinicId ? { clinicId: physio.clinicId } : { physioId: physio._id };
+    const route = referralRoute ? await resolveRoute(ctx, owner, referralRoute, physio._id) : null;
+    if (route && !routeIsGeneral(route)) args = { ...args, source: "referred", referredBy: route.name };
+    const result = await addPhysioPatient(ctx, physio, args, { notify: true, referralRouteId: route?._id });
+    if (route && result.patientId) await linkPatientRoute(ctx, owner, result.patientId, route, physio._id, { keepExisting: true });
+    return result;
   },
 });
 
@@ -98,6 +106,8 @@ export async function addPhysioPatient(
   args: ObjectType<typeof addArgs>,
   options: {
     notify: boolean;
+    /** Kept on the invitation of someone already on Rehabify, until they accept */
+    referralRouteId?: Id<"referralRoutes">;
     profile?: { dateOfBirth?: string; address?: string; city?: string; medicalHistorySummary?: string };
   }
 ) {
@@ -157,7 +167,7 @@ export async function addPhysioPatient(
         if (active) {
           return { mode: "existing" as const, patientId: existing._id, name: [existing.firstName, existing.lastName].filter(Boolean).join(" ") || name, invited: false };
         }
-        await invitePatient(ctx, physio, { email, name, source: args.source, referredBy, notes: note });
+        await invitePatient(ctx, physio, { email, name, source: args.source, referredBy, notes: note, referralRouteId: options.referralRouteId });
         return { mode: "invited" as const, patientId: null, name, invited: true, patientNumber: existing.patientNumber ?? null };
       }
     }

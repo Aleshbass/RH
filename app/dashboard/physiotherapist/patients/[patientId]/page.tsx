@@ -72,6 +72,7 @@ import { RecordViewLogger } from '@/components/security/RecordAccess';
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel';
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel';
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel';
+import { PatientRoute } from '@/components/clinic/referrals/PatientRoute';
 import { PackageStrip } from '@/components/clinic/packages/SessionBalance';
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel';
 import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped';
@@ -282,6 +283,10 @@ export default function PatientWorkspacePage() {
                     Shared with {sharedWith.map((m) => `${m.name.split(' ')[0]}${m.lead ? ' (lead)' : ''}`).join(', ')}
                   </StatusBadge>
                 )}
+                {/* Who sent them (not for patients Rehabify sent) */}
+                <PracticeAccess>
+                  <PatientRoute patientId={patientId} firstName={patient.firstName ?? 'this patient'} />
+                </PracticeAccess>
                 {/* Flex / Flex Max, for an independent physio's own patients only */}
                 <PatientPlanBadge patientId={patientId} />
               </div>

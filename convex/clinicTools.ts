@@ -3,6 +3,7 @@ import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/re
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
 import { isLiveNote } from "./helpers/liveNotes";
+import { linkPatientRoute, resolveRoute, routeChoiceValidator } from "./helpers/referralRoutes";
 import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { getAuthenticatedUser } from "./auth";
@@ -608,10 +609,16 @@ export const addClinicPatient = mutation({
     ...clinicPatientArgs,
     // "Add record only": the record now, the invite when the clinic is ready (schema users.recordOnly)
     recordOnly: v.optional(v.boolean()),
+    // Who sent them (referralRoutes.ts)
+    referralRoute: v.optional(routeChoiceValidator),
   },
-  handler: async (ctx, { recordOnly, ...args }) => {
+  handler: async (ctx, { recordOnly, referralRoute, ...args }) => {
     const member = await requireClinicWrite(ctx, "patients");
-    return await enrolClinicPatient(ctx, member, args, { notify: !recordOnly, recordOnly: Boolean(recordOnly) });
+    const owner = { clinicId: member.clinic._id };
+    const route = referralRoute ? await resolveRoute(ctx, owner, referralRoute, member.user._id) : null;
+    const added = await enrolClinicPatient(ctx, member, args, { notify: !recordOnly, recordOnly: Boolean(recordOnly) });
+    if (route) await linkPatientRoute(ctx, owner, added.patientId, route, member.user._id, { keepExisting: true });
+    return added;
   },
 });
 

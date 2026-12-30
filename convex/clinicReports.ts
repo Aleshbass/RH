@@ -8,13 +8,15 @@ import { query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getClinicMemberOrNull } from "./clinicTools";
 import { visitValues } from "./clinicMoney";
+import { routesOf } from "./helpers/referralRoutes";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_VISITS = 4000;
 const toNaira = (kobo: number) => Math.round(kobo) / 100;
 
 /** Where a patient came from, in words: what they told the clinic, else how they were added. */
-function sourceLabel(rel: Doc<"patientPhysiotherapistRelationships">, profile: Doc<"patientProfiles"> | null) {
+function sourceLabel(rel: Doc<"patientPhysiotherapistRelationships">, profile: Doc<"patientProfiles"> | null, route: string | undefined) {
+  if (route) return route;
   if (profile?.referralSource) return profile.referralSource;
   switch (rel.source) {
     case "rehabify_referral":
@@ -112,11 +114,16 @@ export const getDetailedReport = query({
 
     // By referral source (new patients)
     const bySource = new Map<string, { patients: number; attendedVisits: number }>();
+    // The saved referral route wins over what a form or the care link says (referralRoutes.ts)
+    const routeNames = new Map((await routesOf(ctx, { clinicId: clinic._id })).map((r) => [r._id as string, r.name]));
+    const routeOfPatient = new Map(
+      (await ctx.db.query("referralRoutePatients").withIndex("by_clinic", (q) => q.eq("clinicId", clinic._id)).collect()).map((l) => [l.patientId as string, routeNames.get(l.routeId)])
+    );
     const attendedByPatient = new Map<string, number>();
     for (const visit of attended) attendedByPatient.set(visit.patientId, (attendedByPatient.get(visit.patientId) ?? 0) + 1);
     for (const rel of firstRelByPatient.values()) {
       const profile = await ctx.db.query("patientProfiles").withIndex("by_user_id", (q) => q.eq("userId", rel.patientId)).first();
-      const key = sourceLabel(rel, profile);
+      const key = sourceLabel(rel, profile, routeOfPatient.get(rel.patientId));
       const s = bySource.get(key) ?? { patients: 0, attendedVisits: 0 };
       s.patients++;
       s.attendedVisits += attendedByPatient.get(rel.patientId) ?? 0;

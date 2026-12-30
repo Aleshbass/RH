@@ -67,6 +67,7 @@ import { useConnectToJoy } from '@/components/joy/useConnectToJoy'
 import { JoyInviteChip } from '@/components/joy/JoyInviteChip'
 import { PatientHmoPanel } from '@/components/clinic/hmo/PatientHmoPanel'
 import { PatientPackagesPanel } from '@/components/clinic/packages/PatientPackagesPanel'
+import { PatientRoute } from '@/components/clinic/referrals/PatientRoute'
 import { PackageStrip } from '@/components/clinic/packages/SessionBalance'
 import { PatientFormsPanel } from '@/components/clinic/forms/PatientFormsPanel'
 import { LettersPanel } from '@/components/clinic/letters/LettersPanel'
@@ -357,6 +358,8 @@ function ClinicPatientRecord({ patientId }: { patientId: Id<'users'> }) {
                   <JoinStatusChip join={joinStatus} />
                   <JoyInviteChip patientId={patientId} />
                   <RehabifySharingChip patientId={patientId} />
+                  {/* Who sent them; Rehabify's own referrals say so already */}
+                  <PatientRoute patientId={patientId} firstName={patient.firstName ?? 'this patient'} />
                 </div>
               </div>
             </div>

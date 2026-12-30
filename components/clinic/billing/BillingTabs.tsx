@@ -12,6 +12,7 @@ const CLINIC_TABS = [
   { href: '/dashboard/clinic/billing', label: 'Invoices' },
   { href: '/dashboard/clinic/billing/hmo', label: 'HMO claims' },
   { href: '/dashboard/clinic/billing/packages', label: 'Packages & vouchers' },
+  { href: '/dashboard/clinic/billing/referrals', label: 'Referral routes' },
   { href: '/dashboard/clinic/billing/money', label: 'Staff pay & expenses' },
 ] as const
 
@@ -20,6 +21,7 @@ const PHYSIO_TABS = [
   { href: '/dashboard/physiotherapist/billing', label: 'Invoices' },
   { href: '/dashboard/physiotherapist/billing/hmo', label: 'HMO claims' },
   { href: '/dashboard/physiotherapist/billing/packages', label: 'Packages & vouchers' },
+  { href: '/dashboard/physiotherapist/billing/referrals', label: 'Referral routes' },
 ] as const
 
 function PillLinks({ tabs, className }: { tabs: readonly { href: string; label: string }[]; className?: string }) {

@@ -12,6 +12,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { primaryButtonClass } from '@/components/physio/ui'
+import { RoutePicker, UNPICKED_ROUTE } from '@/components/clinic/referrals/RoutePicker'
+import { REFERRAL_ROUTES_SINCE, type PickedRoute, type RouteChoice } from '@/components/clinic/referrals/routesApi'
+import { NewTag } from '@/components/common/NewTag'
 import { DuplicateHint, formatLocalPhone, useDuplicateCheck } from '@/components/patient-join/useDuplicateCheck'
 import { cn } from '@/lib/utils'
 import { DEFAULT_COUNTRY_CODE, internationalPhone, practiceCountry } from '@/lib/practiceCountries'
@@ -19,11 +22,6 @@ import { practiceDisplay } from '@/lib/practiceDisplay'
 import { playSound } from '@/lib/sounds'
 
 type Source = 'referred' | 'existing_patient'
-
-const SOURCES: { value: Source; title: string; hint: string }[] = [
-  { value: 'existing_patient', title: 'My existing patient', hint: 'Someone I already treat' },
-  { value: 'referred', title: 'Referred to me', hint: 'By a doctor, hospital or another clinician' },
-]
 
 type AddResult =
   | { mode: 'added'; patientId: string; name: string; invited: boolean; patientNumber?: string | null }
@@ -39,7 +37,8 @@ const addPatientRecordRef = makeFunctionReference<
     phoneNumber?: string
     email?: string
     source?: Source
-    referredBy?: string
+    /** Who sent them; the server also fills in "Referred by" */
+    referralRoute?: RouteChoice
     note?: string
   },
   AddResult
@@ -62,7 +61,7 @@ function errorText(error: unknown) {
 
 /**
  * Add a patient: their WhatsApp number first (checked against your list as you type, so nobody is
- * added twice), then their name. Email, where they came from and a note are optional, tucked away.
+ * added twice), then their name and who sent them. Email and a note are optional, tucked away.
  * Next the physio sends their personal link on WhatsApp (components/patient-join): they join with
  * their phone number and a PIN. Someone already on Rehabify by email is invited instead.
  */
@@ -72,8 +71,8 @@ export default function AddPatientDirectForm({ onSuccess, onAdded, onCancel }: A
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
-  const [source, setSource] = useState<Source>('existing_patient')
-  const [referredBy, setReferredBy] = useState('')
+  const [route, setRoute] = useState<PickedRoute | null>(null)
+  const [routeText, setRouteText] = useState('')
   const [note, setNote] = useState('')
   const [more, setMore] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -100,6 +99,7 @@ export default function AddPatientDirectForm({ onSuccess, onAdded, onCancel }: A
       next.email = 'Check the email address, or leave it empty'
       setMore(true)
     }
+    if (routeText && !route) next.route = UNPICKED_ROUTE
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
@@ -110,8 +110,9 @@ export default function AddPatientDirectForm({ onSuccess, onAdded, onCancel }: A
         lastName: lastName.trim(),
         phoneNumber: fullPhone,
         email: email.trim().toLowerCase() || undefined,
-        source,
-        referredBy: source === 'referred' ? referredBy.trim() || undefined : undefined,
+        // A saved route makes them "Referred" on the server
+        source: 'existing_patient',
+        referralRoute: route?.choice,
         note: note.trim() || undefined,
       })
       playSound('success')
@@ -167,6 +168,17 @@ export default function AddPatientDirectForm({ onSuccess, onAdded, onCancel }: A
         </div>
       </div>
 
+      <div className="space-y-1.5">
+        <Label className="flex items-center gap-2">
+          <span>
+            Referral route <span className="font-normal text-neutral-500 dark:text-neutral-400">(who sent them, optional)</span>
+          </span>
+          <NewTag since={REFERRAL_ROUTES_SINCE} />
+        </Label>
+        <RoutePicker value={route} onChange={setRoute} onTyping={setRouteText} />
+        {fieldError('route')}
+      </div>
+
       <div className="rounded-2xl border border-black/[0.06] dark:border-white/10">
         <button
           type="button"
@@ -205,44 +217,6 @@ export default function AddPatientDirectForm({ onSuccess, onAdded, onCancel }: A
                   />
                   {fieldError('email')}
                 </div>
-                <div>
-                  <Label>Where did they come from?</Label>
-                  <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup">
-                    {SOURCES.map((option) => {
-                      const selected = source === option.value
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          onClick={() => setSource(option.value)}
-                          className={cn(
-                            'rounded-2xl border p-3 text-left transition-all active:scale-[0.98]',
-                            selected
-                              ? 'border-rh-lime bg-rh-honeydew ring-1 ring-rh-lime dark:bg-white/[0.06]'
-                              : 'border-black/[0.08] hover:border-rh-lime/40 dark:border-white/10'
-                          )}
-                        >
-                          <span className="block text-sm font-semibold text-rh-ink dark:text-white">{option.title}</span>
-                          <span className="block text-xs text-neutral-500 dark:text-neutral-400">{option.hint}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-                {source === 'referred' && (
-                  <div>
-                    <Label htmlFor="ap-ref">Referred by</Label>
-                    <Input
-                      id="ap-ref"
-                      className="mt-1.5"
-                      value={referredBy}
-                      onChange={(e) => setReferredBy(e.target.value)}
-                      placeholder="e.g. Dr Okafor, LUTH Orthopaedics"
-                    />
-                  </div>
-                )}
                 <div>
                   <Label htmlFor="ap-note">Note</Label>
                   <Textarea

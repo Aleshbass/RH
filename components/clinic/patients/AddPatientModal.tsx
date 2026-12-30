@@ -25,6 +25,8 @@ import { StepDots, StepSlide } from '@/components/patient-join/StepDrawerBody'
 import { DuplicateHint, formatLocalPhone, useDuplicateCheck } from '@/components/patient-join/useDuplicateCheck'
 import { getInviteLink } from '@/components/patient-join/inviteLinkCache'
 import { joinRefs } from '@/components/patient-join/refs'
+import { RoutePicker, UNPICKED_ROUTE } from '@/components/clinic/referrals/RoutePicker'
+import { REFERRAL_ROUTES_SINCE, type PickedRoute, type RouteChoice } from '@/components/clinic/referrals/routesApi'
 import { JoyInviteNote } from '@/components/joy/JoyInviteChip'
 
 interface AddPatientModalProps {
@@ -74,6 +76,7 @@ const addClinicPatientRef = makeFunctionReference<
     assignedClinicianId?: Id<'users'>
     initialDiagnosis?: string
     recordOnly?: boolean
+    referralRoute?: RouteChoice
   },
   { patientId: Id<'users'>; clinicianId: Id<'users'>; existingAccount: boolean; joyInviteAt: number | null; recordOnly?: boolean }
 >('clinicTools:addClinicPatient')
@@ -95,6 +98,8 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
   const [more, setMore] = useState(false)
   const router = useRouter()
   const [formData, setFormData] = useState(EMPTY)
+  const [route, setRoute] = useState<PickedRoute | null>(null)
+  const [routeText, setRouteText] = useState('')
   const addPatient = useMutation(addClinicPatientRef)
   const createLink = useAction(joinRefs.createInviteLink)
   const clinicianOptions = useClinicianOptions()
@@ -103,6 +108,8 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
   // "Add another" keeps the chosen way in (several records in a row during onboarding)
   const reset = () => {
     setFormData(EMPTY)
+    setRoute(null)
+    setRouteText('')
     setMore(false)
     setInvite(null)
     setRecorded(null)
@@ -151,6 +158,10 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
       toast.error('Enter the first name and last name')
       return
     }
+    if (routeText && !route) {
+      toast.error(UNPICKED_ROUTE)
+      return
+    }
     const email = formData.email.trim()
     if (email && !/^\S+@\S+\.\S+$/.test(email)) {
       setMore(true)
@@ -178,6 +189,7 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
         initialDiagnosis: formData.initialDiagnosis.trim() || undefined,
         assignedClinicianId: clinicianId as Id<'users'>,
         recordOnly: mode === 'record' || undefined,
+        referralRoute: route?.choice,
       })
       const added = {
         patientId: String(result?.patientId ?? ''),
@@ -369,6 +381,17 @@ export default function AddPatientModal({ isOpen, onClose, onSuccess }: AddPatie
                     </SelectContent>
                   </Select>
                 )}
+              </div>
+
+              {/* Who sent them (clinic feedback, 30 Dec 2026): in view, so it isn't missed */}
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-2 text-xs font-medium text-pt-ink">
+                  <span>
+                    Referral route <span className="font-normal text-pt-muted">(who sent them, optional)</span>
+                  </span>
+                  <NewTag since={REFERRAL_ROUTES_SINCE} />
+                </Label>
+                <RoutePicker value={route} onChange={setRoute} onTyping={setRouteText} />
               </div>
 
               <div className="rounded-2xl border border-pt-line">

@@ -1,3 +1,4 @@
+import { linkPatientRoute } from "./helpers/referralRoutes";
 import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/rehabifySources";
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, Infer, v } from "convex/values";
@@ -427,6 +428,12 @@ async function acceptPatientInvitation(
       clinicId: invitation.clinicId ?? earlierRelationship?.clinicId,
       from: inherited.from,
     });
+  }
+
+  // Filed under the referral route the physio chose when inviting them
+  const route = invitation.referralRouteId ? await ctx.db.get(invitation.referralRouteId) : null;
+  if (route) {
+    await linkPatientRoute(ctx, { clinicId: route.clinicId, physioId: route.physioId }, ensuredUser._id, route, invitation.physiotherapistId, { keepExisting: true });
   }
 
   // Update invitation status
