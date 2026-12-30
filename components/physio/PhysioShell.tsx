@@ -18,6 +18,7 @@ import { PatientNotifications, PatientThemeToggle } from '@/components/patient/s
 import { PortalBrand, PhysioMobileNav, PhysioSidebar, SectionTabs, PHYSIO_HOME } from '@/components/physio/PhysioSidebar'
 import { PlanAnnouncement } from '@/components/physio/plan/PlanAnnouncement'
 import { PhysioRecordOnlyNews } from '@/components/patient-join/RecordOnlyNews'
+import { PhysioVisitPlansNews } from '@/components/physio/notes/VisitPlansNews'
 import { ClinicModeBanner } from '@/components/physio/shell/ClinicModeBanner'
 import { useClinicMode } from '@/components/physio/clinicMode'
 import { PhysioHelp } from '@/components/physio/shell/PhysioHelp'
@@ -253,6 +254,8 @@ function PhysioPortal({ children }: { children: ReactNode }) {
       {access === 'full' && <ScribeIntro />}
       {/* One-time "What's new": Record only / Invited / Joined, and messages once they join */}
       <PhysioRecordOnlyNews enabled={access === 'full'} />
+      {/* One-time "What's new": plan a visit and finish its note from the calendar, package balances */}
+      <PhysioVisitPlansNews enabled={access === 'full' && clinic.loaded} canAddPackages={!clinic.active || clinic.canUse('billing')} />
     </div>
     </BookingProvider>
   )
