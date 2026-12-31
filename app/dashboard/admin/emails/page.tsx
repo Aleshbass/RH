@@ -23,8 +23,10 @@ import {
   StatusBadge,
   tabsListClass,
 } from '@/components/admin/ui'
+import { NewTag } from '@/components/common/NewTag'
 import { CampaignSheet } from '@/components/admin/emails/CampaignSheet'
-import { Composer } from '@/components/admin/emails/Composer'
+import { CAMPAIGN_TOOLS_SINCE, Composer } from '@/components/admin/emails/Composer'
+import { DraftsPanel } from '@/components/admin/emails/DraftsPanel'
 import { AUDIENCE_LABEL } from '@/lib/email/marketing'
 import { marketingApi, type MarketingCampaign } from '@/lib/marketingApi'
 import type { Id } from '@/convex/_generated/dataModel'
@@ -62,8 +64,8 @@ function QuotaNotice() {
   )
 }
 
-type Tab = 'compose' | 'sent' | 'contacts'
-const TABS: Tab[] = ['compose', 'sent', 'contacts']
+type Tab = 'compose' | 'drafts' | 'sent' | 'contacts'
+const TABS: Tab[] = ['compose', 'drafts', 'sent', 'contacts']
 
 const STATUS: Record<MarketingCampaign['status'], { label: string; tone: 'amber' | 'teal' | 'green' | 'red' }> = {
   preparing: { label: 'Preparing audience', tone: 'amber' },
@@ -132,7 +134,7 @@ function TrackingSetup() {
   )
 }
 
-function SentList() {
+function SentList({ onReuse }: { onReuse: (draftId: Id<'marketingDrafts'>) => void }) {
   const campaigns = useQuery(marketingApi.campaigns, {})
   const [openId, setOpenId] = useState<Id<'marketingCampaigns'> | null>(null)
   return (
@@ -174,7 +176,7 @@ function SentList() {
           ))}
         </ul>
       )}
-      <CampaignSheet campaignId={openId} onClose={() => setOpenId(null)} />
+      <CampaignSheet campaignId={openId} onClose={() => setOpenId(null)} onReuse={onReuse} />
     </Panel>
   )
 }
@@ -309,6 +311,17 @@ function EmailsAdmin() {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
   }
   const overview = useQuery(marketingApi.overview, {})
+  const drafts = useQuery(marketingApi.drafts, {})
+  const waiting = drafts?.scheduled.length ?? 0
+
+  // The email in the composer. `openId` is the draft it was opened from, `draftId` where it's saved
+  // now; a new `key` starts the composer afresh.
+  const [compose, setCompose] = useState<{ key: number; openId?: Id<'marketingDrafts'>; draftId?: Id<'marketingDrafts'> }>({ key: 0 })
+  const fresh = (openId?: Id<'marketingDrafts'>) => setCompose((c) => ({ key: c.key + 1, openId, draftId: openId }))
+  const openDraft = (id: Id<'marketingDrafts'>) => {
+    if (compose.draftId !== id) fresh(id)
+    setTab('compose')
+  }
 
   return (
     <AdminPage>
@@ -320,14 +333,35 @@ function EmailsAdmin() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="space-y-4">
         <TabsList className={tabsListClass}>
           <TabsTrigger value="compose">Compose</TabsTrigger>
+          <TabsTrigger value="drafts" className="gap-1.5">
+            Drafts &amp; scheduled{waiting > 0 ? ` (${waiting})` : ''} <NewTag since={CAMPAIGN_TOOLS_SINCE} />
+          </TabsTrigger>
           <TabsTrigger value="sent">Sent</TabsTrigger>
           <TabsTrigger value="contacts">Contacts</TabsTrigger>
         </TabsList>
-        <TabsContent value="compose" className="mt-0">
-          <Composer overview={overview} onSent={() => setTab('sent')} />
+        {/* Stays on the page while another tab is open, so nothing being written is lost */}
+        <TabsContent value="compose" forceMount className="mt-0 space-y-3 data-[state=inactive]:hidden">
+          {compose.draftId && (
+            <button type="button" onClick={() => fresh()} className="text-sm font-medium text-rh-ink underline underline-offset-2 dark:text-white">
+              Start a new email
+            </button>
+          )}
+          <Composer
+            key={compose.key}
+            draftId={compose.openId}
+            overview={overview}
+            onDraftId={(draftId) => setCompose((c) => ({ ...c, draftId }))}
+            onDone={(where) => {
+              fresh()
+              setTab(where)
+            }}
+          />
+        </TabsContent>
+        <TabsContent value="drafts" className="mt-0">
+          <DraftsPanel onOpen={openDraft} onGone={(id) => compose.draftId === id && fresh()} />
         </TabsContent>
         <TabsContent value="sent" className="mt-0">
-          <SentList />
+          <SentList onReuse={openDraft} />
         </TabsContent>
         <TabsContent value="contacts" className="mt-0">
           <ContactsPanel />

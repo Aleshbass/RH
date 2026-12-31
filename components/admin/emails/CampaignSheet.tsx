@@ -2,16 +2,20 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
+import { toast } from 'sonner'
 import { format } from 'date-fns'
-import { Download, Search, SearchX, Users } from '@/components/icons'
+import { NewTag } from '@/components/common/NewTag'
+import { Copy, Download, Search, SearchX, Users } from '@/components/icons'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, FilterChips, StatusBadge, cardClass, downloadCsv, inputClass, softButtonClass, tabsListClass } from '@/components/admin/ui'
-import { AUDIENCE_LABEL, renderMarketingEmail } from '@/lib/email/marketing'
+import { AUDIENCE_LABEL, greetAs, renderMarketingEmail } from '@/lib/email/marketing'
 import { marketingApi, type MarketingCampaignDetail, type MarketingRecipient } from '@/lib/marketingApi'
+import { errorText } from './ScheduleDialog'
+import { CAMPAIGN_TOOLS_SINCE } from './Composer'
 import type { Id } from '@/convex/_generated/dataModel'
 import { cn } from '@/lib/utils'
 
@@ -40,7 +44,7 @@ function recipientState(r: MarketingRecipient): { label: string; tone: 'green' |
  * Right-hand drawer for one sent campaign: the email exactly as it went out, and everyone it was
  * sent to with what came back (delivered, opened, clicked, bounced).
  */
-export function CampaignSheet({ campaignId, onClose }: { campaignId: Id<'marketingCampaigns'> | null; onClose: () => void }) {
+export function CampaignSheet({ campaignId, onClose, onReuse }: { campaignId: Id<'marketingCampaigns'> | null; onClose: () => void; onReuse: (draftId: Id<'marketingDrafts'>) => void }) {
   // Keep the last campaign while the drawer slides closed
   const [shownId, setShownId] = useState(campaignId)
   if (campaignId && campaignId !== shownId) setShownId(campaignId)
@@ -73,17 +77,30 @@ export function CampaignSheet({ campaignId, onClose }: { campaignId: Id<'marketi
             <Skeleton className="h-[420px] w-full rounded-2xl" />
           </div>
         ) : (
-          <SheetBody data={data} />
+          <SheetBody data={data} onReuse={onReuse} />
         )}
       </SheetContent>
     </Sheet>
   )
 }
 
-function SheetBody({ data }: { data: MarketingCampaignDetail }) {
+function SheetBody({ data, onReuse }: { data: MarketingCampaignDetail; onReuse: (draftId: Id<'marketingDrafts'>) => void }) {
   const { campaign, recipients, listSource, truncated } = data
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
+  const copyToDraft = useMutation(marketingApi.draftFromCampaign)
+  const [copying, setCopying] = useState(false)
+  const reuse = async () => {
+    setCopying(true)
+    try {
+      const { draftId } = await copyToDraft({ campaignId: campaign._id })
+      onReuse(draftId)
+    } catch (error) {
+      toast.error(errorText(error, 'Could not copy the email'))
+    } finally {
+      setCopying(false)
+    }
+  }
 
   // Same renderer as the real send; group emails greet by first name, so show a sample greeting
   const html = useMemo(
@@ -91,7 +108,7 @@ function SheetBody({ data }: { data: MarketingCampaignDetail }) {
       renderMarketingEmail(campaign, {
         greetingName: campaign.audience === 'individual' ? recipients[0]?.name?.split(' ')[0] || 'there' : 'there',
         // Name tags shown as a sample: each person got their own
-        merge: { firstName: 'Ada', clinicName: 'Your Clinic Name' },
+        merge: { firstName: 'Ada', clinicName: 'Your Clinic Name', title: greetAs(campaign, { name: 'Ada', autoTitle: campaign.audience === 'physiotherapists' ? 'PT' : undefined }).title },
       }),
     [campaign, recipients]
   )
@@ -149,8 +166,11 @@ function SheetBody({ data }: { data: MarketingCampaignDetail }) {
       <SheetHeader className="gap-1.5 border-b border-black/[0.05] bg-white px-5 pb-5 pt-5 text-left dark:border-white/[0.06] dark:bg-rh-ink-2">
         <SheetTitle className="pr-8 text-lg font-semibold leading-tight text-rh-ink dark:text-white">{campaign.subject}</SheetTitle>
         <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
-          {AUDIENCE_LABEL[campaign.audience]} · {format(campaign.createdAt, 'd MMM yyyy, HH:mm')} · sent by {campaign.createdByName}
+          {AUDIENCE_LABEL[campaign.audience]} · {format(campaign.createdAt, 'd MMM yyyy, HH:mm')} · {campaign.scheduled ? 'scheduled' : 'sent'} by {campaign.createdByName}
         </SheetDescription>
+        <button type="button" onClick={reuse} disabled={copying} className={cn(softButtonClass, 'mt-2 h-9 gap-1.5 self-start')}>
+          <Copy className="h-4 w-4" /> Use again <NewTag since={CAMPAIGN_TOOLS_SINCE} />
+        </button>
       </SheetHeader>
 
       <Tabs defaultValue="recipients" className="flex-1 space-y-4 p-5">

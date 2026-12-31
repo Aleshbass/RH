@@ -1,5 +1,6 @@
 import { makeFunctionReference } from "convex/server";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { SendPlan } from "@/lib/email/schedule";
 import type { MarketingAudience, MarketingContent, MarketingSegment } from "@/lib/email/marketing";
 
 export type MarketingOverview = {
@@ -9,6 +10,8 @@ export type MarketingOverview = {
   directDailyLimit: number;
   /** Left out of every campaign: unsubscribed, bounced or marked as spam */
   suppressedCount?: number;
+  /** The signed-in admin, offered as the sign-off name */
+  adminName?: string;
 };
 
 export type MarketingCampaign = MarketingContent & {
@@ -33,6 +36,35 @@ export type MarketingCampaign = MarketingContent & {
   unsubscribedCount?: number;
   /** Sent one email at a time from the queue (every campaign since the move to Amazon SES) */
   oneByOne?: boolean;
+  /** Went out on a schedule */
+  scheduled?: boolean;
+};
+
+/** Someone chosen by hand, with a title for them alone when the admin typed one */
+export type ChosenPerson = { email: string; name?: string; title?: string };
+
+export type MarketingDraft = MarketingContent & {
+  _id: Id<"marketingDrafts">;
+  audience: MarketingAudience;
+  people?: ChosenPerson[];
+  status: "draft" | "scheduled";
+  plan?: SendPlan;
+};
+
+export type MarketingDraftRow = {
+  _id: Id<"marketingDrafts">;
+  subject: string;
+  heading: string;
+  audience: MarketingAudience;
+  peopleCount: number;
+  status: "draft" | "scheduled";
+  plan?: SendPlan;
+  sendAt?: number;
+  sentTimes: number;
+  lastSentAt?: number;
+  lastError?: string;
+  updatedByName: string;
+  updatedAt: number;
 };
 
 export type MarketingContact = { _id: Id<"marketingContacts">; email: string; name?: string; tags: string[]; createdAt: number };
@@ -82,7 +114,20 @@ export const marketingApi = {
   imageSaved: makeFunctionReference<"mutation", { storageId: Id<"_storage"> }, { url: string }>("marketing:adminImageSaved"),
   createCampaign: makeFunctionReference<
     "mutation",
-    MarketingContent & { audience: MarketingAudience; emails?: string[] },
+    MarketingContent & { audience: MarketingAudience; people?: ChosenPerson[]; draftId?: Id<"marketingDrafts"> },
     { campaignId: Id<"marketingCampaigns">; recipientCount: number; leftOut?: number }
   >("marketing:adminCreateCampaign"),
+  drafts: makeFunctionReference<"query", Record<string, never>, { scheduled: MarketingDraftRow[]; drafts: MarketingDraftRow[] }>("marketing:adminListDrafts"),
+  draft: makeFunctionReference<"query", { draftId: Id<"marketingDrafts"> }, MarketingDraft | null>("marketing:adminGetDraft"),
+  saveDraft: makeFunctionReference<
+    "mutation",
+    MarketingContent & { audience: MarketingAudience; people?: ChosenPerson[]; draftId?: Id<"marketingDrafts"> },
+    { draftId: Id<"marketingDrafts"> }
+  >("marketing:adminSaveDraft"),
+  deleteDraft: makeFunctionReference<"mutation", { draftId: Id<"marketingDrafts"> }, null>("marketing:adminDeleteDraft"),
+  draftFromCampaign: makeFunctionReference<"mutation", { campaignId: Id<"marketingCampaigns"> }, { draftId: Id<"marketingDrafts"> }>(
+    "marketing:adminDraftFromCampaign"
+  ),
+  scheduleDraft: makeFunctionReference<"mutation", { draftId: Id<"marketingDrafts"> } & SendPlan, { sendAt: number }>("marketing:adminScheduleDraft"),
+  stopScheduled: makeFunctionReference<"mutation", { draftId: Id<"marketingDrafts"> }, null>("marketing:adminStopScheduled"),
 };

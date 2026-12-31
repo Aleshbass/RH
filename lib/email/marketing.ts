@@ -3,7 +3,7 @@
  * convex/actions/marketingSend.ts) and the live preview in the composer, so what admins see is
  * what people get. Everything typed by the admin is escaped.
  */
-import { actions, button, displayName, escapeEmailText, greeting, renderEmail } from "./layout";
+import { EMAIL_COLORS, actions, button, displayName, escapeEmailText, greeting, renderEmail } from "./layout";
 import { emailPicture, renderEmailBody, safeImageSrc } from "./richText";
 
 export type MarketingContent = {
@@ -21,7 +21,49 @@ export type MarketingContent = {
   /** Message and heading sizes in px, when the admin changed them (TEXT_SIZE, HEADING_SIZE) */
   textSize?: number;
   headingSize?: number;
+  /** A title before the first name in the greeting ("Hello Dr Ada,"); none when missing */
+  titleMode?: TitleMode;
+  /** The title for everyone when titleMode is "custom" */
+  titleText?: string;
+  /** The sign-off: "Warmly, The Rehabify Team" when missing */
+  signOffMode?: SignOffMode;
+  signOffClosing?: string;
+  signOffName?: string;
+  /** Small line under the name ("Clinical Lead, Rehabify") */
+  signOffRole?: string;
 };
+
+/** auto: PT for physiotherapists, Dr for doctors, or the title in the person's own name */
+export type TitleMode = "auto" | "custom";
+export type SignOffMode = "custom" | "none";
+
+const TITLES: Record<string, string> = { dr: "Dr", doctor: "Dr", pt: "PT", prof: "Prof", professor: "Prof", mr: "Mr", mrs: "Mrs", ms: "Ms", miss: "Miss", engr: "Engr", pharm: "Pharm" };
+
+/** "Dr. Ada Obi" → { title: "Dr", name: "Ada Obi" }; a name with no title comes back as it is. */
+export function splitTitle(full: string | undefined | null): { title?: string; name: string } {
+  const text = (full ?? "").trim();
+  const match = text.match(/^([a-z]+)\.?\s+(\S.*)$/i);
+  const title = match ? TITLES[match[1].toLowerCase()] : undefined;
+  return title ? { title, name: match![2].trim() } : { name: text };
+}
+
+/**
+ * The name and title one person is greeted with. A title set for that person wins, then the
+ * email's own choice. Nobody gets two titles ("PT Dr Ada"), or a title without a name.
+ */
+export function greetAs(
+  content: Pick<MarketingContent, "titleMode" | "titleText">,
+  person: { name?: string; autoTitle?: string; title?: string }
+): { name?: string; title?: string } {
+  const name = person.name?.trim() || undefined;
+  if (!name) return {};
+  const own = splitTitle(name);
+  const title =
+    person.title?.trim() ||
+    (content.titleMode === "custom" ? content.titleText?.trim() : content.titleMode === "auto" ? own.title ?? person.autoTitle : undefined) ||
+    undefined;
+  return title ? { name: own.name, title } : { name };
+}
 
 type SizeRule = { min: number; max: number; usual: number; good: [number, number]; tooBig: number };
 /** `good` reads well on phones and computers; from `tooBig` up it shouts. */
@@ -53,7 +95,12 @@ export type GreetBy = "first_name" | "clinic_name" | "none";
 export const MERGE_TAGS = { firstName: "{first_name}", clinicName: "{clinic_name}" } as const;
 const FIRST_NAME_TAG = /\{\s*first[_ ]name\s*\}/gi;
 const CLINIC_NAME_TAG = /\{\s*clinic[_ ]name\s*\}/gi;
-export type MergeValues = { firstName?: string; clinicName?: string };
+export type MergeValues = {
+  firstName?: string;
+  clinicName?: string;
+  /** Goes before the first name in the greeting only */
+  title?: string;
+};
 
 const hasTag = (text: string | undefined, tag: RegExp) => (text ?? "").search(tag) !== -1;
 
@@ -93,13 +140,25 @@ export function renderMarketingEmail(
       ? undefined
       : content.greetBy === "clinic_name"
         ? merge?.clinicName?.trim() || opts.greetingName
-        : opts.greetingName;
+        : merge?.title?.trim() && merge.firstName?.trim()
+          ? `${merge.title.trim()} ${merge.firstName.trim()}`
+          : opts.greetingName;
   const html = renderMarketingHtml(content, { ...opts, greetingName });
   if (!merge) return html;
   // Tags are plain text in the admin's words, so they appear in the HTML as typed
   return html
     .replace(FIRST_NAME_TAG, () => escapeEmailText(merge?.firstName?.trim() ? displayName(merge.firstName) : "there"))
     .replace(CLINIC_NAME_TAG, () => escapeEmailText(merge?.clinicName?.trim() || "your clinic"));
+}
+
+/** The sign-off's HTML; undefined keeps the usual "Warmly, The Rehabify Team". */
+function signOffHtml(content: MarketingContent): string | false | undefined {
+  if (content.signOffMode === "none") return false;
+  const name = content.signOffName?.trim();
+  if (content.signOffMode !== "custom" || !name) return undefined;
+  const closing = (content.signOffClosing?.trim() || "Warmly").replace(/[,\s]+$/, "");
+  const role = content.signOffRole?.trim();
+  return `${escapeEmailText(closing)},<br><strong style="color:${EMAIL_COLORS.ink};">${escapeEmailText(name)}</strong>${role ? `<br>${escapeEmailText(role)}` : ""}`;
 }
 
 function renderMarketingHtml(content: MarketingContent, opts: { greetingName?: string; unsubscribeUrl?: string }): string {
@@ -124,6 +183,7 @@ function renderMarketingHtml(content: MarketingContent, opts: { greetingName?: s
     textSize,
     preheader: content.previewText?.trim() || content.heading,
     body: image + resized(hello + paragraphs) + cta,
+    signOff: signOffHtml(content),
     safetyNote: false,
     footerNote: opts.unsubscribeUrl
       ? `You're receiving this because you're part of the Rehabify community. <a href="${escapeEmailText(opts.unsubscribeUrl)}" style="color:#ffffff;text-decoration:underline;">Unsubscribe</a>`

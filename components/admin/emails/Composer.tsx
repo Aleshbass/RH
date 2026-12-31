@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
-import { Loader2, Search, Upload, X } from '@/components/icons'
+import { CalendarClock, Loader2, Search, Upload, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { NewTag } from '@/components/common/NewTag'
 import { cardClass, ConfirmDialog, inputClass, primaryButtonClass, softButtonClass } from '@/components/admin/ui'
 import {
   AUDIENCE_LABEL,
@@ -15,6 +16,7 @@ import {
   MERGE_TAGS,
   TEXT_SIZE,
   cleanSize,
+  greetAs,
   fillMergeTags,
   renderMarketingEmail,
   sizeAdvice,
@@ -22,11 +24,15 @@ import {
   type GreetBy,
   type MarketingAudience,
   type MarketingContent,
+  type TitleMode,
 } from '@/lib/email/marketing'
 import { bodyHasText } from '@/lib/email/richText'
 import { EmailBodyEditor } from './EmailBodyEditor'
 import { EMAIL_IMAGE_ACCEPT, uploadErrorText, useEmailImageUpload } from './useEmailImageUpload'
-import { marketingApi, type MarketingOverview } from '@/lib/marketingApi'
+import { ScheduleDialog, errorText } from './ScheduleDialog'
+import { sendTimeText, type SendPlan } from '@/lib/email/schedule'
+import { marketingApi, type ChosenPerson, type MarketingDraft, type MarketingOverview } from '@/lib/marketingApi'
+import type { Id } from '@/convex/_generated/dataModel'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 
@@ -55,8 +61,44 @@ function useDebounced<T>(value: T, ms = 250) {
   return debounced
 }
 
-const errorText = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] : fallback
+/** When titles, sign-offs, drafts and scheduling went live (the "New" tags) */
+export const CAMPAIGN_TOOLS_SINCE = '2026-12-31T13:00:00Z'
+const AUTOSAVE_MS = 1500
+
+const TITLE_CHOICES: { id: TitleMode | 'none'; label: string }[] = [
+  { id: 'none', label: 'No title' },
+  { id: 'auto', label: 'Their own (PT, Dr)' },
+  { id: 'custom', label: 'Same for everyone' },
+]
+const SIGN_OFF_CHOICES = [
+  { id: 'team', label: 'The Rehabify Team' },
+  { id: 'custom', label: 'A person' },
+  { id: 'none', label: 'No sign-off' },
+] as const
+
+function Choices<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={cn(
+            'rounded-full border px-3 py-1.5 text-xs font-medium',
+            value === o.id
+              ? 'border-rh-ink bg-rh-ink text-white dark:border-white dark:bg-white dark:text-rh-ink'
+              : 'border-black/10 text-rh-ink dark:border-white/15 dark:text-white'
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 const ADVICE_TONE = {
   good: 'text-emerald-700 dark:text-emerald-300',
@@ -99,20 +141,50 @@ function SizeSlider({ id, label, value, rule, onChange }: { id: string; label: s
   )
 }
 
-export function Composer({ overview, onSent }: { overview: MarketingOverview | undefined; onSent: () => void }) {
+type ComposerProps = {
+  overview: MarketingOverview | undefined
+  /** After "Send" or "Schedule": the email has left the composer */
+  onDone: (where: 'sent' | 'drafts') => void
+  /** The draft this email is saved in, once it has one */
+  onDraftId: (id: Id<'marketingDrafts'>) => void
+}
+
+/** Opens `draftId` when given. Its first answer is kept, so later saves don't reset what's being typed. */
+export function Composer({ draftId, ...props }: ComposerProps & { draftId?: Id<'marketingDrafts'> }) {
+  const [draft, setDraft] = useState<MarketingDraft | null | undefined>(draftId ? undefined : null)
+  const found = useQuery(marketingApi.draft, draftId && draft === undefined ? { draftId } : 'skip')
+  if (draft === undefined && found !== undefined) setDraft(found)
+  if (draft === undefined) return <div className="h-96 animate-pulse rounded-2xl bg-black/[0.04] dark:bg-white/[0.04]" />
+  if (draftId && draft === null) {
+    return <p className={cn(cardClass, 'p-5 text-sm text-neutral-600 dark:text-neutral-300')}>This draft was sent or deleted.</p>
+  }
+  return <ComposerForm draft={draft} {...props} />
+}
+
+function contentFrom(draft: MarketingDraft): MarketingContent {
+  return {
+    ...EMPTY,
+    ...Object.fromEntries(
+      (['subject', 'previewText', 'heading', 'body', 'ctaLabel', 'ctaUrl', 'imageUrl', 'imageLinkUrl', 'greetBy', 'textSize', 'headingSize', 'titleMode', 'titleText', 'signOffMode', 'signOffClosing', 'signOffName', 'signOffRole'] as const)
+        .filter((key) => draft[key] !== undefined)
+        .map((key) => [key, draft[key]])
+    ),
+  }
+}
+
+function ComposerForm({ draft, overview, onDone, onDraftId }: ComposerProps & { draft: MarketingDraft | null }) {
   const createCampaign = useMutation(marketingApi.createCampaign)
   const sendTest = useMutation(marketingApi.sendTest)
 
-  const [audience, setAudience] = useState<MarketingAudience>('everyone')
-  const [content, setContent] = useState<MarketingContent>(EMPTY)
-  const [picked, setPicked] = useState<{ email: string; name?: string }[]>([])
+  const [audience, setAudience] = useState<MarketingAudience>(draft?.audience ?? 'everyone')
+  const [content, setContent] = useState<MarketingContent>(() => (draft ? contentFrom(draft) : EMPTY))
+  const [picked, setPicked] = useState<ChosenPerson[]>(draft?.people ?? [])
   const [pasted, setPasted] = useState('')
   const [search, setSearch] = useState('')
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop')
   const [confirming, setConfirming] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
   const [testing, setTesting] = useState(false)
-  // Bumped after a send so the message editor starts empty again
-  const [editorKey, setEditorKey] = useState(0)
   const uploadImage = useEmailImageUpload()
   const imageInput = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -132,9 +204,9 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
   }
 
   const q = useDebounced(search.trim())
-  const people = useQuery(marketingApi.findPeople, audience === 'individual' && q.length >= 2 ? { q } : 'skip')
+  const matches = useQuery(marketingApi.findPeople, audience === 'individual' && q.length >= 2 ? { q } : 'skip')
 
-  const set = (key: Exclude<keyof MarketingContent, 'greetBy' | 'textSize' | 'headingSize'>) => (value: string) => setContent((c) => ({ ...c, [key]: value }))
+  const set = (key: Exclude<keyof MarketingContent, 'greetBy' | 'textSize' | 'headingSize' | 'titleMode' | 'signOffMode'>) => (value: string) => setContent((c) => ({ ...c, [key]: value }))
   // The clinic name is known only for clinics (and for chosen people who own one)
   const clinicNameAllowed = audience === 'clinics' || audience === 'individual'
   const greetBy: GreetBy = content.greetBy === 'clinic_name' && !clinicNameAllowed ? 'first_name' : content.greetBy ?? 'first_name'
@@ -147,14 +219,29 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
   }
 
   // One-to-one recipients: picked people plus anything pasted
-  const individualEmails = useMemo(() => {
+  const people = useMemo(() => {
     const fromPaste = pasted.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => EMAIL_RE.test(e))
-    return Array.from(new Set([...picked.map((p) => p.email), ...fromPaste]))
+    const known = new Set(picked.map((p) => p.email))
+    return [...picked, ...Array.from(new Set(fromPaste)).filter((email) => !known.has(email)).map((email): ChosenPerson => ({ email }))]
   }, [picked, pasted])
+  // Leaving the box turns the addresses in it into people above; anything else stays to be fixed
+  const keepPasted = () => {
+    if (people.length === picked.length) return
+    setPicked(people)
+    setPasted((text) => text.split(/[\s,;]+/).filter((e) => e && !EMAIL_RE.test(e)).join(', '))
+  }
 
-  const count = audience === 'individual' ? individualEmails.length : overview?.counts[audience] ?? 0
+  const count = audience === 'individual' ? people.length : overview?.counts[audience] ?? 0
   const hasMessage = bodyHasText(content.body)
   const ready = Boolean(content.subject.trim() && content.heading.trim() && hasMessage) && count > 0
+
+  const titleMode: TitleMode | 'none' = greetBy === 'first_name' ? content.titleMode ?? 'none' : 'none'
+  // The preview greets one sample person: the first chosen person's title, or what the group mostly gets
+  const sample = useMemo(() => {
+    const autoTitle = audience === 'physiotherapists' ? 'PT' : audience === 'partners' ? 'Dr' : undefined
+    const { name, title } = greetAs(content, { name: SAMPLE.firstName, autoTitle, title: audience === 'individual' ? picked[0]?.title : undefined })
+    return { firstName: name, title, clinicName: SAMPLE.clinicName }
+  }, [content, audience, picked])
 
   const preview = useMemo(
     () =>
@@ -166,9 +253,9 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
           greetBy,
         },
         // Previewed with sample names; each person gets their own ("Hello there," when it isn't known)
-        { greetingName: SAMPLE.firstName, unsubscribeUrl: '#', merge: SAMPLE }
+        { greetingName: SAMPLE.firstName, unsubscribeUrl: '#', merge: sample }
       ),
-    [content, hasMessage, greetBy]
+    [content, hasMessage, greetBy, sample]
   )
 
   const payload = () => ({
@@ -183,7 +270,87 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
     ...(greetBy !== 'first_name' ? { greetBy } : {}),
     textSize: cleanSize(content.textSize, TEXT_SIZE),
     headingSize: cleanSize(content.headingSize, HEADING_SIZE),
+    ...(titleMode !== 'none' ? { titleMode, titleText: content.titleText || undefined } : {}),
+    ...(content.signOffMode
+      ? {
+          signOffMode: content.signOffMode,
+          signOffClosing: content.signOffClosing || undefined,
+          signOffName: content.signOffName || undefined,
+          signOffRole: content.signOffRole || undefined,
+        }
+      : {}),
   })
+
+  // ── Saving as a draft, by itself, once something is written ──
+  const saveDraft = useMutation(marketingApi.saveDraft)
+  const scheduleDraft = useMutation(marketingApi.scheduleDraft)
+  const draftIdRef = useRef(draft?._id)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>(draft ? 'saved' : 'idle')
+  const [saveError, setSaveError] = useState('')
+  const toSave = { ...payload(), audience, ...(audience === 'individual' ? { people } : {}) }
+  const written = Boolean(
+    draftIdRef.current || content.subject.trim() || content.heading.trim() || content.previewText?.trim() || hasMessage || content.imageUrl?.trim() || content.ctaLabel?.trim()
+  )
+  const key = JSON.stringify(toSave)
+  const latest = useRef({ toSave, key, written })
+  latest.current = { toSave, key, written }
+  const savedKey = useRef(key)
+  const inFlight = useRef<Promise<unknown> | null>(null)
+  // Sent or scheduled: nothing more may be saved from here
+  const closed = useRef(false)
+  const onDraftIdRef = useRef(onDraftId)
+  onDraftIdRef.current = onDraftId
+
+  /** Saves what's on screen now, one save at a time so a new email never makes two drafts. */
+  const saveNow = useCallback(async () => {
+    while (inFlight.current) await inFlight.current.catch(() => undefined)
+    const now = latest.current
+    if (closed.current || !now.written || (draftIdRef.current && now.key === savedKey.current)) return draftIdRef.current
+    setSaveState('saving')
+    const run = saveDraft({ ...now.toSave, ...(draftIdRef.current ? { draftId: draftIdRef.current } : {}) })
+    inFlight.current = run
+    try {
+      const { draftId } = await run
+      savedKey.current = now.key
+      if (!draftIdRef.current) {
+        draftIdRef.current = draftId
+        onDraftIdRef.current(draftId)
+      }
+      setSaveState('saved')
+      return draftId
+    } catch (error) {
+      setSaveError(errorText(error, 'Check your internet connection.'))
+      setSaveState('error')
+      throw error
+    } finally {
+      inFlight.current = null
+    }
+  }, [saveDraft])
+
+  useEffect(() => {
+    if (!written || key === savedKey.current) return
+    const timer = window.setTimeout(() => void saveNow().catch(() => undefined), AUTOSAVE_MS)
+    return () => window.clearTimeout(timer)
+  }, [key, written, saveNow])
+  // Leaving the page within that second and a half still saves
+  useEffect(() => () => {
+    if (latest.current.key !== savedKey.current) void saveNow().catch(() => undefined)
+  }, [saveNow])
+
+  const schedule = async (plan: SendPlan) => {
+    const draftId = await saveNow()
+    if (!draftId) throw new Error('Write the email first.')
+    closed.current = true
+    try {
+      const { sendAt } = await scheduleDraft({ draftId, ...plan })
+      playSound('success')
+      toast.success(`Scheduled for ${sendTimeText(sendAt, plan.timeZone)}.`)
+      onDone('drafts')
+    } catch (error) {
+      closed.current = false
+      throw error
+    }
+  }
 
   const test = async () => {
     setTesting(true)
@@ -199,21 +366,19 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
   }
 
   const send = async () => {
+    closed.current = true
     try {
+      while (inFlight.current) await inFlight.current.catch(() => undefined)
       const { recipientCount, leftOut } = await createCampaign({
-        ...payload(),
-        audience,
-        ...(audience === 'individual' ? { emails: individualEmails } : {}),
+        ...toSave,
+        ...(draftIdRef.current ? { draftId: draftIdRef.current } : {}),
       })
       playSound('send')
       const skipped = leftOut ? ` ${leftOut} left out: they unsubscribed or their address bounced.` : ''
       toast.success(`Sending to ${recipientCount} ${recipientCount === 1 ? 'person' : 'people'}. Follow it under Sent.${skipped}`)
-      setContent(EMPTY)
-      setEditorKey((k) => k + 1)
-      setPicked([])
-      setPasted('')
-      onSent()
+      onDone('sent')
     } catch (error) {
+      closed.current = false
       playSound('error')
       toast.error(errorText(error, 'Could not send the email'))
     } finally {
@@ -268,9 +433,9 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
                   className={cn(inputClass, 'pl-9')}
                   aria-label="Search people"
                 />
-                {q.length >= 2 && people && people.length > 0 && (
+                {q.length >= 2 && matches && matches.length > 0 && (
                   <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-black/[0.06] bg-white p-1 shadow-lift dark:border-white/10 dark:bg-rh-ink-2">
-                    {people.map((p) => (
+                    {matches.map((p) => (
                       <li key={p.email}>
                         <button
                           type="button"
@@ -296,6 +461,16 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
                 <ul className="flex flex-wrap gap-2">
                   {picked.map((p) => (
                     <li key={p.email} className="inline-flex items-center gap-1.5 rounded-full bg-rh-canvas py-1 pl-3 pr-1 text-sm text-rh-ink dark:bg-white/[0.06] dark:text-white">
+                      {greetBy === 'first_name' && (
+                        <input
+                          value={p.title ?? ''}
+                          maxLength={20}
+                          placeholder="Title"
+                          aria-label={`Title for ${p.name || p.email}`}
+                          onChange={(e) => setPicked((list) => list.map((x) => (x.email === p.email ? { ...x, title: e.target.value || undefined } : x)))}
+                          className="h-6 w-12 rounded-md bg-white px-1.5 text-xs outline-none focus-visible:ring-1 focus-visible:ring-rh-lime dark:bg-white/10"
+                        />
+                      )}
                       {p.name || p.email}
                       <button
                         type="button"
@@ -310,9 +485,11 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
                 </ul>
               )}
 
+              {picked.length > 0 && greetBy === 'first_name' && <p className={hintClass}>Type a title beside a name (Dr, PT, Prof) to use it for that person only.</p>}
+
               <div className="space-y-1.5">
                 <Label htmlFor="mk-paste" className={labelClass}>Or paste email addresses</Label>
-                <Textarea id="mk-paste" rows={2} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="ada@example.com, tunde@example.com" className={inputClass} />
+                <Textarea id="mk-paste" rows={2} value={pasted} onChange={(e) => setPasted(e.target.value)} onBlur={keepPasted} placeholder="ada@example.com, tunde@example.com" className={inputClass} />
                 <p className={hintClass}>Up to 50 people this way. For more, add them under Contacts and send to Added contacts.</p>
               </div>
             </div>
@@ -355,11 +532,32 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
                 </button>
               ))}
             </div>
+            {greetBy === 'first_name' && (
+              <div className="space-y-2 rounded-xl bg-rh-canvas p-3 dark:bg-white/[0.04]">
+                <p className="flex items-center gap-2 text-xs font-medium text-rh-ink dark:text-white">
+                  Title before the name <NewTag since={CAMPAIGN_TOOLS_SINCE} />
+                </p>
+                <Choices label="Title before the name" value={titleMode} options={TITLE_CHOICES} onChange={(id) => setContent((c) => ({ ...c, titleMode: id === 'none' ? undefined : id }))} />
+                {titleMode === 'custom' && (
+                  <Input
+                    value={content.titleText ?? ''}
+                    maxLength={20}
+                    onChange={(e) => set('titleText')(e.target.value)}
+                    placeholder="e.g. Dr"
+                    aria-label="Title for everyone"
+                    className={cn(inputClass, 'w-32')}
+                  />
+                )}
+                {titleMode === 'auto' && (
+                  <p className={hintClass}>Physiotherapists get PT and doctors get Dr. A title already in someone&apos;s name is used instead. Everyone else gets just their first name.</p>
+                )}
+              </div>
+            )}
             {!clinicNameAllowed && <p className={hintClass}>To greet by clinic name, send to Clinics or to people you choose.</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="mk-body" className={labelClass}>Message</Label>
-            <EmailBodyEditor key={editorKey} id="mk-body" value={content.body} onChange={set('body')} />
+            <EmailBodyEditor id="mk-body" value={content.body} onChange={set('body')} />
             <p className={hintClass}>
               Bold, links, headings, lists and quotes show in every email app. To put a name anywhere, type{' '}
               <button type="button" onClick={() => copyTag(MERGE_TAGS.firstName)} className={tagButtonClass}>
@@ -375,6 +573,37 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
               )}
               , and each email gets its own.
             </p>
+          </div>
+          <div className="space-y-2">
+            <p className={cn(labelClass, 'flex items-center gap-2')}>Sign-off <NewTag since={CAMPAIGN_TOOLS_SINCE} /></p>
+            <Choices
+              label="Sign-off"
+              value={content.signOffMode ?? 'team'}
+              options={SIGN_OFF_CHOICES}
+              onChange={(id) =>
+                setContent((c) => ({
+                  ...c,
+                  signOffMode: id === 'team' ? undefined : id,
+                  ...(id === 'custom' && !c.signOffName ? { signOffName: overview?.adminName ?? '' } : {}),
+                }))
+              }
+            />
+            {content.signOffMode === 'custom' && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="mk-so-closing" className={hintClass}>Closing</Label>
+                  <Input id="mk-so-closing" maxLength={60} value={content.signOffClosing ?? ''} onChange={(e) => set('signOffClosing')(e.target.value)} placeholder="Warmly" className={inputClass} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="mk-so-name" className={hintClass}>Name</Label>
+                  <Input id="mk-so-name" maxLength={80} value={content.signOffName ?? ''} onChange={(e) => set('signOffName')(e.target.value)} className={inputClass} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="mk-so-role" className={hintClass}>Role (optional)</Label>
+                  <Input id="mk-so-role" maxLength={120} value={content.signOffRole ?? ''} onChange={(e) => set('signOffRole')(e.target.value)} placeholder="e.g. Clinical Lead, Rehabify" className={inputClass} />
+                </div>
+              </div>
+            )}
           </div>
           <div className="grid gap-4 rounded-xl bg-rh-canvas p-4 dark:bg-white/[0.04] sm:grid-cols-2">
             <SizeSlider id="mk-text-size" label="Message size" value={content.textSize} rule={TEXT_SIZE} onChange={(textSize) => setContent((c) => ({ ...c, textSize }))} />
@@ -433,8 +662,13 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
             {overview
               ? `Each person gets their own email through Amazon SES and can unsubscribe in one click. ${overview.directSentToday.toLocaleString()} of ${overview.directDailyLimit.toLocaleString()} campaign emails sent today.`
               : ''}
+            <span aria-live="polite" className={cn('mt-1 block font-medium', saveState === 'error' ? 'text-red-700 dark:text-red-300' : 'text-rh-ink dark:text-white')}>
+              {saveState === 'saving' && 'Saving draft…'}
+              {saveState === 'saved' && (key === savedKey.current ? 'Draft saved' : 'Saving draft…')}
+              {saveState === 'error' && `Draft not saved. ${saveError}`}
+            </span>
           </p>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Button
               variant="ghost"
               onClick={test}
@@ -442,6 +676,9 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
               className={softButtonClass}
             >
               {testing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Send me a test
+            </Button>
+            <Button variant="ghost" onClick={() => setScheduling(true)} disabled={!ready} className={cn(softButtonClass, 'gap-1.5')}>
+              <CalendarClock className="h-4 w-4" /> Schedule <NewTag since={CAMPAIGN_TOOLS_SINCE} />
             </Button>
             <Button onClick={() => setConfirming(true)} disabled={!ready} className={primaryButtonClass}>
               Send to {count} {count === 1 ? 'person' : 'people'}
@@ -487,6 +724,14 @@ export function Composer({ overview, onSent }: { overview: MarketingOverview | u
         </div>
       </aside>
 
+      <ScheduleDialog
+        open={scheduling}
+        onOpenChange={setScheduling}
+        audienceText={audience === 'individual' ? `${count} ${count === 1 ? 'person' : 'people'}` : AUDIENCE_LABEL[audience].toLowerCase()}
+        isGroup={audience !== 'individual'}
+        plan={draft?.plan}
+        onSchedule={schedule}
+      />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

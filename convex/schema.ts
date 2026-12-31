@@ -5099,10 +5099,75 @@ export default defineSchema({
     greetBy: v.optional(v.union(v.literal("first_name"), v.literal("clinic_name"), v.literal("none"))),
     textSize: v.optional(v.number()), // px, when changed from the usual size (lib/email/marketing.ts)
     headingSize: v.optional(v.number()),
+    // A title before the first name, and the sign-off (lib/email/marketing.ts)
+    titleMode: v.optional(v.union(v.literal("auto"), v.literal("custom"))),
+    titleText: v.optional(v.string()),
+    signOffMode: v.optional(v.union(v.literal("custom"), v.literal("none"))),
+    signOffClosing: v.optional(v.string()),
+    signOffName: v.optional(v.string()),
+    signOffRole: v.optional(v.string()),
+    // Went out on a schedule (marketingDrafts)
+    scheduled: v.optional(v.boolean()),
     // Sent one email at a time through marketingQueue: every campaign since the move to SES (and,
     // before it, groups naming each clinic); older group campaigns were Resend Broadcasts
     oneByOne: v.optional(v.boolean()),
   }).index("by_created", ["createdAt"]),
+
+  // Campaign emails not sent yet: drafts, and emails waiting for their time (marketing.ts). People are
+  // worked out when it goes out, so a group includes whoever has joined (and not who unsubscribed) by
+  // then. A one-off is removed once sent (its campaign keeps the words); a repeating one stays.
+  marketingDrafts: defineTable({
+    subject: v.string(),
+    previewText: v.optional(v.string()),
+    heading: v.string(),
+    body: v.string(),
+    ctaLabel: v.optional(v.string()),
+    ctaUrl: v.optional(v.string()),
+    imageUrl: v.optional(v.string()),
+    imageLinkUrl: v.optional(v.string()),
+    greetBy: v.optional(v.union(v.literal("first_name"), v.literal("clinic_name"), v.literal("none"))),
+    textSize: v.optional(v.number()),
+    headingSize: v.optional(v.number()),
+    // A title before the first name, and the sign-off (lib/email/marketing.ts)
+    titleMode: v.optional(v.union(v.literal("auto"), v.literal("custom"))),
+    titleText: v.optional(v.string()),
+    signOffMode: v.optional(v.union(v.literal("custom"), v.literal("none"))),
+    signOffClosing: v.optional(v.string()),
+    signOffName: v.optional(v.string()),
+    signOffRole: v.optional(v.string()),
+    audience: v.union(
+      v.literal("everyone"),
+      v.literal("patients"),
+      v.literal("physiotherapists"),
+      v.literal("clinics"),
+      v.literal("partners"),
+      v.literal("contacts"),
+      v.literal("individual")
+    ),
+    // For "one person or a few"
+    people: v.optional(v.array(v.object({ email: v.string(), name: v.optional(v.string()), title: v.optional(v.string()) }))),
+    status: v.union(v.literal("draft"), v.literal("scheduled")),
+    // The last schedule chosen, kept on a draft so it can be offered again (lib/email/schedule.ts SendPlan)
+    plan: v.optional(
+      v.object({
+        date: v.string(),
+        time: v.string(),
+        timeZone: v.string(),
+        repeat: v.optional(v.union(v.literal("weekly"), v.literal("two_weeks"), v.literal("monthly"))),
+        until: v.optional(v.string()),
+      })
+    ),
+    sendAt: v.optional(v.number()), // The next send, while scheduled
+    jobId: v.optional(v.id("_scheduled_functions")),
+    sentTimes: v.optional(v.number()),
+    lastSentAt: v.optional(v.number()),
+    lastError: v.optional(v.string()), // Why its last send didn't go out
+    createdBy: v.id("users"),
+    createdByName: v.string(),
+    updatedByName: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_status_and_updated", ["status", "updatedAt"]),
 
   // Delivered / opened / clicked / bounced / spam events for campaign emails (emailEvents.ts)
   marketingEvents: defineTable({
@@ -5126,6 +5191,8 @@ export default defineSchema({
     segment: v.optional(v.string()),
     // For {clinic_name} and a clinic-name greeting
     clinicName: v.optional(v.string()),
+    // "Dr", "PT"…, before the first name in the greeting
+    title: v.optional(v.string()),
     status: v.union(v.literal("pending"), v.literal("sent"), v.literal("failed")),
     attempts: v.number(),
     lastError: v.optional(v.string()),

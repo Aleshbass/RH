@@ -77,14 +77,20 @@ function contentOf(c: Doc<"marketingCampaigns">): MarketingContent {
     greetBy: c.greetBy,
     textSize: c.textSize,
     headingSize: c.headingSize,
+    titleMode: c.titleMode,
+    titleText: c.titleText,
+    signOffMode: c.signOffMode,
+    signOffClosing: c.signOffClosing,
+    signOffName: c.signOffName,
+    signOffRole: c.signOffRole,
   };
 }
 
 /** One person's email: their names filled in, their unsubscribe link, open pixel and tracked links. */
 async function personalEmail(content: MarketingContent, row: Doc<"marketingQueue">) {
-  const merge = { firstName: row.name, clinicName: row.clinicName };
+  const merge = { firstName: row.name, clinicName: row.clinicName, title: row.title };
   const links = await campaignLinks(row._id);
-  let html = renderMarketingEmail(content, { greetingName: row.name, unsubscribeUrl: links.unsubscribeUrl, merge });
+  let html = renderMarketingEmail(content, { greetingName: row.name || "there", unsubscribeUrl: links.unsubscribeUrl, merge });
   html = addOpenPixel(await trackClicks(html, row._id), links.openPixelUrl);
   return {
     from: fromAddress(),
@@ -173,6 +179,7 @@ export const sendTest = internalAction({
     to: v.string(),
     name: v.optional(v.string()),
     clinicName: v.optional(v.string()),
+    title: v.optional(v.string()),
     subject: v.string(),
     previewText: v.optional(v.string()),
     heading: v.string(),
@@ -184,10 +191,16 @@ export const sendTest = internalAction({
     greetBy: v.optional(v.union(v.literal("first_name"), v.literal("clinic_name"), v.literal("none"))),
     textSize: v.optional(v.number()),
     headingSize: v.optional(v.number()),
+    titleMode: v.optional(v.union(v.literal("auto"), v.literal("custom"))),
+    titleText: v.optional(v.string()),
+    signOffMode: v.optional(v.union(v.literal("custom"), v.literal("none"))),
+    signOffClosing: v.optional(v.string()),
+    signOffName: v.optional(v.string()),
+    signOffRole: v.optional(v.string()),
   },
   handler: async (_ctx, args) => {
-    const { to, name, clinicName, ...content } = args;
-    const merge = { firstName: name, clinicName };
+    const { to, name, clinicName, title, ...content } = args;
+    const merge = { firstName: name, clinicName, title };
     // The unsubscribe link is shown but goes nowhere: a test isn't from a campaign
     const result = await sendViaSes({
       from: fromAddress(),
