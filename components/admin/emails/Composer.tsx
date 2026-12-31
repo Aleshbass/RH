@@ -62,7 +62,7 @@ function useDebounced<T>(value: T, ms = 250) {
 }
 
 /** When titles, sign-offs, drafts and scheduling went live (the "New" tags) */
-export const CAMPAIGN_TOOLS_SINCE = '2026-12-31T13:00:00Z'
+export const CAMPAIGN_TOOLS_SINCE = '2026-12-31T12:15:00Z'
 const AUTOSAVE_MS = 1500
 
 const TITLE_CHOICES: { id: TitleMode | 'none'; label: string }[] = [
