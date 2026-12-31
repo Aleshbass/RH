@@ -1,5 +1,5 @@
 /** When clinic physios could first open a private practice: drives its "New" tag (lib/newFeature.ts). */
-export const PRIVATE_PRACTICE_LIVE_AT = '2026-12-31T14:30:00Z'
+export const PRIVATE_PRACTICE_LIVE_AT = '2026-12-31T14:40:00Z'
 
 export type SpaceName = 'clinic' | 'own'
 
