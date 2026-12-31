@@ -5,7 +5,7 @@
  * wrote. Settings › Account & privacy.
  */
 import { ConvexError, v } from "convex/values";
-import { query, type QueryCtx } from "./_generated/server";
+import { query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getPractice, soloPatientIds } from "./helpers/practiceScope";
 import { isLiveNote } from "./helpers/liveNotes";

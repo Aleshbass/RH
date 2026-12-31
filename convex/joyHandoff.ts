@@ -9,7 +9,7 @@
  */
 import { raiseCareSignal } from "./helpers/careSignals";
 import { v } from "convex/values";
-import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { currentUser, findRelationship, physioOrNull } from "./helpers/careAccess";
 import { tagPaidRehabifyRelationship } from "./helpers/rehabifySources";

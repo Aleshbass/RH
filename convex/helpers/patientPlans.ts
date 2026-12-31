@@ -17,6 +17,7 @@
  * 3 days before the end. A refund under Payment Policy 4.8 cancels the period and files a refund
  * request for an admin; Paystack's refund then marks it refunded (helpers/paymentRefunds.ts).
  */
+import { hasOwnPractice } from "./physioSpace";
 import { insertNotification } from "./pushNotify";
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -110,14 +111,14 @@ export function planOffer(live: RecoveryPlansLive): PlanOffer[] {
  */
 export async function isIndependentPair(ctx: Ctx, patientId: Id<"users">, physiotherapistId: Id<"users">): Promise<boolean> {
   const physio = await ctx.db.get(physiotherapistId);
-  if (!physio || physio.role !== "physiotherapist" || physio.clinicId) return false;
+  if (!physio || physio.role !== "physiotherapist" || (physio.clinicId && !hasOwnPractice(physio))) return false;
   const care = await ctx.db
     .query("patientPhysiotherapistRelationships")
     .withIndex("by_patient_and_physiotherapist", (q) => q.eq("patientId", patientId).eq("physiotherapistId", physiotherapistId))
     .collect();
   if (care.some((relationship) => relationship.clinicId && relationship.status === "active")) return false;
   const profile = physio.physiotherapistProfileId ? await ctx.db.get(physio.physiotherapistProfileId) : null;
-  if (!profile || profile.clinicId) return false;
+  if (!profile || (profile.clinicId && !hasOwnPractice(physio))) return false;
   return !(await isRehabifyCare(ctx, patientId, physiotherapistId));
 }
 

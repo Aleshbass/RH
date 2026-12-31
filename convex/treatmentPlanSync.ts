@@ -1,5 +1,5 @@
 import { insertNotification } from "./helpers/pushNotify";
-import { query, mutation, internalMutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./helpers/spaceServer";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { getAuthenticatedUser } from "./auth";

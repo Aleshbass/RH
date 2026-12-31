@@ -4,7 +4,7 @@
  * cancelled, what the visits brought in, new patients, and where new patients came from.
  */
 import { ConvexError, v } from "convex/values";
-import { query } from "./_generated/server";
+import { query } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getClinicMemberOrNull } from "./clinicTools";
 import { visitValues } from "./clinicMoney";

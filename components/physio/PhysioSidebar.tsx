@@ -26,6 +26,7 @@ import { START_PHYSIO_TOUR_EVENT } from '@/components/physio/PhysioTour'
 import { clearUserNoteDrafts } from '@/components/physio/notes/draftStore'
 import { usePracticeMode } from '@/components/physio/practiceMode'
 import { useClinicMode } from '@/components/physio/clinicMode'
+import { SpaceSwitcher } from '@/components/physio/spaces'
 import { PlanBadge } from '@/components/physio/plan/PlanPage'
 import { LearnCard, LearnNavRow } from '@/components/learn/LearnCard'
 import { useQuery } from 'convex/react'
@@ -295,6 +296,7 @@ export function PhysioSidebar({
       <Link href={PHYSIO_HOME} className="px-5 pb-4 pt-6" aria-label="Home">
         <PortalBrand />
       </Link>
+      <SpaceSwitcher className="mx-3 mb-4" />
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-3" aria-label="Main">
         {groups.map((group, i) => (

@@ -22,6 +22,7 @@ import {
   EyeOff,
   Hourglass,
   Loader2,
+  Lock,
   MapPin,
   Plus,
   Video,
@@ -42,6 +43,7 @@ import {
   secondaryButtonClass,
 } from '@/components/physio/ui'
 import { formatKobo } from '@/lib/rehabify-services'
+import { useMySpaces } from '@/components/physio/spaces'
 import { useMutationUntyped, useQueryUntyped } from '@/lib/convexUntyped'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
@@ -82,17 +84,22 @@ import {
 
 const availabilityApi = (api as unknown as Record<string, Record<string, Record<string, unknown>>>).calendar.availability
 
+const spacesApi = (api as unknown as Record<string, Record<string, unknown>>).physioSpaces
+
 const HOUR_PX = 52
 const WORKING_HOURS_HREF = '/dashboard/physiotherapist/settings/availability'
 
 export type Entry =
   | { kind: 'visit'; id: string; start: number; end: number; visit: PhysioAppointment }
   | { kind: 'held'; id: string; start: number; end: number; held: HeldBooking }
+  /** A visit in their other space (clinic / My practice): the time only (components/physio/spaces.tsx) */
+  | { kind: 'busy'; id: string; start: number; end: number; place: string }
 
 /** ink = needs your answer (solid), outline = time passed and not closed yet. */
 type Look = { tone: 'green' | 'ink' | 'outline' | 'rose' | 'blue' | 'neutral'; label: string; dashed: boolean; faded: boolean }
 
 function lookOf(entry: Entry, now: number): Look {
+  if (entry.kind === 'busy') return { tone: 'neutral', label: entry.place, dashed: true, faded: true }
   if (entry.kind === 'held') return { tone: 'neutral', label: 'Waiting for payment', dashed: true, faded: false }
   const status = visitStatus(entry.visit, now)
   const tone =
@@ -148,14 +155,17 @@ const TEXT_TONE: Record<Look['tone'], string> = {
 }
 
 function entryTitle(entry: Entry) {
+  if (entry.kind === 'busy') return 'Busy'
   return entry.kind === 'visit' ? patientName(entry.visit) : entry.held.patientName
 }
 
 function entryIsVideo(entry: Entry) {
+  if (entry.kind === 'busy') return false
   return entry.kind === 'visit' ? isVideoVisit(asLike(entry.visit)) : entry.held.isOnline
 }
 
 function entryDetail(entry: Entry) {
+  if (entry.kind === 'busy') return `A visit in ${entry.place}`
   if (entry.kind === 'held') return `${entry.held.serviceName} · you earn ${formatKobo(entry.held.payoutKobo)}`
   const video = isVideoVisit(asLike(entry.visit))
   return `${entry.visit.serviceType || 'Session'} · ${video ? 'Video call' : entry.visit.location || 'In person'}`
@@ -271,7 +281,7 @@ function DayColumn({
       {sideBySide(entries).map(({ item: entry, column, columns }) => {
         const look = lookOf(entry, now)
         const height = Math.max(px((entry.end - entry.start) / MINUTE_MS) - 2, 22)
-        const Icon = entry.kind === 'held' ? Hourglass : entryIsVideo(entry) ? Video : MapPin
+        const Icon = entry.kind === 'held' ? Hourglass : entry.kind === 'busy' ? Lock : entryIsVideo(entry) ? Video : MapPin
         // A live Join on the block itself while the window is open (lib/videoJoin.ts), when there's room
         const join = entry.kind === 'visit' ? videoJoin(entry.visit, now) : null
         const joinHere = join?.kind === 'open' && height >= 34 && columns === 1 ? join : null
@@ -399,7 +409,7 @@ export function WeekGrid({
         {days.map((day) => {
           const entries = entriesByDay.get(day) ?? []
           const answers = entries.filter((e) => e.kind === 'visit' && needsMyAnswer(e.visit, now)).length
-          const active = entries.filter((e) => e.kind === 'held' || !isCancelledAppointment(e.visit.status)).length
+          const active = entries.filter((e) => e.kind === 'held' || (e.kind === 'visit' && !isCancelledAppointment(e.visit.status))).length
           const hours = hoursByDay.get(day)
           const isToday = day === today
           const selected = day === selectedDay
@@ -495,7 +505,7 @@ export function WeekStrip({
       }}
     >
       {days.map((day) => {
-        const entries = (entriesByDay.get(day) ?? []).filter((e) => e.kind === 'held' || !isCancelledAppointment(e.visit.status))
+        const entries = (entriesByDay.get(day) ?? []).filter((e) => e.kind === 'held' || (e.kind === 'visit' && !isCancelledAppointment(e.visit.status)))
         const answers = entries.filter((e) => e.kind === 'visit' && needsMyAnswer(e.visit, now)).length
         const selected = day === selectedDay
         const isToday = day === today
@@ -564,7 +574,8 @@ export function DayAgenda({
   const practice = usePracticeMode()
   const today = startOfZonedDay(now)
   const past = day + DAY_MS <= now
-  const active = entries.filter((e) => e.kind === 'held' || !isCancelledAppointment(e.visit.status))
+  const active = entries.filter((e) => e.kind !== 'visit' || !isCancelledAppointment(e.visit.status))
+  const booked = active.filter((e) => e.kind !== 'busy').length
   const answers = entries.filter((e) => e.kind === 'visit' && needsMyAnswer(e.visit, now)).length
   const free = useMemo(
     () => (hours && !past ? freeTime(hours, active, day === today ? nextQuarterHour(now) : day, 30) : []),
@@ -597,7 +608,7 @@ export function DayAgenda({
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         <span className="rounded-full bg-pt-sunken px-2.5 py-1 text-xs font-medium text-pt-ink">
-          {active.length === 0 ? 'Nothing booked' : `${active.length} session${active.length === 1 ? '' : 's'}`}
+          {booked === 0 ? 'Nothing booked' : `${booked} session${booked === 1 ? '' : 's'}`}
         </span>
         {answers > 0 && (
           <span className="rounded-full bg-pt-primary px-2.5 py-1 text-xs font-semibold text-pt-on-primary">{answers} to answer</span>
@@ -716,10 +727,12 @@ export function DayAgenda({
                       {entry.kind === 'visit' && <SessionTag appointmentId={entry.id} />}
                     </span>
                     <span className="block truncate text-xs text-pt-muted">{entryDetail(entry)}</span>
-                    <span className={cn('mt-1 inline-flex items-center gap-1 text-[11px] font-semibold', TEXT_TONE[look.tone])}>
-                      {entry.kind === 'held' ? <Hourglass className="h-3 w-3" /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
-                      {look.label}
-                    </span>
+                    {entry.kind !== 'busy' && (
+                      <span className={cn('mt-1 inline-flex items-center gap-1 text-[11px] font-semibold', TEXT_TONE[look.tone])}>
+                        {entry.kind === 'held' ? <Hourglass className="h-3 w-3" /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                        {look.label}
+                      </span>
+                    )}
                   </button>
                   {join && <JoinVideoButton join={join} className="h-8 px-2.5" />}
                 </div>
@@ -835,6 +848,13 @@ export function CalendarView({ header }: { header: ReactNode }) {
   if (result) lastResult.current = result
   const appointments = result ?? lastResult.current
 
+  // Their other space's visits, so a taken time never looks free
+  const spaces = useMySpaces()
+  const busyElsewhere = useQueryUntyped(spacesApi.otherSpaceBusy, spaces?.both ? { from: weekStart, to: weekStart + 7 * DAY_MS } : 'skip') as
+    | { id: string; start: number; end: number }[]
+    | undefined
+  const otherPlace = spaces?.open === 'own' ? spaces.clinicName : 'My practice'
+
   const entriesByDay = useMemo(() => {
     const map = new Map<number, Entry[]>(days.map((day) => [day, []]))
     const add = (entry: Entry) => map.get(startOfZonedDay(entry.start))?.push(entry)
@@ -851,9 +871,10 @@ export function CalendarView({ header }: { header: ReactNode }) {
         held: booking,
       })
     }
+    for (const visit of busyElsewhere ?? []) add({ kind: 'busy', ...visit, place: otherPlace })
     for (const list of map.values()) list.sort((a, b) => a.start - b.start)
     return map
-  }, [appointments, held, showHeld, days, showCancelled])
+  }, [appointments, held, showHeld, days, showCancelled, busyElsewhere, otherPlace])
 
   const hoursByDay = useMemo(() => new Map(days.map((day) => [day, workingHours(schedule, day)])), [days, schedule])
 
@@ -887,6 +908,7 @@ export function CalendarView({ header }: { header: ReactNode }) {
 
   const open = useCallback((entry: Entry) => {
     if (entry.kind === 'held') return setHeldOpen(entry.held)
+    if (entry.kind === 'busy') return void toast(`Busy in ${entry.place}`, { description: 'Switch there to open this visit.' })
     setSelectedId(entry.id)
     setDrawerOpen(true)
   }, [])

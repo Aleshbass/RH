@@ -9,7 +9,7 @@
  *   alerted to every new one; open ones are on the support desk.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./helpers/spaceServer";
 import type { Id } from "./_generated/dataModel";
 import { currentUser } from "./helpers/careAccess";
 import { requireAdmin } from "./helpers/partnerAccess";

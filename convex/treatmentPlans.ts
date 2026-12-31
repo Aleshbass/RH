@@ -1,5 +1,5 @@
 import { insertNotification } from "./helpers/pushNotify";
-import { query, mutation } from "./_generated/server";
+import { query, mutation } from "./helpers/spaceServer";
 import { v } from "convex/values";
 import { getAuthenticatedUser } from "./auth";
 import { findRelationship } from "./helpers/careAccess";

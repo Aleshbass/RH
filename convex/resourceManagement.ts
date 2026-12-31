@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 
 // Simple, flat types to avoid deep instantiation issues

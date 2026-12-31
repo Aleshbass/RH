@@ -15,7 +15,7 @@
  * for shows "Not paid". Sessions only, never amounts (physios don't see Rehabify Care billing).
  */
 import { v } from "convex/values";
-import { query, type QueryCtx } from "./_generated/server";
+import { query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { currentUser } from "./helpers/careAccess";
 import { canUseArea, resolveClinicMember } from "./clinicTools";

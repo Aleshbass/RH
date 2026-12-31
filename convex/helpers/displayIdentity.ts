@@ -8,6 +8,7 @@
  * - Everyone else, patients included: the name on their Rehabify profile (what they confirmed or
  *   saved in Settings), never their Google account's.
  */
+import { clinicForPair } from "./physioSpace";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 
@@ -46,7 +47,8 @@ async function ownedClinic(ctx: Ctx, ownerId: Id<"users">) {
     .first();
 }
 
-export async function senderIdentity(ctx: Ctx, user: Doc<"users">): Promise<SenderIdentity> {
+/** `viewer`: who sees it. A private patient of a clinic's physio sees the physio, not the clinic. */
+export async function senderIdentity(ctx: Ctx, user: Doc<"users">, viewer?: Doc<"users"> | null): Promise<SenderIdentity> {
   const own = personName(user);
 
   if (user.role === "clinic_owner" || (user.role === "clinic_staff" && user.clinicId)) {
@@ -57,7 +59,8 @@ export async function senderIdentity(ctx: Ctx, user: Doc<"users">): Promise<Send
   }
 
   if (user.role === "physiotherapist" && user.clinicId) {
-    const clinic = await ctx.db.get(user.clinicId);
+    const clinicId = viewer?.role === "patient" ? await clinicForPair(ctx, user, viewer._id) : user.clinicId;
+    const clinic = clinicId ? await ctx.db.get(clinicId) : null;
     if (clinic) {
       const name = own || "Your physiotherapist";
       return { name, subtitle: clinic.name, label: `${name} — ${clinic.name}`, imageUrl: user.imageUrl ?? null, kind: "clinician", clinicId: clinic._id };

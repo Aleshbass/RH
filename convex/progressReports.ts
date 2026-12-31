@@ -12,7 +12,7 @@
  */
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { appLink } from "./helpers/appUrl";
 import { notifyDoctorOfReport } from "./helpers/doctorReferralUpdates";

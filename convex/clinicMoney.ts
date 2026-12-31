@@ -8,7 +8,7 @@
  * Only the owner and full-access team members: pay is private.
  */
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc } from "./_generated/dataModel";
 import { getClinicMemberOrNull, getClinicStaffUserIds, isClinicAdmin, requireClinicWrite, type ClinicMember } from "./clinicTools";
 import { hmoPaidBetween } from "./clinicHmo";

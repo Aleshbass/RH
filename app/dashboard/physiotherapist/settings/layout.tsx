@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
 import { cn } from '@/lib/utils';
+import { NewTag } from '@/components/common/NewTag';
+import { PRIVATE_PRACTICE_LIVE_AT } from '@/lib/physioSpaces';
 import type { SetupStatus } from '@/components/physio/SetupChecklist';
 
 const BASE = '/dashboard/physiotherapist/settings';
@@ -15,7 +17,7 @@ const setupStatusRef = makeFunctionReference<'query', Record<string, never>, Set
  * `network`: only for Rehabify network physios. `own`: not for clinic members. `clinic`: also shown
  * to clinic members, whose clinic vets, bills and pays them (everything else is hidden for them).
  */
-type SettingsLink = { label: string; href: string; setupItem?: string; network?: boolean; own?: boolean; clinic?: boolean };
+type SettingsLink = { label: string; href: string; setupItem?: string; network?: boolean; own?: boolean; clinic?: boolean; newSince?: string };
 
 /** Grouped like Apple's Settings: who you are, how you practise, then the account itself. */
 const GROUPS: { label: string; items: SettingsLink[] }[] = [
@@ -29,7 +31,7 @@ const GROUPS: { label: string; items: SettingsLink[] }[] = [
     {
         label: 'Practice',
         items: [
-            { label: 'How you work', href: `${BASE}/practice`, own: true },
+            { label: 'How you work', href: `${BASE}/practice`, own: true, clinic: true, newSince: PRIVATE_PRACTICE_LIVE_AT },
             { label: 'Working hours', href: `${BASE}/availability`, setupItem: 'availability', clinic: true },
             // The clinic tools for their own patients (clinic members use their clinic's)
             { label: 'Forms & letters', href: `${BASE}/forms`, own: true },
@@ -125,6 +127,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                                         )}
                                     >
                                         <span className="truncate">{link.label}</span>
+                                        {clinicMember && <NewTag since={link.newSince} />}
                                         {dot(link)}
                                     </Link>
                                 ))}

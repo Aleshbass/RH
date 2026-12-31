@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, action, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, action, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import { getAuthenticatedUser } from "./auth";
 import { Doc, Id } from "./_generated/dataModel";
 import { findRelationship, isApproved, requireActiveRelationship, requirePhysio } from "./helpers/careAccess";

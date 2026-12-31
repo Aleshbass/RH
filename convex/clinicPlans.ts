@@ -5,7 +5,7 @@
  * its plan (the subscription stores its own numbers).
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import { requireAdmin } from "./helpers/partnerAccess";
 import { mergeClinicPlans, UNLIMITED_SEATS, type ClinicPlanCatalogue, type SavedClinicPlans } from "../lib/clinicPlans";
 import { auditAdminCall } from "./helpers/adminAudit";

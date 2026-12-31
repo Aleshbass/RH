@@ -8,7 +8,7 @@
  * (helpers/practiceScope.ts).
  */
 import { ConvexError, v, type Infer } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertPatientInPractice,

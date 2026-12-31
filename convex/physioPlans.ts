@@ -16,10 +16,11 @@
  *
  * Payments use PHYSIOPRO_ references (app/api/webhooks/paystack routes them here).
  */
+import { coveredByClinic } from "./helpers/physioSpace";
 import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import { paystackChargeVerdict } from "./helpers/paystackVerdict";
 import { isOutsideRehabifyCare } from "../lib/practiceCountries";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -229,7 +230,7 @@ export type PlanKind = "free" | "pro" | "clinic" | "granted" | "tester";
 /** What the physio is on right now, and why. Used by the plan page, the badge and the limits. */
 export async function physioPlanFor(ctx: Ctx, user: Doc<"users">, profile: Doc<"physiotherapistProfiles"> | null, s: PhysioPlanSettings, now: number) {
   const sub = await subscriptionOf(ctx, user._id);
-  if (profile?.clinicId) {
+  if (profile?.clinicId && coveredByClinic(ctx, user, profile)) {
     const clinic = await ctx.db.get(profile.clinicId);
     return { kind: "clinic" as PlanKind, sub, clinicName: clinic?.name ?? "your clinic" };
   }
@@ -1113,7 +1114,7 @@ export const chargeInfo = internalQuery({
       .query("physiotherapistProfiles")
       .withIndex("by_user_id", (q) => q.eq("userId", sub.physioId))
       .first();
-    if (profile?.clinicId) return null;
+    if (coveredByClinic(ctx, await ctx.db.get(sub.physioId), profile)) return null;
     // A Pro chosen but never locked in (checkout closed) is never charged to an older card
     if (sub.status === "scheduled" && !(await lockedIn(ctx, sub))) return null;
     // The last charge may have gone through: find out before charging again
@@ -1320,13 +1321,13 @@ export const sweep = internalMutation({
           : null;
         const card = await activeCard(ctx, sub.physioId);
         // Joined a clinic: the clinic's plan covers them, so Pro pauses
-        if (profile?.clinicId && status !== "scheduled") {
+        if (coveredByClinic(ctx, physio, profile) && status !== "scheduled") {
           await ctx.db.patch(sub._id, { status: "paused", pausedAt: now, updatedAt: now });
           continue;
         }
         if (status === "scheduled") {
           // Locked in, then joined a clinic: the clinic covers them, so nothing is charged
-          if (profile?.clinicId) {
+          if (coveredByClinic(ctx, physio, profile)) {
             await ctx.db.patch(sub._id, { status: "cancelled", endedAt: now, updatedAt: now });
             await notifyPhysio(ctx, sub.physioId, "Your clinic covers you", "You're on your clinic's plan now, so we cancelled your Pro lock-in. Nothing was charged.");
             continue;

@@ -13,7 +13,7 @@ import {
   type ActionCtx,
   type MutationCtx,
   type QueryCtx,
-} from "./_generated/server";
+} from "./helpers/spaceServer";
 import { internal } from "./_generated/api";
 import { clinicPaymentSplit } from "./clinicFees";
 import { loadClinicFeeConfig } from "./clinicFeeSettings";

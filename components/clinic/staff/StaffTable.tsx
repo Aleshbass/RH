@@ -55,6 +55,8 @@ export interface TeamMember {
     monthlyAppointmentsCount: number
     /** Dashboard role; null means the clinician default (Appointments, Patients) */
     clinicRoleId?: Id<'clinicRoles'> | null
+    /** Also sees their own private patients, apart from the clinic's */
+    privatePractice?: boolean
 }
 
 /** The backend falls back to this placeholder when no license is on file. */
@@ -260,6 +262,11 @@ export default function StaffTable({ staff, roles, onInvite }: StaffTableProps) 
                                         <p className="break-all text-xs text-pt-muted sm:truncate sm:break-normal">
                                             {member.email || 'No email'}
                                         </p>
+                                        {member.privatePractice && (
+                                            <p className="text-xs text-pt-muted">
+                                                Also has a private practice. You see those visits only as busy times.
+                                            </p>
+                                        )}
                                         {hasLicense(member) && (
                                             <p className="text-xs text-pt-muted">
                                                 License {member.licenseNumber}

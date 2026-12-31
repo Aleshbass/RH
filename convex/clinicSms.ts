@@ -6,7 +6,7 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation } from "./_generated/server";
+import { internalAction, internalMutation } from "./helpers/spaceServer";
 import type { Doc } from "./_generated/dataModel";
 
 const HOUR = 60 * 60 * 1000;

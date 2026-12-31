@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+import { query } from "./helpers/spaceServer";
 import { v } from "convex/values";
 import { getAuthenticatedUser } from "./auth";
 

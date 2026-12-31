@@ -15,6 +15,7 @@
  * The Clerk calls and the PIN hashing (PBKDF2) live in actions/patientJoin.ts; this file holds
  * the records and the rules.
  */
+import { asPrivatePractice, hasOwnPractice } from "./helpers/physioSpace";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -468,8 +469,28 @@ export const finishJoin = internalMutation({
 // 3. The physio's own link: /join/<slug>
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A clinic physio's plain link brings patients to the clinic, as it always has (it may be printed on
+ * the clinic's wall). Their private practice has its own: the same link ending "~own".
+ */
+const OWN_LINK = "~own";
+const isOwnLink = (slug: string) => slug.trim().toLowerCase().endsWith(OWN_LINK);
+
+/** The care link on the side (clinic or private) this physio is being joined on. */
+async function linkOnThisSide(ctx: QueryCtx | MutationCtx, physio: Doc<"users">, patientId: Id<"users">) {
+  if (!physio.ownPractice?.since) return await findRelationship(ctx, physio._id, patientId);
+  const rows = await ctx.db
+    .query("patientPhysiotherapistRelationships")
+    .withIndex("by_patient_and_physiotherapist", (q) => q.eq("patientId", patientId).eq("physiotherapistId", physio._id))
+    .collect();
+  const side = rows.filter((r) => Boolean(r.clinicId) === Boolean(physio.clinicId));
+  return side.find((r) => r.status === "active") ?? side[0] ?? null;
+}
+
 async function physioBySlug(ctx: QueryCtx | MutationCtx, slug: string) {
-  const clean = slug.trim().toLowerCase();
+  const typed = slug.trim().toLowerCase();
+  const own = isOwnLink(typed);
+  const clean = own ? typed.slice(0, -OWN_LINK.length) : typed;
   if (!clean || clean.length > 80) return null;
   const profile = await ctx.db
     .query("physiotherapistProfiles")
@@ -478,6 +499,7 @@ async function physioBySlug(ctx: QueryCtx | MutationCtx, slug: string) {
   const physio = profile ? await ctx.db.get(profile.userId) : null;
   if (!physio || physio.role !== "physiotherapist") return null;
   if (!(await isApproved(ctx, physio._id))) return null;
+  if (own && physio.clinicId) return hasOwnPractice(physio) ? asPrivatePractice(physio) : null;
   return physio;
 }
 
@@ -491,7 +513,7 @@ export const getPhysioLinkPage = query({
     const viewer = await currentUser(ctx);
     let signedIn: { role: string | null; firstName: string | null; alreadyLinked: boolean } | null = null;
     if (viewer) {
-      const rel = viewer.role === "patient" ? await findRelationship(ctx, physio._id, viewer._id) : null;
+      const rel = viewer.role === "patient" ? await linkOnThisSide(ctx, physio, viewer._id) : null;
       signedIn = { role: viewer.role ?? null, firstName: firstNameOf(viewer), alreadyLinked: rel?.status === "active" };
     }
     return {
@@ -541,7 +563,7 @@ export const physioLinkContext = internalQuery({
     let inCare: { mode: "reuse" | "already_added"; patientId: Id<"users"> } | null = null;
     for (const candidate of await patientsByPhone(ctx, args.phone)) {
       if (!isPlaceholderUser(candidate) || (candidate.firstName ?? "").trim().toLowerCase() !== first) continue;
-      const rel = await findRelationship(ctx, physio._id, candidate._id);
+      const rel = await linkOnThisSide(ctx, physio, candidate._id);
       if (rel?.status !== "active") continue;
       // An earlier try on this page that stopped half way: carry on with it
       inCare = { mode: rel.source === "physio_link" ? "reuse" : "already_added", patientId: candidate._id };
@@ -551,6 +573,7 @@ export const physioLinkContext = internalQuery({
     return {
       ok: true as const,
       physioId: physio._id,
+      own: isOwnLink(args.slug),
       physioName: niceName(physio),
       busy: joinedToday >= PHYSIO_LINK_JOINS_PER_DAY,
       pinRows,
@@ -561,10 +584,11 @@ export const physioLinkContext = internalQuery({
 
 /** A new patient from the physio's link: a record in their care, like "Add patient" makes. */
 export const createPhysioLinkPatient = internalMutation({
-  args: { physioId: v.id("users"), firstName: v.string(), lastName: v.string(), phone: v.string(), email: v.optional(v.string()) },
+  args: { physioId: v.id("users"), own: v.optional(v.boolean()), firstName: v.string(), lastName: v.string(), phone: v.string(), email: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const physio = await ctx.db.get(args.physioId);
-    if (!physio) throw new ConvexError("This link isn't working right now.");
+    const account = await ctx.db.get(args.physioId);
+    if (!account) throw new ConvexError("This link isn't working right now.");
+    const physio = args.own ? asPrivatePractice(account) : account;
     const clinicId = physio.clinicId ?? undefined;
     const clinic = clinicId ? await ctx.db.get(clinicId) : null;
     const firstName = cleanName(args.firstName);
@@ -617,25 +641,25 @@ export const createPhysioLinkPatient = internalMutation({
 
 /** Finishes a /join/<slug> sign-up once the Clerk login exists. */
 export const finishPhysioLinkJoin = internalMutation({
-  args: { patientId: v.id("users"), physioId: v.id("users"), ...pinArgs },
+  args: { patientId: v.id("users"), physioId: v.id("users"), own: v.optional(v.boolean()), ...pinArgs },
   handler: async (ctx, args) => {
     const patient = await ctx.db.get(args.patientId);
     if (!patient || patient.role !== "patient") return { ok: false as const, reason: "not_found" as const };
-    const { patientId: _p, physioId, ...input } = args;
+    const { patientId: _p, physioId, own, ...input } = args;
     const result = await attachPinLogin(ctx, patient, input, { type: "physio_link", id: String(physioId) });
     if (!result.ok) return result;
     const joined = await ctx.db.get(patient._id);
     if (joined) await tellPhysioJoined(ctx, physioId, joined, "link");
     // Joined from a clinic physio's link: Joy says hello on WhatsApp too (joyAutoInvite.ts)
     const physio = await ctx.db.get(physioId);
-    if (joined && physio?.clinicId) await scheduleJoyAutoInvite(ctx, { patientId: joined._id, clinicId: physio.clinicId, createdBy: physioId });
+    if (joined && !own && physio?.clinicId) await scheduleJoyAutoInvite(ctx, { patientId: joined._id, clinicId: physio.clinicId, createdBy: physioId });
     return { ok: true as const };
   },
 });
 
 /** Puts an existing patient account in this physio's care (from their link). */
 async function linkToPhysio(ctx: MutationCtx, patient: Doc<"users">, physio: Doc<"users">) {
-  const rel = await findRelationship(ctx, physio._id, patient._id);
+  const rel = await linkOnThisSide(ctx, physio, patient._id);
   if (rel?.status === "active") return { added: false };
   const now = Date.now();
   if (rel) {
@@ -665,12 +689,12 @@ async function linkToPhysio(ctx: MutationCtx, patient: Doc<"users">, physio: Doc
 
 /** Phone + PIN matched an existing account on /join/<slug>: add this physio to it. */
 export const linkExistingToPhysio = internalMutation({
-  args: { patientId: v.id("users"), physioId: v.id("users") },
+  args: { patientId: v.id("users"), physioId: v.id("users"), own: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const patient = await ctx.db.get(args.patientId);
     const physio = await ctx.db.get(args.physioId);
     if (!patient || patient.role !== "patient" || !physio) return { added: false };
-    return await linkToPhysio(ctx, patient, physio);
+    return await linkToPhysio(ctx, patient, args.own ? asPrivatePractice(physio) : physio);
   },
 });
 

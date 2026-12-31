@@ -1,8 +1,9 @@
+import { clinicForPair, unguarded } from "./helpers/physioSpace";
 import { queueJoyAppointmentScheduled } from "./helpers/joyEvents";
 import { startVisitPaymentCheckIn } from "./helpers/visitCheckIns";
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
-import { mutation, query, internalQuery, type MutationCtx } from "./_generated/server";
+import { mutation, query, internalQuery, type MutationCtx } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { onPatientSessionCompleted } from "./helpers/partnerAttribution";
@@ -36,7 +37,8 @@ async function physioHasClash(
   end: number,
   exceptId?: Id<"appointments">
 ) {
-  const nearby = await ctx.db
+  // Taken in either space of a physio with a private practice counts as taken
+  const nearby = await unguarded(ctx as MutationCtx).db
     .query("appointments")
     .withIndex("by_physiotherapist_id_and_time", (q: any) =>
       q.eq("physiotherapistId", physiotherapistId).gte("startTime", start - 24 * 60 * 60 * 1000).lt("startTime", end)
@@ -192,7 +194,7 @@ export const createAppointment = mutation({
     // Visits of this physio's that overlap [start, end) and still stand
     const clashesWith = async (start: number, end: number) =>
       (
-        await ctx.db
+        await unguarded(ctx).db
           .query("appointments")
           .withIndex("by_physiotherapist_id_and_time", (q) =>
             q.eq("physiotherapistId", user._id).gte("startTime", start - DAY).lt("startTime", end)
@@ -917,7 +919,7 @@ export const rescheduleAppointment = mutation({
     }
 
     // Check for time conflicts (excluding the current appointment)
-    const conflictingAppointments = await ctx.db
+    const conflictingAppointments = await unguarded(ctx).db
       .query("appointments")
       .withIndex("by_physiotherapist_id_and_time", (q) =>
         q.eq("physiotherapistId", user._id)
@@ -1643,7 +1645,7 @@ export const requestAppointment = mutation({
       : null;
 
     // Check for time conflicts
-    const conflictingAppointments = await ctx.db
+    const conflictingAppointments = await unguarded(ctx).db
       .query("appointments")
       .withIndex("by_physiotherapist_id_and_time", (q) =>
         q.eq("physiotherapistId", args.physiotherapistId)
@@ -1671,11 +1673,14 @@ export const requestAppointment = mutation({
       throw new ConvexError("That time isn't available any more. Please choose another time.");
     }
 
+    // A physio can treat this patient for their clinic or in their own practice: the care link says which
+    const pairClinicId = await clinicForPair(ctx, physiotherapist, patient._id);
+
     // Create the appointment
     const appointmentId = await ctx.db.insert("appointments", {
       patientId: patient._id,
       physiotherapistId: args.physiotherapistId,
-      clinicId: (physiotherapistProfile as any)?.clinicId || undefined,
+      clinicId: pairClinicId,
       startTime: args.startTime,
       endTime: args.endTime,
       serviceType: args.serviceType,
@@ -1715,8 +1720,8 @@ export const requestAppointment = mutation({
     // Determine clinic info for emails
     let clinicName = 'Rehabify Health';
     let clinicAddress = '';
-    if ((physiotherapistProfile as any)?.clinicId) {
-      const clinic = await ctx.db.get((physiotherapistProfile as any).clinicId);
+    if (pairClinicId) {
+      const clinic = await ctx.db.get(pairClinicId);
       if (clinic) {
         clinicName = (clinic as any).name || clinicName;
         clinicAddress = (clinic as any).address || '';
@@ -2101,7 +2106,7 @@ export async function requestRescheduleAsPatient(
       throw new ConvexError("Please choose a time in the future.");
     }
     // Check for time conflicts (excluding the current appointment)
-    const conflictingAppointments = await ctx.db
+    const conflictingAppointments = await unguarded(ctx).db
       .query("appointments")
       .withIndex("by_physiotherapist_id_and_time", (q) =>
         q.eq("physiotherapistId", appointment.physiotherapistId)

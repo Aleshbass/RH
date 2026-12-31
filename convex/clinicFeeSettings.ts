@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, QueryCtx } from "./_generated/server";
+import { mutation, query, QueryCtx } from "./helpers/spaceServer";
 import { ensureUserRole } from "./auth";
 import { DEFAULT_CLINIC_FEE_CONFIG, normalizeClinicFeeConfig, type ClinicFeeConfig } from "./clinicFees";
 import { auditAdminCall } from "./helpers/adminAudit";

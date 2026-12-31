@@ -1,7 +1,7 @@
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
 import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
-import { mutation, query, internalQuery, type MutationCtx } from "./_generated/server";
+import { mutation, query, internalQuery, type MutationCtx } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 import { api } from "./_generated/api";
 import { getAuthenticatedUser, ensureClinicOwner, ensureUserRole, ensureIsClinicOwner } from "./auth";
@@ -422,6 +422,9 @@ export const acceptClinicInvitation = mutation({
         await ctx.db.patch(user._id, { physiotherapistProfileId: newProfileId });
       }
     }
+
+    // They already keep a private practice apart from clinic work: the new clinic never sees into it
+    if (user.ownPractice?.since) await ctx.db.patch(invitation.clinicId, { hasPrivatePractices: true });
 
     // Mark invitation as accepted
     await ctx.db.patch(invitation._id, {

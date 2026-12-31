@@ -6,7 +6,7 @@
  * every note included, is in their data export (patients.patientDataExport).
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./helpers/spaceServer";
 import { currentUser } from "./helpers/careAccess";
 import { isLiveNote } from "./helpers/liveNotes";
 import { insertNotification } from "./helpers/pushNotify";

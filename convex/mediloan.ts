@@ -1,5 +1,5 @@
 import { insertNotification } from "./helpers/pushNotify";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertServerCaller } from "./helpers/serverSecret";

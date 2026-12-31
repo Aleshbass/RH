@@ -7,6 +7,7 @@
  *   the daily check pauses their listing (marketplace and Joy); approving a renewal restores it.
  *   The switch starts off so the first run can be checked on Admin › Licences first.
  */
+import { settlePrivatePractice } from "./helpers/privatePractice";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -268,6 +269,8 @@ export const decideRenewal = mutation({
       await ctx.db.patch(profile._id, { licenseExpiryDate: renewal.expiryDate, licenseNumber: renewal.licenseNumber });
       await liftLapse(ctx, profile);
     }
+    // A clinic's physio waiting to open their private practice: this check was the last step
+    const opened = await settlePrivatePractice(ctx, renewal.userId, args.approve, note);
     await insertNotification(ctx, {
       userId: renewal.userId,
       type: "licence_expiring",
@@ -275,9 +278,11 @@ export const decideRenewal = mutation({
       status: "pending",
       createdAt: Date.now(),
       payload: {
-        title: args.approve ? "Your renewed licence is approved" : "Please check your licence renewal",
-        body: args.approve ? `Your licence now shows valid to ${renewal.expiryDate}.` : note!,
-        link: "/dashboard/physiotherapist/settings/documents",
+        title: opened ? "My practice is open" : args.approve ? "Your renewed licence is approved" : "Please check your licence renewal",
+        link: opened ? "/dashboard/physiotherapist" : "/dashboard/physiotherapist/settings/documents",
+        body: opened
+          ? "Your licence is checked. Switch to My practice at the top of the menu to add your private patients."
+          : args.approve ? `Your licence now shows valid to ${renewal.expiryDate}.` : note!,
         data: { entityId: String(renewal._id), entityType: "licence" },
       },
     });

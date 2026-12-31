@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 import { assertCanMessage, assertPatientAccepted } from "./chat";
 import { pushNewMessage } from "./helpers/pushNotify";

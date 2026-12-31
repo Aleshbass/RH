@@ -7,7 +7,7 @@
  * Amounts in naira (outside Nigeria, their own currency for own invoices).
  */
 import { ConvexError, v } from "convex/values";
-import { query } from "./_generated/server";
+import { query } from "./helpers/spaceServer";
 import { currentUser } from "./helpers/careAccess";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

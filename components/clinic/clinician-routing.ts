@@ -16,11 +16,14 @@ type TeamUser = {
   role?: string | null
   clinicId?: unknown
   onboarded?: boolean | null
+  /** Set for a clinic's physio with a private practice (convex/helpers/physioSpace.ts) */
+  ownPractice?: { status?: string } | null
 }
 
 /** A physiotherapist who belongs to a clinic team (not the clinic's owner, whose role is clinic_owner). */
 export function isClinicClinician(user: TeamUser | null | undefined) {
-  return Boolean(user?.clinicId) && user?.role === 'physiotherapist'
+  // In My practice their account reads as having no clinic, but they were vetted all the same
+  return (Boolean(user?.clinicId) || user?.ownPractice?.status === 'on') && user?.role === 'physiotherapist'
 }
 
 /** Front-desk staff of a clinic. */

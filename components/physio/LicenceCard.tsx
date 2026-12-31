@@ -68,12 +68,12 @@ export function LicenceCard() {
         </div>
         {licence.pending ? (
           <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-600 dark:bg-white/[0.04] dark:text-neutral-300">
-            Your renewal (valid to {pretty(licence.pending.expiryDate)}) is with Rehabify to check, sent {format(licence.pending.submittedAt, 'd MMM')}.
+            Your licence (valid to {pretty(licence.pending.expiryDate)}) is with Rehabify to check, sent {format(licence.pending.submittedAt, 'd MMM')}.
           </p>
         ) : (
           licence.lastRejected?.note && (
             <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
-              Your last renewal wasn’t accepted: {licence.lastRejected.note}
+              Your licence wasn’t accepted: {licence.lastRejected.note}
             </p>
           )
         )}
@@ -84,14 +84,14 @@ export function LicenceCard() {
               <Input value={number} onChange={(e) => setNumber(e.target.value)} placeholder={licence.licenseNumber ?? ''} />
             </label>
             <label className="space-y-1 text-sm">
-              <span className="text-xs font-medium">New expiry date</span>
+              <span className="text-xs font-medium">Expiry date</span>
               <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
             </label>
             <Button onClick={() => void send()} disabled={busy || !expiry || number.trim().length < 3}>
               {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
               Send to check
             </Button>
-            <p className="text-xs text-neutral-500 sm:col-span-3">First upload the renewed licence as “MRTB licence” or “Practising licence” below.</p>
+            <p className="text-xs text-neutral-500 sm:col-span-3">First upload the licence as “MRTB licence” or “Practising licence” below.</p>
           </div>
         ) : (
           <Button
@@ -103,7 +103,7 @@ export function LicenceCard() {
               setOpen(true)
             }}
           >
-            I’ve renewed my licence
+            {licence.expiryDate ? 'I’ve renewed my licence' : 'Send my licence to check'}
           </Button>
         )}
       </div>

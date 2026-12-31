@@ -6,7 +6,7 @@
  * licence and contacts, and they sign their own letters.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import type { Id } from "./_generated/dataModel";
 import { getClinicStaffUserIds } from "./clinicTools";
 import {

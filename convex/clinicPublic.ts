@@ -6,8 +6,9 @@
  * it. Clinics are listed at /clinics once their page is on. Payment is the practice's own: nothing
  * is paid on the page.
  */
+import { hasOwnPractice } from "./helpers/physioSpace";
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { enrolClinicPatient, getClinicStaffUserIds } from "./clinicTools";
 import { normalizePhone } from "./helpers/partnerShared";
@@ -58,7 +59,8 @@ async function publicPageBySlug(ctx: QueryCtx, slug: string): Promise<{ page: Do
   if (!page.physioId) return null;
   const physio = await ctx.db.get(page.physioId);
   // An independent physio still in their own practice (not since moved into a clinic)
-  if (!physio || physio.role !== "physiotherapist" || physio.clinicId || (physio.status && physio.status !== "active")) return null;
+  if (!physio || physio.role !== "physiotherapist") return null;
+  if (!hasOwnPractice(physio) && (physio.clinicId || (physio.status && physio.status !== "active"))) return null;
   if (!(await isApproved(ctx, physio._id))) return null;
   const profile = physio.physiotherapistProfileId ? await ctx.db.get(physio.physiotherapistProfileId) : null;
   return {

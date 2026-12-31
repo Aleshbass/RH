@@ -6,7 +6,7 @@
  * Rehabify's patients are never charged a practice's own fees.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./helpers/spaceServer";
 import type { Id } from "./_generated/dataModel";
 import { getClinicStaffUserIds } from "./clinicTools";
 import { applyMissedVisit, practicePolicyOf, practiceWaitlist, slotStillFree, visitInPractice, waitlistFits } from "./helpers/visitPolicy";

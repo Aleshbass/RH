@@ -1,10 +1,11 @@
+import { hasOwnPractice, unguarded } from "./helpers/physioSpace";
 import { cheapestSessionPriceKobo } from "./helpers/referralFloor";
 import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/rehabifySources";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
 import { isLiveNote } from "./helpers/liveNotes";
 import { linkPatientRoute, resolveRoute, routeChoiceValidator } from "./helpers/referralRoutes";
-import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, QueryCtx, MutationCtx } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 import { getAuthenticatedUser } from "./auth";
 import { internal } from "./_generated/api";
@@ -497,7 +498,8 @@ async function assertClinicianFree(
   ignoreAppointmentId?: Id<"appointments">
 ) {
   const DAY = 24 * 60 * 60 * 1000;
-  const nearby = await ctx.db
+  // Their private visits block the time too; the clinic only learns that it's taken
+  const nearby = await unguarded(ctx).db
     .query("appointments")
     .withIndex("by_physiotherapist_id_and_time", (q: any) =>
       q.eq("physiotherapistId", clinicianId).gte("startTime", startTime - DAY).lt("startTime", endTime)
@@ -2914,6 +2916,8 @@ export const getClinicCliniciansWithCaseload = query({
           activeCaseload: relationships.length,
           monthlyAppointmentsCount: appointments.length,
           clinicRoleId: user.clinicRoleId ?? null,
+          // The owner is told, and sees nothing inside it (helpers/physioSpace.ts)
+          privatePractice: hasOwnPractice(user),
         };
       })
     );

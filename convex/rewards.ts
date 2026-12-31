@@ -9,7 +9,7 @@
  *   team; the CPD record is free. A cancelled request gives the points back.
  */
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { insertNotification } from "./helpers/pushNotify";
 import { currentUser, physioOrNull, requirePhysio } from "./helpers/careAccess";

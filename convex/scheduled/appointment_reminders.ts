@@ -1,3 +1,4 @@
+import { hasOwnPractice } from "../helpers/physioSpace";
 import { insertNotification } from "../helpers/pushNotify";
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -50,7 +51,8 @@ export const sendDailyAppointmentReminders = internalMutation({
         let clinicName = "Rehabify Health";
         if (physio.physiotherapistProfileId) {
           const profile = await ctx.db.get(physio.physiotherapistProfileId);
-          const clinicId = (profile as any)?.clinicId || physio.clinicId;
+          // A private patient of a clinic's physio hears from the physio, not the clinic
+          const clinicId = hasOwnPractice(physio) ? appt.clinicId : (profile as any)?.clinicId || physio.clinicId;
           if (clinicId) {
             const clinic = await ctx.db.get(clinicId);
             if (clinic) clinicName = (clinic as any).name || clinicName;

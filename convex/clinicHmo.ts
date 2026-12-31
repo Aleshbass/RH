@@ -9,7 +9,7 @@
  * be kept by anyone with Patients (the front desk takes them at check-in).
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { offlinePaidAt } from "./helpers/clinicOfflinePayment";
 import {

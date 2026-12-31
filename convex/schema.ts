@@ -58,6 +58,17 @@ export default defineSchema({
     // their clinic can wish them (careMoments.ts). Patients keep theirs on patientProfiles.
     birthdayMonthDay: v.optional(v.string()),
     birthYear: v.optional(v.number()),
+    // A clinic clinician who also runs a private practice from this login (helpers/physioSpace.ts).
+    // `since`: when it first opened; from then on private and clinic records are kept apart, even
+    // after it's closed. "review": waiting for Rehabify to check their licence (licences.ts).
+    ownPractice: v.optional(v.object({
+      status: v.union(v.literal("clinic_only"), v.literal("review"), v.literal("on"), v.literal("off")),
+      since: v.optional(v.number()),
+      answeredAt: v.number(),
+      declinedNote: v.optional(v.string()),
+    })),
+    // The space that account is working in now; unset = the clinic
+    practiceSpace: v.optional(v.union(v.literal("clinic"), v.literal("own"))),
     // When the user joined the clinic (if applicable)
     joinedAt: v.optional(v.number()),
 
@@ -838,6 +849,9 @@ export default defineSchema({
     patientSharing: v.optional(v.union(v.literal("ids"), v.literal("names"), v.literal("full"))),
     patientSharingUpdatedAt: v.optional(v.number()),
     patientSharingUpdatedBy: v.optional(v.id("users")),
+    // A clinician here has (or had) a private practice of their own: their private records are
+    // hidden from the clinic (helpers/physioSpace.ts)
+    hasPrivatePractices: v.optional(v.boolean()),
   })
     .index("by_owner_id", ["ownerId"])
     .index("by_status", ["status"])

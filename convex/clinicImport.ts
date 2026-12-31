@@ -5,13 +5,13 @@
  * duplicate checks, Rehabify ID, clinician), and nobody is messaged unless the clinic asks.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation } from "./helpers/spaceServer";
 import type { Id } from "./_generated/dataModel";
 import { assertStaffInClinic, enrolClinicPatient, requireAssignedClinician } from "./clinicTools";
 import { logClinicActivity } from "./helpers/clinicActivity";
 import { getPractice, logPracticeActivity, type Practice } from "./helpers/practiceScope";
 import { addPhysioPatient } from "./physioPatients";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx } from "./helpers/spaceServer";
 import type { Infer } from "convex/values";
 
 const MAX_ROWS_PER_CALL = 50;

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { query as spaceQuery } from "./helpers/spaceServer";
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
@@ -54,7 +55,7 @@ export const getUserPublicProfile = query({
       }
     }
     // The clinic's name and logo for its owner, "Mary — Clinic" for its clinicians
-    const shown = await senderIdentity(ctx, user);
+    const shown = await senderIdentity(ctx, user, viewer);
     return {
       _id: user._id,
       firstName: user.firstName,
@@ -71,7 +72,8 @@ export const getUserPublicProfile = query({
  * Get the currently authenticated user
  * @returns The user document or null if not authenticated
  */
-export const getMyUser = query({
+// Shows the account as it is in the space they're working in (helpers/physioSpace.ts)
+export const getMyUser = spaceQuery({
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();

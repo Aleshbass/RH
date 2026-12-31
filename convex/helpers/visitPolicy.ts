@@ -3,6 +3,7 @@
  * cancelled: by the clinic (clinicTools), the clinician or the patient (appointments). A practice
  * is a clinic, or an independent physio for their own patients (helpers/practiceScope.ts).
  */
+import { unguarded } from "./physioSpace";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { usePackageForVisit } from "./packageSessions";
@@ -123,7 +124,7 @@ export function waitlistFits(entry: Doc<"clinicWaitlist">, slot: { clinicianId: 
 
 /** Whether a cancelled visit's time is still free with its clinician (nobody else booked in). */
 export async function slotStillFree(ctx: QueryCtx, appointment: Doc<"appointments">) {
-  const around = await ctx.db
+  const around = await unguarded(ctx).db
     .query("appointments")
     .withIndex("by_physiotherapist_id_and_time", (q) =>
       q.eq("physiotherapistId", appointment.physiotherapistId).gte("startTime", appointment.startTime - 4 * HOUR).lt("startTime", appointment.endTime)

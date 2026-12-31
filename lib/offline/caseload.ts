@@ -31,6 +31,15 @@ export type CaseloadClient = {
 
 type PatientRow = { _id: string; relationship?: { startDate?: number }; stats?: { lastSessionDate?: number } };
 
+/** Download again next time (their patients changed: components/physio/spaces.tsx). */
+export function caseloadChanged(userId: string) {
+  try {
+    localStorage.removeItem(lastRunKey(userId));
+  } catch {
+    // Storage blocked: nothing was kept ahead of time either
+  }
+}
+
 export function patientRecordPath(patientId: string) {
   return `/dashboard/physiotherapist/patients/${patientId}`;
 }

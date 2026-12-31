@@ -29,7 +29,7 @@ import type { Value } from 'convex/values';
 import { offlineModeOn } from '@/lib/pwa';
 import { OfflineSaveError, phoneOffline } from './connection';
 import { offlineRuleFor } from './offlineQueries';
-import { keepAnswer, onSavedAnswersChange, savedAnswer } from './savedAnswers';
+import { keepAnswer, onAnswersForgotten, onSavedAnswersChange, savedAnswer } from './savedAnswers';
 import { kickSync } from './sync';
 import { subscribeVault, vaultState } from './vault';
 
@@ -84,6 +84,7 @@ export class OfflineConvexClient extends ConvexReactClient {
     // Answers usually arrive before the vault opens (offline use just set up, or the silent unlock
     // after a page load) and don't change again, so save what's on screen the moment it opens
     subscribeVault(() => this.keepAnswersOnScreen());
+    onAnswersForgotten(() => this.keepAnswersOnScreen());
   }
 
   private keepAnswersOnScreen() {

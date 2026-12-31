@@ -32,7 +32,7 @@
  * The old findMatches (joyIntegration.ts) still answers callers that don't send a window.
  */
 import { v } from "convex/values";
-import { internalQuery, query, type ActionCtx, type QueryCtx } from "./_generated/server";
+import { internalQuery, query, type ActionCtx, type QueryCtx } from "./helpers/spaceServer";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { ensureUserRole } from "./auth";

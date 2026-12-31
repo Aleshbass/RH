@@ -6,12 +6,15 @@
  * vault opens; dropped from memory when it locks.
  */
 import { convexToJson, type Value } from 'convex/values';
-import { readAllAnswers, saveAnswer, subscribeVault, vaultState } from './vault';
+import { deleteAnswers, readAllAnswers, saveAnswer, subscribeVault, vaultState } from './vault';
 
 let answers = new Map<string, Value>();
 let savedJson = new Map<string, string>();
 let loadedFor: string | null = null;
+/** Goes up when answers are forgotten, so a read already under way can't bring them back */
+let generation = 0;
 const listeners = new Set<() => void>();
+const forgottenListeners = new Set<() => void>();
 
 function notify() {
   listeners.forEach((listener) => listener());
@@ -46,10 +49,11 @@ subscribeVault(() => {
     if (loadedFor === vault.userId) return;
     const userId = vault.userId;
     loadedFor = userId;
+    const started = generation;
     readAllAnswers(userId)
       .then((loaded) => {
         const now = vaultState();
-        if (now.status !== 'unlocked' || now.userId !== userId) return;
+        if (now.status !== 'unlocked' || now.userId !== userId || started !== generation) return;
         answers = loaded;
         savedJson = new Map();
         notify();
@@ -64,6 +68,26 @@ subscribeVault(() => {
     notify();
   }
 });
+
+/**
+ * Drops this person's saved answers, on the phone and in memory (not their unsent changes). For a
+ * clinic physio switching to My practice or back (components/physio/spaces.tsx): the same question
+ * has another answer there, and one space's patients must never show in the other.
+ */
+export async function forgetAnswers(userId: string) {
+  generation += 1;
+  const before = Date.now();
+  answers = new Map();
+  savedJson = new Map();
+  notify();
+  await deleteAnswers(userId, before).catch(() => undefined);
+  forgottenListeners.forEach((listener) => listener());
+}
+
+/** Called after forgetAnswers, to keep what's on screen now. */
+export function onAnswersForgotten(listener: () => void) {
+  forgottenListeners.add(listener);
+}
 
 /** The saved answer for the person whose vault is open, if any. */
 export function savedAnswer(functionName: string, keyArgs: Record<string, unknown>): Value | undefined {

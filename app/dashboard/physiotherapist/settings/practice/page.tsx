@@ -6,7 +6,6 @@ import { useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
 import { toast } from 'sonner';
 import { Check, Loader2 } from '@/components/icons';
-import { api } from '@/convex/_generated/api';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -26,8 +25,10 @@ import { choiceOf, PRACTICE_CHOICES, type PracticeChoice } from '@/lib/practiceM
 import { useRecoveryPlans } from '@/components/exercise-programs/flex';
 import { playSound } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
+import { PrivatePracticeChoice, useMySpaces } from '@/components/physio/spaces';
 
 // A plain reference: the generated `api` type is at TypeScript's depth limit (TS2589)
+const setupStatusRef = makeFunctionReference<'query', Record<string, never>, SetupStatus | null>('physioSetup:getMySetupStatus');
 const setPracticeModeRef = makeFunctionReference<'mutation', { practiceMode: PracticeChoice }, { practiceMode: PracticeChoice }>(
     'physioSetup:setMyPracticeMode'
 );
@@ -48,18 +49,31 @@ const CONFIRM: Record<PracticeChoice, { title: string; body: string }> = {
 };
 
 export default function PracticeModePage() {
-    const setup = useQuery(api.physioSetup.getMySetupStatus) as SetupStatus | null | undefined;
+    const setup = useQuery(setupStatusRef, {});
     const setPracticeMode = useMutation(setPracticeModeRef);
+    const spaces = useMySpaces();
     // Prices always show; "Starts soon" sits beside them until an admin launches Flex / Flex Max
     const { plans: recoveryPlans } = useRecoveryPlans();
     const [change, setChange] = useState<PracticeChoice | null>(null);
     const [saving, setSaving] = useState(false);
 
-    if (setup === undefined) {
+    if (setup === undefined || spaces === undefined) {
         return (
             <div className="space-y-4">
                 <Skeleton className="h-7 w-48" />
                 <Skeleton className="h-40 rounded-xl" />
+            </div>
+        );
+    }
+
+    // On a clinic's team: the clinic only, or the clinic and their own practice
+    if (spaces) {
+        return (
+            <div className="space-y-6">
+                <SettingsPageHeader title="How you work" description={`You’re on the team at ${spaces.clinicName}. Do you also see your own private patients?`} />
+                <SettingsSection>
+                    <PrivatePracticeChoice spaces={spaces} />
+                </SettingsSection>
             </div>
         );
     }

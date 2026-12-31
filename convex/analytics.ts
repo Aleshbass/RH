@@ -1,4 +1,4 @@
-import { query, mutation, internalQuery } from "./_generated/server"
+import { query, mutation, internalQuery } from "./helpers/spaceServer"
 import { v } from "convex/values"
 import { Id } from "./_generated/dataModel"
 import { ensureUserRole } from "./auth"

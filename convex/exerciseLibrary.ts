@@ -6,7 +6,7 @@
  * decrypt what requestViewerGrant gives it keys for, and every grant is rate-limited and logged.
  */
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { ensureUserRole } from "./auth";
 import { EXERCISE_CATALOG, findClip, posterUrl } from "./exerciseLibraryCatalog";

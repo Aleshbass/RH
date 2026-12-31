@@ -1,7 +1,7 @@
 import { mustPayToConfirm } from "./rehabifyFollowUps";
 import { startVisitPaymentCheckIn } from "./helpers/visitCheckIns";
 import { insertNotification } from "./helpers/pushNotify";
-import { query, mutation } from "./_generated/server";
+import { query, mutation } from "./helpers/spaceServer";
 import { ConvexError, v } from "convex/values";
 import { getAuthenticatedUser, ensureUserRole } from "./auth";
 import { currentUser, findRelationship } from "./helpers/careAccess";

@@ -4,7 +4,7 @@
  * clinic's Appointments and the clinician's schedule.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation } from "./helpers/spaceServer";
 import { requireClinicWrite } from "./clinicTools";
 import { insertNotification } from "./helpers/pushNotify";
 import { logClinicActivity } from "./helpers/clinicActivity";

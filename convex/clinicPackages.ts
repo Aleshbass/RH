@@ -8,7 +8,7 @@
  * Rehabify's prices and are never sold a package.
  */
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { offlinePaidAt } from "./helpers/clinicOfflinePayment";
 import { findVoucher, normaliseVoucherCode, redeemVoucher, voucherFor, voucherProblem } from "./helpers/clinicVouchers";

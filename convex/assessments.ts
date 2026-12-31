@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { mutation, query, internalQuery, type MutationCtx } from './_generated/server';
+import { mutation, query, internalQuery, type MutationCtx } from './helpers/spaceServer';
 import { Doc, Id } from './_generated/dataModel';
 import { requireActiveRelationship, requirePhysio } from './helpers/careAccess';
 

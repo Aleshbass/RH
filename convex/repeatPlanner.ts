@@ -7,8 +7,9 @@
  *   left, so the planner can suggest the course.
  * Both return empty or null for anyone who may not see them.
  */
+import { unguarded } from "./helpers/physioSpace";
 import { v } from "convex/values";
-import { query, type QueryCtx } from "./_generated/server";
+import { query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertPatientInClinic, getClinicMemberOrNull, getClinicStaffUserIds } from "./clinicTools";
 import { currentUser } from "./helpers/careAccess";
@@ -33,7 +34,8 @@ export const busyTimes = query({
     if (!(await canSeeDiary(ctx, caller, clinicianId))) return [];
     const to = Math.min(args.to, args.from + 400 * DAY);
     if (!(to > args.from)) return [];
-    const rows = await ctx.db
+    // Both spaces of a physio with a private practice: times only, so nothing private shows
+    const rows = await unguarded(ctx).db
       .query("appointments")
       .withIndex("by_physiotherapist_id_and_time", (q) =>
         q.eq("physiotherapistId", clinicianId).gte("startTime", args.from - DAY).lt("startTime", to)

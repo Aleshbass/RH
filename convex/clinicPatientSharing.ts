@@ -8,7 +8,7 @@
  * clinic's Activity log, and the Rehabify team is told when a patient is shared with them.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getClinicMemberOrNull, isClinicAdmin, requireClinicWrite, type ClinicMember } from "./clinicTools";
 import { logClinicActivity } from "./helpers/clinicActivity";

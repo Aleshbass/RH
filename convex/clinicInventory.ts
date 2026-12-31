@@ -7,7 +7,7 @@
  * Access: the owner, or a team member whose clinic role includes Inventory.
  */
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getClinicMemberOrNull, requireClinicWrite } from "./clinicTools";
 import { billingIsOn, subscriptionForClinic } from "./helpers/clinicSubscriptions";

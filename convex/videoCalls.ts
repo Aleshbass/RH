@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { query as spaceQuery } from "./helpers/spaceServer"
 import { ConvexError, v } from "convex/values"
 import { mutation, query, action, internalAction, internalMutation, internalQuery } from "./_generated/server"
 import { api, internal } from "./_generated/api"
@@ -1172,7 +1173,7 @@ export const getDailyRoomInfo = query({
 })
 
 // Get my video calls (for dashboard pages)
-export const getMyVideoCalls = query({
+export const getMyVideoCalls = spaceQuery({
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity()

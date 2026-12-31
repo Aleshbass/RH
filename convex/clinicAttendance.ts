@@ -12,7 +12,7 @@
  * - Only the owner changes settings or corrects hours; every correction keeps the old times.
  */
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { canUseArea, getClinicMember, getClinicMemberOrNull, getOwnerClinic, normalizeWorkingHours, type ClinicMember } from "./clinicTools";
 import { insertNotification } from "./helpers/pushNotify";

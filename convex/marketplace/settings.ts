@@ -8,7 +8,7 @@
  */
 
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { mutation, query } from "../helpers/spaceServer";
 import { NETWORK_TERMS_VERSION } from "../../lib/rehabify-network-terms";
 import { BOOKABLE_SERVICE_IDS, getService } from "../../lib/rehabify-services";
 import { loadTariffs } from "../helpers/rehabifyPricing";

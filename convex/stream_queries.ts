@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { query as spaceQuery } from "./helpers/spaceServer";
 import { v } from "convex/values"
 import { query, internalQuery } from "./_generated/server"
 import type { Doc, Id } from './_generated/dataModel'
@@ -89,7 +90,8 @@ async function loadCallMetadata(ctx, callId: string) {
 }
 
 // Query to get user's Stream calls
-export const getUserStreamCalls = query({
+// Only the open space's calls (helpers/physioSpace.ts); joining a call (above) works from either
+export const getUserStreamCalls = spaceQuery({
   args: {
     limit: v.optional(v.number()),
   },

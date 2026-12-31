@@ -13,7 +13,7 @@
  */
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { insertNotification } from "./helpers/pushNotify";

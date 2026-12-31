@@ -3,7 +3,7 @@
  * as an independent physio. The physio portal uses it to show the clinic tools (forms, letters,
  * packages, missed visits, HMO) under the right name.
  */
-import { query } from "./_generated/server";
+import { query } from "./helpers/spaceServer";
 import { getPracticeOrNull, soloPatientIds } from "./helpers/practiceScope";
 
 /** An independent physio's own patients, for pickers (clinics use clinics.getClinicPatients). */

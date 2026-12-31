@@ -1,5 +1,5 @@
 import { insertNotification } from "./helpers/pushNotify";
-import { query, mutation, internalMutation, internalQuery, QueryCtx, MutationCtx } from "./_generated/server";
+import { query, mutation, internalMutation, internalQuery, QueryCtx, MutationCtx } from "./helpers/spaceServer";
 import { caregiverCan } from "./helpers/careCircleAccess";
 import { ConvexError, v } from "convex/values";
 import { api } from "./_generated/api";

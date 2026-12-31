@@ -7,9 +7,10 @@
  * The dashboard checklist, the "finish setting up" popup and the marketplace gate all use this
  * file so they can never disagree.
  */
+import { unguarded } from "./helpers/physioSpace";
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { action, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { action, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getService, type BookableServiceId } from "../lib/rehabify-services";
 import { NETWORK_TERMS_VERSION } from "../lib/rehabify-network-terms";
@@ -468,7 +469,8 @@ export const setMyPracticeMode = mutation({
     if (!user || user.role !== "physiotherapist") throw new ConvexError("Only physiotherapists can change this.");
     const profile = user.physiotherapistProfileId ? await ctx.db.get(user.physiotherapistProfileId) : null;
     if (!profile) throw new ConvexError("Finish your application first.");
-    if (profile.clinicId) throw new ConvexError("You work with a clinic, so your clinic decides how you see patients.");
+    // The real profile: in My practice it reads as having no clinic (helpers/physioSpace.ts)
+    if ((await unguarded(ctx).db.get(profile._id))?.clinicId) throw new ConvexError("You work with a clinic, so your clinic decides how you see patients.");
     if (args.practiceMode !== "independent" && isOutsideRehabifyCare(profile.country)) {
       throw new ConvexError("Rehabify Care patients are only in Nigeria for now, so you stay an independent physio.");
     }

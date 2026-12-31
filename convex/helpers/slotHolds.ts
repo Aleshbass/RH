@@ -6,6 +6,7 @@
  * (convex/calendar/availability.ts) already treats unexpired pending_payment holds as busy;
  * this module makes the booking mutations check for clashes and set the hold.
  */
+import { unguarded } from "./physioSpace";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -61,7 +62,7 @@ export async function findSlotClash(
   slot: Interval,
   options: { excludeBookingId?: Id<"marketplaceBookings">; excludeAppointmentId?: Id<"appointments"> } = {}
 ): Promise<"appointment" | "hold" | null> {
-  const appointments = await ctx.db
+  const appointments = await unguarded(ctx).db
     .query("appointments")
     .withIndex("by_physiotherapist_id_and_time", (q) => q.eq("physiotherapistId", physiotherapistId).lt("startTime", slot.end))
     .collect();

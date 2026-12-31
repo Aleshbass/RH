@@ -27,6 +27,7 @@ export const OFFLINE_QUERIES: Record<string, OfflineQueryRule> = {
   // Who you are and what you may open (portal gates)
   'users:getMyUser': same,
   'physioSetup:getMySetupStatus': same,
+  'physioSpaces:getMySpaces': same, // clinic or My practice: names and a count only
   'clinicTools:getMyClinicAccess': same,
   'accountApproval:getStatus': same,
   'users:myPolicyConsents': same,

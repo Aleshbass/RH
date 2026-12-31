@@ -5,7 +5,7 @@
  */
 import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { ConvexError, v } from "convex/values";
-import { action, internalQuery } from "./_generated/server";
+import { action, internalQuery } from "./helpers/spaceServer";
 import { internal } from "./_generated/api";
 import { createClinicPaymentLink, mainAccountChargeKobo, paystackRequest } from "./clinicBilling";
 import { publicAppUrl } from "./helpers/appUrl";

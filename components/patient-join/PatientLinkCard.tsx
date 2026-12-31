@@ -11,6 +11,7 @@ import { QrCode } from '@/components/shared/QrCode'
 import { cardClass, IconChip, InfoTip } from '@/components/physio/ui'
 import { publicAppUrl } from '@/lib/public-app-url'
 import { cn } from '@/lib/utils'
+import { useMySpaces } from '@/components/physio/spaces'
 import { InviteHowToVideo } from './InviteHowToVideo'
 
 // By name: the generated `api` type is at TypeScript's depth limit
@@ -23,7 +24,11 @@ const ensureSlugRef = makeFunctionReference<'mutation', { userId: string }, stri
  */
 export function PatientLinkCard({ physioId, name }: { physioId: string; name?: string }) {
   const ensureSlug = useMutation(ensureSlugRef)
-  const [url, setUrl] = useState<string | null>(null)
+  const [plainUrl, setUrl] = useState<string | null>(null)
+  // In My practice, a clinic's physio shares their private link; the plain one belongs to the clinic (convex/patientJoin.ts)
+  const spaces = useMySpaces()
+  const own = Boolean(spaces?.both && spaces.open === 'own')
+  const url = plainUrl && spaces !== undefined ? `${plainUrl}${own ? '~own' : ''}` : null
   const [copied, setCopied] = useState(false)
   const [showQr, setShowQr] = useState(false)
 
@@ -92,7 +97,7 @@ export function PatientLinkCard({ physioId, name }: { physioId: string; name?: s
       {showQr && url && (
         <div className="mt-3 flex flex-col items-center gap-2 rounded-xl bg-white p-4 dark:bg-white">
           <QrCode value={url} size={200} label="QR code for your patient link" className="h-48 w-48" />
-          <p className="text-center text-xs text-neutral-600">Patients scan it with their phone camera. Print it for your clinic wall.</p>
+          <p className="text-center text-xs text-neutral-600">Patients scan it with their phone camera. {own ? 'They join My practice, not the clinic.' : 'Print it for your clinic wall.'}</p>
         </div>
       )}
       <div className="mt-3 grid grid-cols-3 gap-2">

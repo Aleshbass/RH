@@ -11,9 +11,10 @@
  * from the admin console. Electronic signatures are valid under the Evidence Act 2011 (s. 93),
  * which each agreement's own clause on electronic execution also records.
  */
+import { hasOwnPractice } from "./helpers/physioSpace";
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthenticatedUser } from "./auth";
 import { getClinicMemberOrNull } from "./clinicTools";
@@ -367,8 +368,9 @@ export const adminAgreementsOverview = query({
       const user = await ctx.db.get(approval.userId);
       if (!user || user.role !== "physiotherapist" || !user.physiotherapistProfileId) continue;
       const profile = await ctx.db.get(user.physiotherapistProfileId);
-      if (!profile || profile.clinicId) continue;
-      for (const agreementId of physioAgreementIds(profile.practiceMode)) {
+      const privatePractice = hasOwnPractice(user);
+      if (!profile || (profile.clinicId && !privatePractice)) continue;
+      for (const agreementId of physioAgreementIds(privatePractice ? "independent" : profile.practiceMode)) {
         const signature = latest.get(`user:${user._id}:${agreementId}`) ?? null;
         rows.push({
           key: `user:${user._id}:${agreementId}`,

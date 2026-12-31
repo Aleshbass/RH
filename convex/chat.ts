@@ -1,4 +1,4 @@
-import { query, mutation, type QueryCtx } from "./_generated/server";
+import { query, mutation, type QueryCtx } from "./helpers/spaceServer";
 import { ConvexError, v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { getUserByIdOrThrow } from "./users";
@@ -604,7 +604,7 @@ export const getMyConversations = query({
         
         const otherParticipant = await ctx.db.get(otherParticipantId);
         if (!otherParticipant) continue;
-        const identity = await senderIdentity(ctx, otherParticipant);
+        const identity = await senderIdentity(ctx, otherParticipant, currentUser);
 
         // Get last message
         const lastMessage = await ctx.db
@@ -838,7 +838,7 @@ export const getConversation = query({
     
     const otherParticipant = await ctx.db.get(otherParticipantId);
     // Display details only: never their email, phone or account ids
-    const shown = otherParticipant ? await senderIdentity(ctx, otherParticipant) : null;
+    const shown = otherParticipant ? await senderIdentity(ctx, otherParticipant, currentUser) : null;
 
     return {
       ...conversation,

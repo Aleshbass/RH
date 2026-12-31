@@ -5,7 +5,7 @@
  */
 import { makeFunctionReference } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { platformAdminEmails } from "./helpers/adminRecipients";
 import { appLink } from "./helpers/appUrl";

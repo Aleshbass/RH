@@ -14,7 +14,7 @@
 import { linkPatientRoute, resolveRoute, routeChoiceValidator, routeIsGeneral } from "./helpers/referralRoutes";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { DEMO_EMAIL_ONLY, isDemoEmail } from "./helpers/demo";
-import { mutation, type MutationCtx } from "./_generated/server";
+import { mutation, type MutationCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { requireClinicCareAccess, requirePhysio } from "./helpers/careAccess";

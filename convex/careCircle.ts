@@ -12,7 +12,7 @@
  * clinical notes. Joy on WhatsApp writes to the same table, so web and WhatsApp share one circle.
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { currentUser, findRelationship, physioOrNull } from "./helpers/careAccess";

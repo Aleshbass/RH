@@ -9,7 +9,7 @@
  * Billing. A practice is a clinic or a solo physio (helpers/practiceScope.ts).
  */
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { offlinePaidAt } from "./helpers/clinicOfflinePayment";
 import { assertPatientInPractice, fullName, getPractice, getPracticeOrNull, logPracticeActivity, practiceCan, practiceKey, type Practice } from "./helpers/practiceScope";

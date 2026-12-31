@@ -34,6 +34,7 @@ import { Quiet } from '@/components/physio/schedule/shared'
 import { ScribeIntro } from '@/components/physio/notes/scribe/ScribeIntro'
 import { VisitSafetyBar } from '@/components/visit-safety/VisitSafetyBar'
 import { practiceDisplayKey, setPracticeDisplay } from '@/lib/practiceDisplay'
+import { PrivatePracticeQuestion, SpaceGate, SpaceSwitcher, useForgetOtherSpace } from '@/components/physio/spaces'
 import { IdleSignOut } from '@/components/security/IdleSignOut'
 
 /** The top bar's main action: book a patient in, in a drawer, without leaving the page. */
@@ -119,7 +120,7 @@ function usePhysioAccess(pathname: string) {
     access = pathname.startsWith(`${PHYSIO_HOME}/settings`) ? 'full' : 'review'
   } else access = 'full'
 
-  return { access, setup, isUnderReview: setup?.approvalStatus === 'pending_review' }
+  return { access, user, setup, isUnderReview: setup?.approvalStatus === 'pending_review' }
 }
 
 /**
@@ -142,12 +143,15 @@ export function PhysioShell({ children }: { children: ReactNode }) {
 function PhysioPortal({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? ''
   usePortalHome(PHYSIO_HOME)
-  const { access, setup, isUnderReview } = usePhysioAccess(pathname)
+  const { access, user, setup, isUnderReview } = usePhysioAccess(pathname)
   // Their currency and time zone (₦ and Lagos in Nigeria), set before any page renders
   setPracticeDisplay(setup?.practice)
   const patientUnread = useQuery(patientUnreadRef, access === 'full' ? {} : 'skip')
   // Clinic members work the clinic's hours, not Rehabify's on-duty matching
   const clinic = useClinicMode()
+  // A clinic's physio with a private practice: which of the two is open (components/physio/spaces.tsx)
+  const space = !user ? null : user.ownPractice?.status === 'on' && user.practiceSpace === 'own' ? 'own' : 'clinic'
+  useForgetOtherSpace(space)
   // Clinic members also have the team chat under Messages
   const teamUnread = useQuery(teamUnreadRef, access === 'full' && clinic.active ? {} : 'skip')
   const unreadMessages = (patientUnread ?? 0) + (teamUnread ?? 0)
@@ -166,7 +170,7 @@ function PhysioPortal({ children }: { children: ReactNode }) {
   if (access === 'declined') return <PhysioDeclined reason={setup?.approvalComments ?? undefined} />
 
   return (
-    <BookingProvider key={practiceDisplayKey(setup?.practice)}>
+    <BookingProvider key={`${practiceDisplayKey(setup?.practice)}:${space ?? ''}`}>
     <div data-app-shell="pt" className="flex min-h-screen bg-pt-canvas text-pt-ink">
       <div className="hidden shrink-0 p-3 pr-0 lg:flex">
         <PhysioSidebar className="sticky top-3 h-[calc(100vh-1.5rem)]" limited={isUnderReview} unreadMessages={unreadMessages} />
@@ -214,6 +218,8 @@ function PhysioPortal({ children }: { children: ReactNode }) {
               <PatientNotifications />
             </div>
           </div>
+          {/* Phones and tablets: the clinic / My practice switch (desktop has it in the sidebar) */}
+          <SpaceSwitcher className="mx-4 mb-2 sm:mx-6 lg:hidden" />
           {/* Phones and tablets: a slim strip under the top bar, inside the sticky header so it never covers the page */}
           <LiveSessionBanner enabled={liveSessions} layout="row" className="lg:hidden" />
           {/* A home visit under way: who they're with, the help button, "Are you OK?" (on every page) */}
@@ -239,7 +245,9 @@ function PhysioPortal({ children }: { children: ReactNode }) {
             <>
               <ClinicModeBanner />
               <SectionTabs />
-              {children}
+              <Suspense fallback={children}>
+                <SpaceGate>{children}</SpaceGate>
+              </Suspense>
             </>
           )}
         </main>
@@ -247,6 +255,8 @@ function PhysioPortal({ children }: { children: ReactNode }) {
 
       <PhysioMobileNav limited={isUnderReview} unreadMessages={unreadMessages} />
       {!isUnderReview && <PlanAnnouncement />}
+      {/* "Do you also see your own private patients?", asked once of a clinic's physios */}
+      <PrivatePracticeQuestion enabled={access === 'full' && !isUnderReview} />
       {/* Home-screen app + notifications for new patients and messages, asked until done */}
       <AppSetupPrompt />
       {access === 'full' && <AppIconBadge />}

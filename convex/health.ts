@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, mutation, type MutationCtx, type QueryCtx } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 import { findRelationship } from "./helpers/careAccess";
 

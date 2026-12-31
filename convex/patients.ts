@@ -1,7 +1,7 @@
 
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
-import { internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalQuery, mutation, query, type QueryCtx } from "./helpers/spaceServer";
 import { getAuthenticatedUser, ensureClinicOwner, ensureUserRole, ensureIsClinicOwner } from "./auth";
 import { Doc, Id } from "./_generated/dataModel";
 import { assertPatientInClinic, getClinicMember, requireClinicWrite } from "./clinicTools";

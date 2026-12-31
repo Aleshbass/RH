@@ -18,7 +18,7 @@
 import { assertNotDemoCaller } from "./helpers/demoGuard";
 import { ConvexError, v } from "convex/values";
 import { makeFunctionReference } from "convex/server";
-import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./helpers/spaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { CLINIC_SELF_SERVE } from "../lib/clinicPlans";
 import { emailClinic, paystackRequest } from "./clinicBilling";

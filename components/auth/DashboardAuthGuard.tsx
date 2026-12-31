@@ -98,7 +98,9 @@ export default function DashboardAuthGuard({ children, loadingFallback }: Dashbo
 
     // Physiotherapists who have applied belong in their own portal, which shows the
     // under-review, declined and finish-setup states itself
-    if (currentUser.role === 'physiotherapist' && (currentUser.onboarded || currentUser.onboardingSkipped)) {
+    // (and a clinic's physio in My practice, whose clinic doesn't show on their account there)
+    const inOwnPractice = currentUser.ownPractice?.status === 'on'
+    if (currentUser.role === 'physiotherapist' && (currentUser.onboarded || currentUser.onboardingSkipped || inOwnPractice)) {
       setIsRedirecting(true)
       router.replace('/dashboard/physiotherapist')
       return

@@ -322,7 +322,7 @@ export const joinWithPhysioLink = action({
       // This number already has an account: only its PIN adds this physio to it
       if (matched.length === 0) return { ok: false, reason: "phone_taken" };
       const row = matched[0];
-      await ctx.runMutation(internal.patientJoin.linkExistingToPhysio, { patientId: row.userId, physioId: context.physioId });
+      await ctx.runMutation(internal.patientJoin.linkExistingToPhysio, { patientId: row.userId, physioId: context.physioId, own: context.own });
       await ctx.runMutation(internal.patientJoin.markPinSignIn, { loginId: row.loginId });
       return { ...(await ticketFor(row.clerkUserId)), existing: true };
     }
@@ -337,6 +337,7 @@ export const joinWithPhysioLink = action({
       context.inCare?.patientId ??
       (await ctx.runMutation(internal.patientJoin.createPhysioLinkPatient, {
         physioId: context.physioId,
+        own: context.own,
         firstName: args.firstName,
         lastName: args.lastName,
         phone: checked.phone,
@@ -348,6 +349,7 @@ export const joinWithPhysioLink = action({
       ctx.runMutation(internal.patientJoin.finishPhysioLinkJoin, {
         patientId,
         physioId: context.physioId,
+        own: context.own,
         clerkUserId,
         firstName: args.firstName,
         lastName: args.lastName,

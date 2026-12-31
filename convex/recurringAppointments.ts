@@ -1,4 +1,4 @@
-import { mutation, query, QueryCtx } from './_generated/server'
+import { mutation, query, QueryCtx } from './helpers/spaceServer'
 import { ConvexError, v } from 'convex/values'
 import { Doc, Id } from './_generated/dataModel'
 import { getAuthenticatedUser } from './auth'

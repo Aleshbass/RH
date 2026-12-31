@@ -436,6 +436,11 @@ export async function saveAnswer(userId: string, key: string, value: Value) {
   await db.queries.put({ key, userId, savedAt: Date.now(), ...sealed });
 }
 
+/** Removes this person's answers saved up to `before`. */
+export async function deleteAnswers(userId: string, before: number) {
+  await offlineDb()?.queries.where('userId').equals(userId).filter((row) => row.savedAt <= before).delete();
+}
+
 /** The saved answer, or null (none saved, vault locked, or it no longer decrypts). */
 export async function readAnswer(userId: string, key: string): Promise<{ value: Value; savedAt: number } | null> {
   const db = offlineDb();

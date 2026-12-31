@@ -2,7 +2,7 @@ import { linkPatientRoute } from "./helpers/referralRoutes";
 import { alertAdminsOfInheritedTag, inheritedRehabifySource } from "./helpers/rehabifySources";
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, Infer, v } from "convex/values";
-import { query, mutation, internalQuery, MutationCtx } from "./_generated/server";
+import { query, mutation, internalQuery, MutationCtx } from "./helpers/spaceServer";
 import { Doc, Id } from "./_generated/dataModel";
 import { ensureUserNumbers } from "./helpers/rehabifyIds";
 import { recordMissingPolicyAcceptances } from "./helpers/policyAcceptance";
@@ -384,12 +384,17 @@ async function acceptPatientInvitation(
 
   // Re-link an earlier relationship with this clinician (a past booking, an older invite)
   // instead of adding a second one
-  const earlierRelationships = await ctx.db
+  const inviter = await ctx.db.get(invitation.physiotherapistId);
+  const allEarlier = await ctx.db
     .query("patientPhysiotherapistRelationships")
     .withIndex("by_patient_and_physiotherapist", (q) =>
       q.eq("patientId", ensuredUser._id).eq("physiotherapistId", invitation.physiotherapistId)
     )
     .collect();
+  // A clinic physio's private invite never reopens the clinic's link with them, or the other way round
+  const earlierRelationships = inviter?.ownPractice?.since
+    ? allEarlier.filter((r) => Boolean(r.clinicId) === Boolean(invitation.clinicId))
+    : allEarlier;
   const earlierRelationship =
     earlierRelationships.find((r) => r.status === "active") ?? earlierRelationships[0];
 
