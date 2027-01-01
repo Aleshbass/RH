@@ -15,7 +15,6 @@ import { useClerk, useUser } from '@clerk/nextjs'
 import { useQuery } from 'convex/react'
 import { learnAdminMeRef } from '@/lib/learnAdminsApi'
 import {
-  CalendarDays,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -23,6 +22,7 @@ import {
   ChevronDown,
   Crown,
   GraduationCap,
+  Layers,
   HeartPulse,
   LayoutDashboard,
   LogOut,
@@ -64,7 +64,7 @@ import { ChristmasHat } from '@/components/brand/ChristmasHat'
 
 const SUPPORT_EMAIL = 'support@physioaroundme.com'
 
-/** Learn pages that draw their own top bar (the MSK course app, flashcards, the 3D leg, one-tap links, certificate checks). */
+/** Learn pages that draw their own top bar (the MSK course app, flashcards, the 3D body, one-tap links, certificate checks). */
 const OWN_TOP_BAR = /^\/(?:learn\/)?(?:course|start|verify|anatomy|study\/(?:cards|practice|new|set))(?:\/|$)/
 // A Space fills the screen: no footer to scroll past (owner 2026-11-16)
 const NO_FOOTER = /^\/(?:learn\/)?spaces\/[^/]+\/?$/
@@ -387,10 +387,9 @@ function Avatar({ size = 36 }: { size?: number }) {
 function accountLinks(identity: SignedInLearner, learnAdmin = false, platformAdmin = false) {
   const links: { href: string; label: string; icon: typeof BookOpen; external?: boolean }[] = [
     { href: MY_LEARNING_PATH, label: 'My learning', icon: BookOpen },
+    { href: STUDY_PATH, label: 'Study', icon: Layers },
     { href: PROGRESS_PATH, label: 'My progress', icon: TrendingUp },
     { href: LEADERBOARD_PATH, label: 'Leaderboard', icon: Crown },
-    // The exam plan, flashcards and 3D anatomy
-    { href: STUDY_PATH, label: 'Study plan', icon: CalendarDays },
     // Dec 2026: revision of missed questions, and the learning portfolio
     { href: REVISE_PATH, label: 'Revision', icon: Repeat },
     { href: PORTFOLIO_PATH, label: 'My portfolio', icon: Bookmark },
@@ -572,6 +571,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   const adminMe = useQuery(learnAdminMeRef, identity?.signedIn ? {} : 'skip')
   const shortcuts: Shortcut[] = [
+    { href: STUDY_PATH, label: 'Study', sub: 'Cards, quizzes, podcasts', icon: Layers },
     { href: learnPath('/courses'), label: 'Courses', sub: 'Browse everything', icon: GraduationCap },
     { href: COMMUNITY_PATH, label: 'Community', sub: 'Ask and discuss', icon: MessageCircle },
     { href: SPACES_PATH, label: 'Spaces', sub: liveSpace ? 'Live now' : 'Live audio rooms', icon: Radio, live: Boolean(liveSpace) },
@@ -582,7 +582,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
     ...(identity?.signedIn ? [{ href: PROGRESS_PATH, label: 'My progress', sub: 'Points, badges, streak', icon: TrendingUp }] : []),
   ]
   const account = identity?.signedIn
-    ? accountLinks(identity, Boolean(adminMe?.learnAdmin), Boolean(adminMe?.platformAdmin)).filter((link) => link.href !== MY_LEARNING_PATH && link.href !== PROGRESS_PATH && link.href !== LEADERBOARD_PATH)
+    ? accountLinks(identity, Boolean(adminMe?.learnAdmin), Boolean(adminMe?.platformAdmin)).filter((link) => link.href !== MY_LEARNING_PATH && link.href !== STUDY_PATH && link.href !== PROGRESS_PATH && link.href !== LEADERBOARD_PATH)
     : []
 
   return (
@@ -814,6 +814,7 @@ export function LearnHeader() {
         <Logo />
         <nav className="ml-3 hidden items-center lg:flex" aria-label="Learn">
           <ExploreMenu />
+          <NavLink href={STUDY_PATH}>Study</NavLink>
           <NavLink href={COMMUNITY_PATH}>Community</NavLink>
           <NavLink href={SPACES_PATH}>
             Spaces {spaceLive && <LiveDot />}
@@ -860,6 +861,7 @@ export function LearnFooter() {
         { label: 'All courses', href: learnPath('/courses') },
         { label: 'Live programs', href: `${learnPath('/courses')}?type=live` },
         { label: 'Free courses', href: `${learnPath('/courses')}?type=free` },
+        { label: 'Study', href: STUDY_PATH },
         { label: 'Community', href: COMMUNITY_PATH },
         { label: 'Spaces', href: SPACES_PATH },
         { label: 'Simulations', href: SIMULATIONS_PATH },

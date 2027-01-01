@@ -16,6 +16,7 @@ const NOTES = "Lateral ankle sprain. The ATFL is injured first when the foot rol
 let t: TestConvex;
 let sent: any[];
 let broken: string | null;
+let short: boolean;
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2027, 0, 10, 9));
@@ -24,12 +25,21 @@ beforeEach(async () => {
   vi.stubEnv("ELEVENLABS_API_KEY", "");
   sent = [];
   broken = null;
+  short = false;
   vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
     const body = JSON.parse(init.body);
     sent.push(body);
     const system: string = body.messages[0].content;
     if (broken && system.includes(broken)) return new Response("no", { status: 500 });
-    const out = system.includes("flashcards")
+    const out = system.includes("fill-in-the-blank")
+      ? { blanks: [{ text: "The ___ goes first.", answer: "ATFL", also: ["anterior talofibular ligament"] }, { text: "No blank here", answer: "x" }, { text: "The ATFL is the ___.", answer: "ATFL" }] }
+      : system.includes("written exam questions")
+        ? { written: [{ prompt: "Why start early?", points: ["Less stiffness", "Back to sport sooner"] }, { prompt: "Only one point", points: ["x"] }] }
+      : system.includes("short lesson in")
+        ? { lesson: [1, 2, 3].map((n) => ({ heading: `Step ${n}`, say: `Idea ${n}`, key: "Remember", prompt: `Check ${n}?`, options: ["Right", "Wrong", "No"], answer: 0, why: "Because." })) }
+      : system.includes("one mark each")
+        ? { marks: short ? [true] : [true, false], feedback: "Good start. Add the return to sport." }
+      : system.includes("flashcards")
       ? { cards: [{ front: "Which ligament goes first?", back: "The ATFL." }, { front: "", back: "dropped" }, { front: "What comes before rehab?", back: "The Ottawa rules." }] }
       : system.includes("multiple-choice")
         ? {
@@ -101,6 +111,43 @@ describe("a learner's own study set", () => {
     expect(set.quiz.state).toBe("ready");
   });
 
+  it("makes the lesson, blanks and written test only when asked, and keeps the good ones", async () => {
+    const id = await make();
+    const get = () => as("ada").query(q("learnSets:get"), { setId: id });
+    expect([(await get()).lesson.state, (await get()).gaps.state, (await get()).written.state]).toEqual([null, null, null]);
+    const before = sent.length;
+    for (const part of ["lesson", "gaps", "written"]) await as("ada").mutation(m("learnSets:retryPart"), { setId: id, part });
+    await settle();
+    // Asking again doesn't pay for it twice
+    await as("ada").mutation(m("learnSets:retryPart"), { setId: id, part: "gaps" });
+    await settle();
+    expect(sent.length - before).toBe(3);
+    const set = await get();
+    expect(set.gaps.items).toHaveLength(1);
+    expect(set.lesson.steps).toHaveLength(3);
+    for (const s of set.lesson.steps) expect(s.options[s.answer]).toBe("Right");
+    // The points to hit aren't sent before marking
+    expect(set.written.items).toEqual([{ id: "w0", prompt: "Why start early?", marks: 2 }]);
+    await as("ada").mutation(m("learnSets:saveLessonStep"), { setId: id, reached: 2 });
+    await as("ada").mutation(m("learnSets:saveLessonStep"), { setId: id, reached: 9 });
+    await as("ada").mutation(m("learnSets:saveQuizScore"), { setId: id, right: 1, test: "written" });
+    await as("ada").mutation(m("learnSets:saveQuizScore"), { setId: id, right: 1, test: "gaps" });
+    const after = await get();
+    expect([after.lesson.reached, after.written.best, after.gaps.best, after.quiz.best]).toEqual([2, 50, 100, null]);
+  });
+
+  it("marks a written answer point by point, for its owner only, and never half a marking", async () => {
+    const id = await make();
+    await as("ada").mutation(m("learnSets:retryPart"), { setId: id, part: "written" });
+    await settle();
+    const mark = (who: string, answer: string) => as(who).action(a("learnSets:markWritten"), { setId: id, itemId: "w0", answer });
+    expect((await mark("ada", "It stops the ankle getting stiff.")).points.map((p: any) => p.got)).toEqual([true, false]);
+    await expect(mark("ada", "Dunno")).rejects.toThrow("sentence or two");
+    await expect(mark("bola", "It stops the ankle getting stiff.")).rejects.toThrow("isn't here");
+    short = true;
+    await expect(mark("ada", "It stops the ankle getting stiff.")).rejects.toThrow("couldn't mark");
+  });
+
   it("spaces cards: up when known and due, back to the start on a miss", async () => {
     const id = await make();
     const mark = (knew: boolean) => as("ada").mutation(m("learnSets:markCard"), { setId: id, cardId: "c0", knew });
@@ -146,6 +193,47 @@ describe("a learner's own study set", () => {
     await as("admin").mutation(m("learnStudy:adminSetAnatomyLive"), { live: true });
     expect((await ask()).answer).toContain("foot points down");
     await expect(as("ada").action(a("learnSets:askStructure"), { structureId: "spleen", question: "Why?" })).rejects.toThrow("isn't in the model");
+  });
+});
+
+describe("cards read out", () => {
+  let spoken: string[];
+  beforeEach(() => {
+    spoken = [];
+    vi.stubEnv("ELEVENLABS_API_KEY", "test");
+    const openai = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      if (!String(url).includes("elevenlabs")) return openai(url, init);
+      spoken.push(JSON.parse(init.body).text);
+      return new Response(new Uint8Array(2000));
+    });
+  });
+  const left = () => t.run(async (ctx) => [(await ctx.db.query("learnSpokenLines").collect()).length, (await ctx.db.system.query("_storage").collect()).length]);
+  const read = (who: string, from: any, side = "front") => as(who).action(a("learnVoice:readCard"), { from, side });
+
+  it("speaks a line once, only for its owner, and deletes it with the set", async () => {
+    const setId = await make();
+    const from = { setId, itemId: "c0" };
+    const first = await read("ada", from);
+    expect(first.url).toBeTruthy();
+    await read("ada", from);
+    expect(spoken).toEqual(["Which ligament goes first?"]);
+    await read("ada", from, "back");
+    expect(spoken).toHaveLength(2);
+    await expect(read("bola", from)).rejects.toThrow("isn't here");
+    await expect(t.action(a("learnVoice:readCard"), { from, side: "front" })).rejects.toThrow("sign in");
+    expect(await left()).toEqual([2, 2]);
+    await as("ada").mutation(m("learnSets:remove"), { setId });
+    expect(await left()).toEqual([0, 0]);
+  });
+
+  it("reads 3D cards only once the model is open, and shares the recording", async () => {
+    await expect(read("ada", { structureId: "talus" })).rejects.toThrow("isn't here");
+    await seedUser(t, "admin", { role: "admin" });
+    await as("admin").mutation(m("learnStudy:adminSetAnatomyLive"), { live: true });
+    await read("ada", { structureId: "talus" });
+    await read("bola", { structureId: "talus" });
+    expect(spoken).toHaveLength(1);
   });
 });
 

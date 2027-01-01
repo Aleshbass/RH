@@ -39,6 +39,7 @@ import { PostComposer } from '../social/Community'
 import { LoveCount } from '../social/Love'
 import { GroupStandings } from '../points/Leaderboard'
 import { LEADERBOARD_PATH } from '../points/pointsApi'
+import { StudyToday } from '../study/StudyBand'
 import { SimsHomeBand } from '../sims/SimsHomeBand'
 import { CaseOfWeekCard } from '../schools/CaseOfWeekCard'
 import { MyPacks } from '../schools/MyPacks'
@@ -407,6 +408,8 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
       )}
 
       <LiveSpaceStrip />
+
+      <StudyToday className="mt-6" />
 
       <CaseOfWeekCard className="mt-6" />
 

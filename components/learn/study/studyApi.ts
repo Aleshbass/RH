@@ -12,7 +12,7 @@ import type { Mastery } from '@/lib/learn/study'
 import { learnPath } from '../platform/learnApi'
 
 /** When this went live (the "New" tag shows for 72 hours). Set to the real go-live time on deploy. */
-export const STUDY_SINCE = '2027-01-01T01:30:00Z'
+export const STUDY_SINCE = '2027-01-01T02:45:00Z'
 
 type CourseId = Id<'learnVideoCourses'>
 type LessonId = Id<'learnVideoLessons'>
@@ -50,6 +50,11 @@ type Line = { role: 'learner' | 'tutor'; text: string }
 export type PracticeQuiz = QueryResult<typeof practiceQuiz>
 export type MySet = NonNullable<QueryResult<typeof mySets>>[number]
 export type StudySet = NonNullable<QueryResult<typeof getSet>>
+export type SetPart = 'cards' | 'quiz' | 'notes' | 'lesson' | 'gaps' | 'written'
+
+/** One side of a card, in our ElevenLabs voice (convex/learnVoice.ts) */
+export type ReadFrom = { cardId: CardId } | { setId: SetId; itemId: string } | { structureId: string }
+export const readCardRef = makeFunctionReference<'action', { from: ReadFrom; side: 'front' | 'back' }, { url: string }>('learnVoice:readCard')
 
 /** A learner's own study sets (convex/learnSets.ts) */
 export const setsApi = {
@@ -58,9 +63,11 @@ export const setsApi = {
   create: makeFunctionReference<'mutation', { text: string; from: 'paste' | 'file' | 'voice' }, SetId>('learnSets:create'),
   readFile: makeFunctionReference<'action', { bytes: ArrayBuffer; type: string; name: string }, { text: string }>('learnSets:readFile'),
   hear: makeFunctionReference<'action', { audio: ArrayBuffer; before?: string }, { text: string }>('learnSets:hear'),
-  retry: makeFunctionReference<'mutation', { setId: SetId; part: 'cards' | 'quiz' | 'notes' }, null>('learnSets:retryPart'),
+  retry: makeFunctionReference<'mutation', { setId: SetId; part: SetPart }, null>('learnSets:retryPart'),
   mark: makeFunctionReference<'mutation', { setId: SetId; cardId: string; knew: boolean }, { mastery: Mastery }>('learnSets:markCard'),
-  score: makeFunctionReference<'mutation', { setId: SetId; right: number }, null>('learnSets:saveQuizScore'),
+  score: makeFunctionReference<'mutation', { setId: SetId; right: number; test?: 'quiz' | 'gaps' | 'written' }, null>('learnSets:saveQuizScore'),
+  lessonStep: makeFunctionReference<'mutation', { setId: SetId; reached: number }, null>('learnSets:saveLessonStep'),
+  markWritten: makeFunctionReference<'action', { setId: SetId; itemId: string; answer: string }, { points: { text: string; got: boolean }[]; feedback: string }>('learnSets:markWritten'),
   rename: makeFunctionReference<'mutation', { setId: SetId; title: string }, null>('learnSets:rename'),
   remove: makeFunctionReference<'mutation', { setId: SetId }, null>('learnSets:remove'),
   startRecap: makeFunctionReference<'mutation', { setId: SetId }, null>('learnSets:startRecap'),
@@ -83,7 +90,7 @@ export const studyAdminApi = {
   saveRecap: makeFunctionReference<'mutation', { lessonId: LessonId; text: string }, null>('learnStudy:adminSaveRecap'),
   recordRecap: makeFunctionReference<'mutation', { lessonId: LessonId }, null>('learnStudy:adminRecordRecap'),
   setRecapLive: makeFunctionReference<'mutation', { lessonId: LessonId; live: boolean }, null>('learnStudy:adminSetRecapLive'),
-  setAnatomyLive: makeFunctionReference<'mutation', { live: boolean }, null>('learnStudy:adminSetAnatomyLive'),
+  setAnatomyLive: makeFunctionReference<'mutation', { live: boolean; area: string }, null>('learnStudy:adminSetAnatomyLive'),
 }
 
 export const STUDY_PATH = learnPath('/study')

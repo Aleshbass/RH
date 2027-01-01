@@ -175,4 +175,18 @@ describe("3D anatomy", () => {
     await expect(as("student").mutation(m("markStructure"), { structureId: "nose", knew: true })).rejects.toThrow("isn't in the model");
     expect((await as("student").query(q("anatomyState"), {})).known).toEqual({ femur: "familiar" });
   });
+
+  it("opens one area at a time, and a shared part with either of its areas", async () => {
+    await world();
+    await as("admin").mutation(m("adminSetAnatomyLive"), { live: true, area: "shoulder" });
+    const student = await as("student").query(q("anatomyState"), {});
+    expect([student.open, student.areas, student.team]).toEqual(["live", ["shoulder"], false]);
+    await as("student").mutation(m("markStructure"), { structureId: "humerus", knew: true });
+    await expect(as("student").mutation(m("markStructure"), { structureId: "femur", knew: true })).rejects.toThrow("isn't available");
+    await as("admin").mutation(m("adminSetAnatomyLive"), { live: true, area: "arm" });
+    await as("admin").mutation(m("adminSetAnatomyLive"), { live: false, area: "shoulder" });
+    expect((await as("student").query(q("anatomyState"), {})).areas).toEqual(["arm"]);
+    await as("student").mutation(m("markStructure"), { structureId: "humerus", knew: true });
+    await expect(as("admin").mutation(m("adminSetAnatomyLive"), { live: true, area: "nose" })).rejects.toThrow("isn't in the model");
+  });
 });

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ANATOMY_IDS, STRUCTURES, makeRound, searchStructures, shownAt, structureCard } from '../../lib/learn/anatomy.ts'
+import { ANATOMY_AREAS, ANATOMY_IDS, areasOf, STRUCTURES, makeRound, searchStructures, shownAt, structureCard } from '../../lib/learn/anatomy.ts'
 
 test('every structure is complete and ids are unique', () => {
   assert.equal(ANATOMY_IDS.size, STRUCTURES.length)
@@ -26,7 +26,7 @@ test('peeling takes muscles off from the outside in, and leaves the bones', () =
   const on = (peel) => STRUCTURES.filter((s) => shownAt(s, peel))
   assert.equal(on(0).length, STRUCTURES.length)
   for (const p of [1, 2, 3]) assert.ok(on(p).length < on(p - 1).length)
-  assert.ok(on(3).every((s) => s.kind === 'bone'))
+  assert.ok(on(3).every((s) => s.kind === 'bone' || s.kind === 'cartilage'))
 })
 
 test('a round has four different names, one of them right, and avoids what was just asked', () => {
@@ -41,11 +41,11 @@ test('a round has four different names, one of them right, and avoids what was j
   assert.equal(makeRound(STRUCTURES.slice(0, 3), {}, [], random), null)
 })
 
-test('the base model has exactly the base structures', () => {
-  const file = readFileSync(new URL('../../public/models/anatomy/leg-base.v1.glb', import.meta.url))
+for (const pack of ['base', 'extra']) for (const { id: area } of ANATOMY_AREAS) test(`the ${area} ${pack} model has exactly its structures`, () => {
+  const file = readFileSync(new URL(`../../public/models/anatomy/${area}-${pack}.v1.glb`, import.meta.url))
   const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString())
   const names = json.nodes.filter((x) => x.mesh !== undefined).map((x) => x.name).sort()
-  assert.deepEqual(names, STRUCTURES.filter((s) => s.pack === 'base').map((s) => s.id).sort())
+  assert.deepEqual(names, STRUCTURES.filter((s) => s.pack === pack && areasOf(s).includes(area)).map((s) => s.id).sort())
   assert.ok(file.length < 1.6 * 1024 * 1024, `${file.length} bytes`)
 })
 
@@ -54,4 +54,8 @@ test('every structure makes a card whose answer comes from its own facts', () =>
     const c = structureCard(s)
     assert.ok(c.front.endsWith('?') && c.back.includes(s.clinic), s.id)
   }
+  const front = (id) => structureCard(STRUCTURES.find((s) => s.id === id)).front
+  assert.equal(front('ribs-true'), 'Why do ribs 2 to 7 matter in clinic?')
+  assert.equal(front('vertebra-c7'), 'Why does the C7 vertebra matter in clinic?')
+  assert.equal(front('biceps-brachii'), 'What does the biceps brachii do?')
 })

@@ -25,7 +25,7 @@ import { questionEditor, recordPracticeAnswer } from "./learnExams";
 import { DEADLINE_GRACE_MS, drawQuestions, optionOrder, seedFrom, seededRandom, transcriptForPrompt, type TranscriptSegment } from "../lib/learn/exams";
 import { isLearnSkill, LEARN_SKILLS } from "../lib/learn/skills";
 import { lagosDay } from "../lib/learn/points";
-import { ANATOMY_IDS } from "../lib/learn/anatomy";
+import { ANATOMY_AREAS, areasOf, isArea, structureById, type AnatomyArea } from "../lib/learn/anatomy";
 import {
   addDays,
   daysBetween,
@@ -88,7 +88,7 @@ export async function requireUser(ctx: Ctx) {
 const isReviewer = (user: Doc<"users"> | null) => Boolean(user && (isPlatformAdminUser(user) || user.role === "learn_instructor"));
 
 /** The course, when this learner may study it now. */
-async function studyCourse(ctx: Ctx, courseId: CourseId) {
+export async function studyCourse(ctx: Ctx, courseId: CourseId) {
   const course = await ctx.db.get(courseId);
   const learner = await videoLearnerFor(ctx, course);
   if (!course || !learner?.userId || (course.status !== "published" && !learner.isAdmin)) return null;
@@ -819,7 +819,7 @@ const RECAP_SYSTEM = [
 
 export function checkedTurns(turns: RecapTurn[], maxChars = RECAP_MAX_CHARS): RecapTurn[] {
   const out = turns.map((t) => ({ who: t.who, text: clean(t.text, 900) })).filter((t) => t.text).slice(0, 60);
-  if (out.length < 2) throw new ConvexError(`Write the recap as lines starting "${RECAP_HOSTS.a}:" and "${RECAP_HOSTS.b}:".`);
+  if (out.length < 2) throw new ConvexError(`Write the podcast as lines starting "${RECAP_HOSTS.a}:" and "${RECAP_HOSTS.b}:".`);
   if (out.reduce((s, t) => s + t.text.length, 0) > maxChars) throw new ConvexError(`That's too long. Keep it under ${maxChars.toLocaleString("en")} characters (about 7 minutes).`);
   return out;
 }
@@ -903,7 +903,7 @@ export const adminSetRecapLive = mutation({
   },
 });
 
-async function speak(ctx: ActionCtx, text: string, who: "a" | "b", feature: AiFeature): Promise<ArrayBuffer> {
+export async function speak(ctx: ActionCtx, text: string, who: "a" | "b", feature: AiFeature): Promise<ArrayBuffer> {
   const key = process.env.ELEVENLABS_API_KEY?.trim();
   if (!key) throw new ConvexError("Voices aren't set up.");
   const model = "eleven_multilingual_v2";
@@ -1026,7 +1026,7 @@ export const beginHand = internalMutation({
     const lesson = await ctx.db.get(args.lessonId);
     const access = lesson ? await studyCourse(ctx, lesson.courseId) : null;
     const recap = lesson ? await recapRow(ctx, lesson._id) : null;
-    if (!lesson || !access || recap?.status !== "live") throw new ConvexError("This recap isn't available.");
+    if (!lesson || !access || recap?.status !== "live") throw new ConvexError("This podcast isn't available.");
     await useLimit(ctx, `recap-hand-min:${access.userId}`, HANDS_PER_MINUTE, 60_000, "One moment: you're asking very fast.");
     await useLimit(ctx, `recap-hand-day:${access.userId}`, HANDS_PER_DAY, DAY, `That's today's ${HANDS_PER_DAY} questions. Come back tomorrow, or ask the community.`);
     return { lessonTitle: lesson.title, courseTitle: access.course.title, turns: recap.turns, transcript: await transcriptOf(ctx, lesson._id) };
@@ -1102,9 +1102,18 @@ export async function answerAloud(
 // 3D anatomy
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** "live" for everyone, "preview" for the team while it's hidden, or null. */
-export async function anatomyOpen(ctx: Ctx, user: Doc<"users"> | null): Promise<"live" | "preview" | null> {
-  if (await getOpsSetting(ctx, OPS_KEYS.learnAnatomyLive, false)) return "live";
+/** The areas students can see. Each is checked and opened on its own. */
+async function liveAreas(ctx: Ctx): Promise<AnatomyArea[]> {
+  const saved = await getOpsSetting<boolean | string[]>(ctx, OPS_KEYS.learnAnatomyLive, false);
+  // `true` is from when the leg was the only model (Dec 2026)
+  return saved === true ? ["leg"] : Array.isArray(saved) ? saved.filter(isArea) : [];
+}
+
+/** "live" when students can see some of it (or this structure), "preview" for the team, or null. */
+export async function anatomyOpen(ctx: Ctx, user: Doc<"users"> | null, structureId?: string): Promise<"live" | "preview" | null> {
+  const live = await liveAreas(ctx);
+  const s = structureById(structureId);
+  if (s ? areasOf(s).some((a) => live.includes(a)) : live.length > 0) return "live";
   return isReviewer(user) ? "preview" : null;
 }
 
@@ -1113,7 +1122,7 @@ export const anatomyState = query({
   handler: async (ctx) => {
     const user = await signedIn(ctx);
     const open = await anatomyOpen(ctx, user);
-    if (!open) return { open: null, signedIn: Boolean(user), canPublish: false, known: {} as Record<string, Mastery> };
+    if (!open) return { open: null, areas: [] as AnatomyArea[], team: false, signedIn: Boolean(user), canPublish: false, known: {} as Record<string, Mastery> };
     const rows = user
       ? await ctx.db
           .query("learnAnatomyProgress")
@@ -1122,6 +1131,8 @@ export const anatomyState = query({
       : [];
     return {
       open,
+      areas: await liveAreas(ctx),
+      team: isReviewer(user),
       signedIn: Boolean(user),
       canPublish: isPlatformAdminUser(user),
       known: Object.fromEntries(rows.map((r) => [r.structureId, masteryOf(r.box)])) as Record<string, Mastery>,
@@ -1134,8 +1145,8 @@ export const markStructure = mutation({
   args: { structureId: v.string(), knew: v.boolean() },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    if (!(await anatomyOpen(ctx, user))) throw new ConvexError("The 3D anatomy isn't available yet.");
-    if (!ANATOMY_IDS.has(args.structureId)) throw new ConvexError("That structure isn't in the model.");
+    if (!structureById(args.structureId)) throw new ConvexError("That structure isn't in the model.");
+    if (!(await anatomyOpen(ctx, user, args.structureId))) throw new ConvexError("The 3D anatomy isn't available yet.");
     const now = Date.now();
     const row = await ctx.db
       .query("learnAnatomyProgress")
@@ -1150,13 +1161,17 @@ export const markStructure = mutation({
   },
 });
 
-/** Shows the 3D anatomy to students, or hides it (administrators, after the clinical check). */
+/** Shows one area of the 3D anatomy to students, or hides it (administrators, after the clinical check). */
 export const adminSetAnatomyLive = mutation({
-  args: { live: v.boolean() },
+  args: { live: v.boolean(), area: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     if (!isPlatformAdminUser(user)) throw new ConvexError("Only administrators can change this.");
-    await setOpsSetting(ctx, OPS_KEYS.learnAnatomyLive, args.live, user._id);
+    const area = args.area ?? "leg";
+    if (!isArea(area)) throw new ConvexError("That area isn't in the model.");
+    const now = await liveAreas(ctx);
+    const next = ANATOMY_AREAS.map((a) => a.id).filter((a) => (a === area ? args.live : now.includes(a)));
+    await setOpsSetting(ctx, OPS_KEYS.learnAnatomyLive, next, user._id);
     return null;
   },
 });

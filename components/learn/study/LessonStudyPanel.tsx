@@ -34,7 +34,7 @@ export function LessonStudyPanel({ lessonId, words, tutor }: { lessonId: LessonI
   const all: (StudyTab<Tab> & { show: boolean })[] = [
     { id: 'cards', label: 'Cards', icon: Layers, tone: 'mint', show: (study?.cards.total ?? 0) > 0 },
     { id: 'quiz', label: 'Quiz', icon: ListChecks, tone: 'sky', show: (study?.quiz ?? 0) > 0 },
-    { id: 'listen', label: 'Listen', icon: Headphones, tone: 'butter', show: Boolean(study?.recap) },
+    { id: 'listen', label: 'Podcast', icon: Headphones, tone: 'butter', show: Boolean(study?.recap) },
     { id: 'words', label: 'Words', icon: FileText, tone: 'peach', show: Boolean(words) },
     { id: 'ask', label: 'Ask', icon: MessageCircle, tone: 'lilac', show: Boolean(study?.tutor) },
   ]

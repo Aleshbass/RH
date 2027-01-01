@@ -107,6 +107,33 @@ export const learnStudyTables = {
       check: v.optional(v.array(v.string())),
       ask: v.optional(v.array(v.string())),
     }),
+    // Made when the learner first opens them: a lesson in steps, fill in the blanks, a written test
+    lesson: v.optional(
+      v.object({
+        status: partStatus,
+        at: v.number(),
+        reached: v.optional(v.number()), // steps finished
+        steps: v.array(v.object({ id: v.string(), heading: v.string(), say: v.string(), key: v.string(), prompt: v.string(), options: v.array(v.string()), answer: v.number(), why: v.string() })),
+      })
+    ),
+    gaps: v.optional(
+      v.object({
+        status: partStatus,
+        at: v.number(),
+        best: v.optional(v.number()),
+        // text has one ___ where the answer goes
+        items: v.array(v.object({ id: v.string(), text: v.string(), answer: v.string(), also: v.array(v.string()) })),
+      })
+    ),
+    written: v.optional(
+      v.object({
+        status: partStatus,
+        at: v.number(),
+        best: v.optional(v.number()),
+        // One mark a point. The learner's answers aren't kept
+        items: v.array(v.object({ id: v.string(), prompt: v.string(), points: v.array(v.string()) })),
+      })
+    ),
     recap: v.optional(
       v.object({
         status: partStatus,
@@ -123,6 +150,9 @@ export const learnStudyTables = {
 
   // The text a set was made from (apart from the set, so lists stay light)
   learnSetSources: defineTable({ setId: v.id("learnStudySets"), text: v.string() }).index("by_set", ["setId"]),
+
+  // Card sides already spoken (learnVoice.ts). setId: from a learner's own set, deleted with it
+  learnSpokenLines: defineTable({ text: v.string(), setId: v.optional(v.id("learnStudySets")), storageId: v.id("_storage") }).index("by_set_text", ["setId", "text"]),
 
   // 3D anatomy: how well a learner knows each structure (ids in lib/learn/anatomy)
   learnAnatomyProgress: defineTable({

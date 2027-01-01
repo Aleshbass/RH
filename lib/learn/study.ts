@@ -154,10 +154,47 @@ export const OWN_SET = {
   clipSeconds: 45,
   recordMinutes: 30,
   clipsPerDay: 42,
+  /** Parts made on request, or made again */
+  partsPerDay: 15,
   recapsPerDay: 2,
   recapChars: 3600,
   questionsPerDay: 40,
+  /** New card recordings a learner can set off; ones already made are free */
+  readsPerDay: 40,
 } as const
+
+/** Where the missing words go in a fill-in-the-blanks sentence. */
+export const GAP = '___'
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9.]+/g, ' ')
+    .replace(/\.(?!\d)/g, ' ')
+    .replace(/\b(the|a|an)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+/** One letter added or missing, or two swapped. Never one changed: abduction isn't adduction. */
+function nearly(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  let j = 0
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++
+  const x = a.slice(i, a.length - j)
+  const y = b.slice(i, b.length - j)
+  return a === b || x.length + y.length === 1 || (x.length === 2 && y.length === 2 && x[0] === y[1] && x[1] === y[0])
+}
+/** Whether a typed blank is right: capitals, accents, "the" and one slip in a long word don't matter. Numbers must be exact. */
+export function gapRight(typed: string, item: { answer: string; also: readonly string[] }): boolean {
+  const said = plain(typed)
+  if (!said) return false
+  return [item.answer, ...item.also].some((a) => {
+    const want = plain(a)
+    return want === said || (want.length >= 6 && !/\d/.test(want + said) && nearly(want, said))
+  })
+}
 
 /** Days studied in a row, ending today (or yesterday, while today can still be saved). */
 export function streakOf(days: ReadonlySet<string>, today: string): number {

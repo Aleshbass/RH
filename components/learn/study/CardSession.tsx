@@ -1,6 +1,6 @@
 'use client'
 
-/** One sitting of flashcards, full screen: today's, a lesson's, a course's, or a part of the 3D leg. */
+/** One sitting of flashcards, full screen: today's, a lesson's, a course's, or a part of the 3D body. */
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -9,7 +9,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Bone, Check, Play, ShieldCheck } from '@/components/icons'
 import type { Id } from '@/convex/_generated/dataModel'
-import { ANATOMY_REGIONS, STRUCTURES, structureCard } from '@/lib/learn/anatomy'
+import { ANATOMY_AREAS, areaOfRegion, EXTRA_ON, inRegion, STRUCTURES, structureCard } from '@/lib/learn/anatomy'
 import { formatStamp } from '@/lib/learn/exams'
 import { skillLabel } from '@/lib/learn/skills'
 import type { Mastery } from '@/lib/learn/study'
@@ -29,7 +29,7 @@ const chip = 'inline-flex h-9 items-center gap-1.5 rounded-full learn-fixed-dark
 
 export function CardSession() {
   const params = useSearchParams()
-  const area = ANATOMY_REGIONS.find((r) => r.id === params.get('area'))
+  const area = ANATOMY_AREAS.flatMap((a) => a.regions).find((r) => r.id === params.get('area'))
   return area ? <AreaSession area={area} /> : <CourseSession lessonId={params.get('lesson') as Id<'learnVideoLessons'> | null} courseId={params.get('course') as Id<'learnVideoCourses'> | null} />
 }
 
@@ -79,6 +79,7 @@ function Sitting({ live, back, today, onAgain }: { live: Ready; back: string; to
             </Link>
           )
         }
+        voice={(c) => ({ cardId: c.id })}
         onMark={(c, knew) => mark({ cardId: c.id, knew })}
         onFinish={setResults}
       />
@@ -86,46 +87,50 @@ function Sitting({ live, back, today, onAgain }: { live: Ready; back: string; to
   )
 }
 
-/** Cards on one part of the leg, from the 3D page's own facts. */
-function AreaSession({ area }: { area: (typeof ANATOMY_REGIONS)[number] }) {
+/** Cards on one part of the body, from the 3D page's own facts. */
+function AreaSession({ area }: { area: (typeof ANATOMY_AREAS)[number]['regions'][number] }) {
   const state = useQuery(studyApi.anatomy, {})
+  const model = areaOfRegion(area.id)
+  const live = state?.areas.includes(model) ?? false
+  const allowed = live || Boolean(state?.team)
+  const back = `${ANATOMY_PATH}?area=${model}`
   const mark = useMutation(studyApi.markStructure)
   const [results, setResults] = useState<Map<string, Mastery> | null>(null)
   const [round, setRound] = useState(0)
   const [cards, setCards] = useState<{ id: string; front: string; back: string; tag: string; mastery: Mastery }[] | null>(null)
   useEffect(() => {
-    if (!state?.open || cards) return
+    if (!state || !allowed || cards) return
     const order: Mastery[] = ['learning', 'new', 'familiar', 'mastered']
-    const extra = Boolean(process.env.NEXT_PUBLIC_ANATOMY_EXTRA_URL)
     setCards(
-      STRUCTURES.filter((s) => s.region === area.id && (s.pack === 'base' || extra))
+      STRUCTURES.filter((s) => inRegion(s, area.id) && (s.pack === 'base' || EXTRA_ON))
         .map((s) => ({ id: s.id, ...structureCard(s), tag: s.name, mastery: state.known[s.id] ?? ('new' as const) }))
         .sort((a, b) => order.indexOf(a.mastery) - order.indexOf(b.mastery))
         .slice(0, 15)
     )
-  }, [area.id, cards, state])
-  if (state && !state.open) {
+  }, [allowed, area.id, cards, state])
+  if (state && !allowed) {
     return (
       <StudyFrame back={STUDY_PATH} title={area.label}>
-        <p className="mx-auto max-w-sm text-center text-[15px] leading-6 text-rh-ink/60">The 3D leg is on its way. A physio is checking every name first.</p>
+        <p className="mx-auto max-w-sm text-center text-[15px] leading-6 text-rh-ink/60">These cards are on their way. A physio is checking every name first.</p>
       </StudyFrame>
     )
   }
-  if (results) return <DoneScreen title={area.label} back={ANATOMY_PATH} results={results} empty={false} next={null} left={0} onAgain={() => { setCards(null); setResults(null); setRound((n) => n + 1) }} again />
+  if (results) return <DoneScreen title={area.label} back={back} results={results} empty={false} next={null} left={0} onAgain={() => { setCards(null); setResults(null); setRound((n) => n + 1) }} again />
   return (
-    <StudyFrame back={ANATOMY_PATH} title={`The ${area.label.toLowerCase()}`}>
+    <StudyFrame back={back} title={area.label}>
       {!cards || !state ? (
         <Skeleton className="mx-auto h-[min(30rem,70dvh)] w-full max-w-xl rounded-[2rem]" />
       ) : (
         <FlipDeck
           key={round}
           cards={cards}
-          badge={state.open === 'live' ? undefined : <span>Team preview, not checked yet</span>}
+          badge={live ? undefined : <span>Team preview, not checked yet</span>}
           below={(c) => (
             <Link href={`${ANATOMY_PATH}?show=${c.id}`} className={chip}>
               <Bone className="h-3 w-3" /> See it in 3D
             </Link>
           )}
+          voice={state.signedIn ? (c) => ({ structureId: c.id }) : undefined}
           onMark={async (c, knew) => {
             if (state.signedIn) await mark({ structureId: c.id, knew })
             return { mastery: knew ? (c.mastery === 'mastered' ? 'mastered' : 'familiar') : 'learning' }

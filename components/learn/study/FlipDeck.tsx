@@ -7,14 +7,16 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useAction } from 'convex/react'
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion'
 import { toast } from 'sonner'
-import { Check, Flame, RotateCcw, Volume2 } from '@/components/icons'
+import { Check, Flame, Loader2, Pause, RotateCcw, Volume2 } from '@/components/icons'
 import { errorMessage } from '@/components/partners/portal/shared'
 import type { Mastery } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
 import { displayFont } from '../shared'
-import { canReadAloud, readAloud, stopReading, tick } from './play'
+import { playVoice, stopVoice, tick } from './play'
+import { readCardRef, type ReadFrom } from './studyApi'
 
 export type PlayCard = { id: string; front: string; back: string; scenario?: string | null; tag?: string | null; mastery: Mastery }
 type Seen = 'knew' | 'missed'
@@ -23,6 +25,7 @@ export function FlipDeck<C extends PlayCard>({
   cards,
   badge,
   below,
+  voice,
   onMark,
   onFinish,
   keys = true,
@@ -32,6 +35,8 @@ export function FlipDeck<C extends PlayCard>({
   badge?: ReactNode
   /** Under the answer: a link back to the lesson, say */
   below?: (card: C) => ReactNode
+  /** Which card to read out (left out: no speaker button) */
+  voice?: (card: C) => ReadFrom
   onMark: (card: C, knew: boolean) => Promise<{ mastery: Mastery }>
   onFinish: (results: Map<string, Mastery>) => void
   /** Space and arrow keys (off when the deck is one part of a page) */
@@ -57,17 +62,19 @@ export function FlipDeck<C extends PlayCard>({
   const card = queue[at]
   const finish = useRef(onFinish)
   finish.current = onFinish
-  const [voice, setVoice] = useState(false)
-  useEffect(() => {
-    setVoice(canReadAloud())
-    return () => void stopReading()
+  const findVoice = useAction(readCardRef)
+  const [reading, setReading] = useState<{ side: 'front' | 'back'; on: boolean } | null>(null)
+  const quiet = useCallback(() => {
+    stopVoice()
+    setReading(null)
   }, [])
+  useEffect(() => stopVoice, [])
 
   const answer = useCallback(
     async (right: boolean) => {
       if (!card || moving.current) return
       moving.current = true
-      stopReading()
+      quiet()
       tick(right ? 'good' : 'miss')
       const again = missed.current.has(card.id)
       const back = !right && !again
@@ -91,13 +98,13 @@ export function FlipDeck<C extends PlayCard>({
       moving.current = false
       if (at + 1 >= queue.length + (back ? 1 : 0)) finish.current(results.current)
     },
-    [at, card, onMark, queue.length, reduce, x]
+    [at, card, onMark, queue.length, quiet, reduce, x]
   )
   const turn = useCallback(() => {
     tick()
-    stopReading()
+    quiet()
     setTurned((t) => !t)
-  }, [])
+  }, [quiet])
 
   useEffect(() => {
     if (!keys) return
@@ -117,17 +124,28 @@ export function FlipDeck<C extends PlayCard>({
   const second = missed.current.has(card.id)
   const face = 'absolute inset-0 flex flex-col rounded-[2rem] p-6 shadow-lift [backface-visibility:hidden] [-webkit-backface-visibility:hidden] sm:p-8'
   const extra = below?.(card)
-  const read = (text: string) => (
+  const readOut = (side: 'front' | 'back') => {
+    if (reading?.side === side) return quiet()
+    const mine = { side, on: false }
+    setReading(mine)
+    playVoice(
+      () => findVoice({ from: voice!(card), side }).then((r) => r.url),
+      () => setReading((r) => (r === mine ? { ...mine, on: true } : r))
+    )
+      .catch((err) => toast.error(errorMessage(err, 'The voice didn’t come through. Try again.')))
+      .finally(() => setReading((r) => (r?.side === side ? null : r)))
+  }
+  const read = (side: 'front' | 'back') => (
     <button
       type="button"
       onClick={(e) => {
         e.stopPropagation()
-        readAloud(text)
+        readOut(side)
       }}
-      aria-label="Read it out"
+      aria-label={reading?.side === side ? 'Stop reading' : 'Read it out'}
       className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full opacity-60 transition hover:opacity-100 active:scale-90"
     >
-      <Volume2 className="h-4 w-4" />
+      {reading?.side !== side ? <Volume2 className="h-4 w-4" /> : reading.on ? <Pause className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
     </button>
   )
 
@@ -202,7 +220,7 @@ export function FlipDeck<C extends PlayCard>({
             <div className={cn(face, 'learn-raise bg-white text-rh-ink', turned && 'pointer-events-none')} aria-hidden={turned}>
               <div className="flex shrink-0 items-start justify-between gap-3">
                 <span className="rounded-full bg-rh-ink/[0.06] px-3 py-1.5 text-xs font-semibold text-rh-ink/65">{second ? 'One more look' : card.scenario ? 'Case' : (card.tag ?? 'Question')}</span>
-                {voice && read(`${card.scenario ?? ''} ${card.front}`)}
+                {voice && read('front')}
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-3">
                 <div className="my-auto">
@@ -218,7 +236,7 @@ export function FlipDeck<C extends PlayCard>({
             <div className={cn(face, 'bg-[#cff5cc] text-[rgb(11_19_18)] [transform:rotateY(180deg)]', !turned && 'pointer-events-none')} aria-hidden={!turned}>
               <div className="flex shrink-0 items-start justify-between gap-3">
                 <p className="line-clamp-2 text-sm leading-5 opacity-60">{card.front}</p>
-                {voice && read(card.back)}
+                {voice && read('back')}
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-3">
                 <p className="my-auto whitespace-pre-line text-[22px] font-medium leading-8 sm:text-[26px] sm:leading-10">{card.back}</p>

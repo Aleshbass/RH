@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The 3D leg itself: loads the model, colours it, and handles tapping, turning, peeling, spreading
+ * One area of the 3D body: loads the model, colours it, and handles tapping, turning, peeling, spreading
  * and moving the camera. Loaded only in the browser (AnatomyExplorer.tsx uses next/dynamic).
  * It draws only when something changes, to spare phone batteries.
  */
@@ -12,29 +12,53 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { ANATOMY_KINDS, STRUCTURES, VEIN_COLOR, type AnatomyRegion } from '@/lib/learn/anatomy'
+import { ANATOMY_AREAS, ANATOMY_KINDS, EXTRA_ON, STRUCTURES, VEIN_COLOR, type AnatomyArea, type AnatomyRegion } from '@/lib/learn/anatomy'
 
-const BASE_URL = '/models/anatomy/leg-base.v1.glb'
-/** Ligaments, menisci and nerves: off unless set, for licence reasons (lib/learn/anatomy.ts) */
-const EXTRA_URL = process.env.NEXT_PUBLIC_ANATOMY_EXTRA_URL || ''
+export const baseUrl = (area: AnatomyArea) => `/models/anatomy/${area}-base.v1.glb`
+/** Ligaments, nerves and some muscles, from Z-Anatomy (lib/learn/anatomy.ts) */
+const extraUrl = (area: AnatomyArea) => `/models/anatomy/${area}-extra.v1.glb`
 
-export type AnatomyView = 'front' | 'back' | 'outer' | 'inner' | 'sole'
+export type AnatomyView = 'front' | 'back' | 'outer' | 'inner' | 'left' | 'sole'
 export type Tone = 'normal' | 'on' | 'faded' | 'right' | 'wrong' | 'hidden'
 
 const VIEW: Record<AnatomyView, [number, number, number]> = {
   front: [0, 0.12, 1],
   back: [0, 0.12, -1],
-  // The right leg: its outer side faces -x
+  // The body's right side, and the outer side of a right limb, face -x
   outer: [-1, 0.12, 0.05],
   inner: [1, 0.12, 0.05],
+  left: [1, 0.12, 0.05],
   sole: [0, -1, 0.25],
 }
 /** Kept clear for the buttons over the model (pixels) */
 const TOP = 96
 const BOTTOM = 60
-/** Where each region sits (metres, the model's own space) and how much of the leg it covers. */
-const REGION: Record<AnatomyRegion | 'all', { at: [number, number, number]; size: number }> = {
-  all: { at: [-0.01, 0.585, 0], size: 1.19 },
+/** Where each region sits (metres, the model's own space) how tall it is, and how wide if that matters more. */
+type Place = { at: [number, number, number]; size: number; wide?: number }
+const WHOLE: Record<AnatomyArea, Place> = {
+  leg: { at: [-0.01, 0.585, 0], size: 1.19 },
+  spine: { at: [0.08, 1.14, 0], size: 0.66, wide: 0.3 },
+  shoulder: { at: [-0.03, 1.27, 0], size: 0.5, wide: 0.3 },
+  arm: { at: [-0.17, 0.95, 0.03], size: 0.58, wide: 0.2 },
+  head: { at: [0.06, 1.5, 0], size: 0.44, wide: 0.24 },
+}
+const REGION: Record<AnatomyRegion, Place> = {
+  ribs: { at: [0.08, 1.25, 0.02], size: 0.43, wide: 0.29 },
+  'low-back': { at: [0.08, 1.04, -0.02], size: 0.3, wide: 0.24 },
+  belly: { at: [0.08, 1.05, 0.03], size: 0.38, wide: 0.28 },
+  pelvis: { at: [0.08, 0.9, -0.01], size: 0.24, wide: 0.28 },
+  shoulder: { at: [-0.07, 1.36, -0.01], size: 0.22, wide: 0.24 },
+  'shoulder-blade': { at: [-0.02, 1.33, -0.05], size: 0.28, wide: 0.24 },
+  chest: { at: [0, 1.29, 0.04], size: 0.3, wide: 0.24 },
+  'upper-arm': { at: [-0.11, 1.24, -0.02], size: 0.38, wide: 0.2 },
+  elbow: { at: [-0.14, 1.08, -0.01], size: 0.17, wide: 0.14 },
+  forearm: { at: [-0.16, 1.0, 0.02], size: 0.34, wide: 0.18 },
+  wrist: { at: [-0.17, 0.9, 0.04], size: 0.13, wide: 0.12 },
+  hand: { at: [-0.19, 0.81, 0.07], size: 0.21, wide: 0.17 },
+  neck: { at: [0.06, 1.44, -0.01], size: 0.25, wide: 0.22 },
+  throat: { at: [0.07, 1.46, 0.02], size: 0.2, wide: 0.16 },
+  face: { at: [0.08, 1.55, 0.05], size: 0.18, wide: 0.17 },
+  skull: { at: [0.08, 1.61, 0], size: 0.23, wide: 0.2 },
   hip: { at: [0, 0.89, -0.02], size: 0.36 },
   thigh: { at: [-0.01, 0.66, 0], size: 0.52 },
   knee: { at: [0.01, 0.44, 0], size: 0.24 },
@@ -64,10 +88,20 @@ function loadPack(url: string): Promise<THREE.Mesh[]> {
   return found
 }
 
+/** The line down the middle of each area, by height: parts spread out from it. */
+const AXIS: Record<AnatomyArea, (y: number) => [number, number]> = {
+  leg: () => [-0.005, -0.005],
+  spine: () => [0.08, 0],
+  head: () => [0.08, 0],
+  shoulder: () => [-0.04, -0.01],
+  // The forearm runs out and forwards on its way down
+  arm: (y) => [-0.14 - (1.08 - y) * 0.18, -0.03 + (1.08 - y) * 0.36],
+}
+
 type Part = { id: string; geometry: THREE.BufferGeometry; color: string; away: THREE.Vector3; centre: THREE.Vector3 }
 
-/** The meshes that belong to a known structure, with the way each moves when the leg is spread. */
-function partsOf(meshes: THREE.Mesh[]): Part[] {
+/** The meshes that belong to a known structure, with the way each moves when they're spread. */
+function partsOf(meshes: THREE.Mesh[], area: AnatomyArea): Part[] {
   const out: Part[] = []
   for (const mesh of meshes) {
     const s = STRUCTURES.find((x) => x.id === mesh.name || x.id === mesh.parent?.name)
@@ -76,12 +110,13 @@ function partsOf(meshes: THREE.Mesh[]): Part[] {
     geometry.computeBoundingBox()
     geometry.computeBoundingSphere()
     const centre = geometry.boundingBox!.getCenter(new THREE.Vector3())
-    // Out from the leg's own line, a little further for the outer layers
-    const line = new THREE.Vector3(-0.005, centre.y, -0.005)
+    // Out from the area's own line, a little further for the outer layers
+    const [x, z] = AXIS[area](centre.y)
+    const line = new THREE.Vector3(x, centre.y, z)
     const away = centre.clone().sub(line)
-    away.y = centre.y < 0.1 ? -0.02 : 0
+    away.y = area === 'leg' && centre.y < 0.1 ? -0.02 : 0
     away.multiplyScalar(s.layer === 0 ? 0.35 : 2.4 - s.layer * 0.35)
-    const color = s.id.endsWith('vein') ? VEIN_COLOR : s.id === 'achilles-tendon' || s.id === 'iliotibial-tract' || s.id === 'interosseous-membrane' ? '#d8cdb6' : ANATOMY_KINDS.find((k) => k.id === s.kind)!.color
+    const color = s.id.endsWith('vein') || s.id === 'inferior-vena-cava' ? VEIN_COLOR : s.id === 'achilles-tendon' || s.id === 'iliotibial-tract' || s.id.endsWith('interosseous-membrane') ? '#d8cdb6' : ANATOMY_KINDS.find((k) => k.id === s.kind)!.color
     out.push({ id: s.id, geometry, color, away, centre })
   }
   return out
@@ -108,7 +143,7 @@ function PartMesh({ part, tone, spread, onPick }: { part: Part; tone: Tone; spre
       renderOrder={faded ? 1 : 0}
       position={[part.away.x * spread, part.away.y * spread, part.away.z * spread]}
       onClick={(e: ThreeEvent<MouseEvent>) => {
-        // A drag to turn the leg isn't a tap; and hidden or faded parts don't get in the way
+        // A drag to turn the model isn't a tap; and hidden or faded parts don't get in the way
         if (e.delta > 8 || tone === 'hidden' || faded) return
         e.stopPropagation()
         onPick(part.id)
@@ -117,7 +152,7 @@ function PartMesh({ part, tone, spread, onPick }: { part: Part; tone: Tone; spre
   )
 }
 
-function Rig({ region, view, near, focus, spread, nudge, label }: { region: AnatomyRegion | 'all'; view: AnatomyView; near: Part | null; focus: Part | null; spread: number; nudge: number; label: React.RefObject<HTMLDivElement | null> }) {
+function Rig({ area, region, view, near, focus, spread, nudge, label }: { area: AnatomyArea; region: AnatomyRegion | 'all'; view: AnatomyView; near: Part | null; focus: Part | null; spread: number; nudge: number; label: React.RefObject<HTMLDivElement | null> }) {
   const { camera, gl, invalidate, size } = useThree()
   const controls = useRef<OrbitControls | null>(null)
   const goal = useRef<{ target: THREE.Vector3; position: THREE.Vector3 } | null>(null)
@@ -145,7 +180,7 @@ function Rig({ region, view, near, focus, spread, nudge, label }: { region: Anat
   const moved = useRef(false)
   useEffect(() => {
     // One structure (a small one still keeps its neighbours in view), or the whole region
-    const place = near ? { at: near.centre.toArray(), size: Math.max(0.13, near.geometry.boundingSphere!.radius * 2.6) } : REGION[region]
+    const place: Place = near ? { at: near.centre.toArray(), size: Math.max(0.13, near.geometry.boundingSphere!.radius * 2.6) } : region === 'all' ? WHOLE[area] : REGION[region]
     const target = new THREE.Vector3(...place.at)
     const lens = camera as THREE.PerspectiveCamera
     const half = Math.tan(THREE.MathUtils.degToRad(lens.fov / 2))
@@ -153,7 +188,7 @@ function Rig({ region, view, near, focus, spread, nudge, label }: { region: Anat
     const clear = Math.max(120, size.height - TOP - BOTTOM)
     const tall = (place.size * (1 + spread * 0.25) * size.height) / clear
     // Fit the height, and the width on narrow phones
-    const distance = Math.max(tall / 2 / half, (Math.min(place.size, 0.34) * 0.62) / (half * (size.width / size.height))) * 1.08
+    const distance = Math.max(tall / 2 / half, (place.wide ? place.wide * 0.56 * (1 + spread * 0.25) : Math.min(place.size, 0.34) * 0.62) / (half * (size.width / size.height))) * 1.08
     if (view !== 'sole') target.y += ((TOP - BOTTOM) / 2 / size.height) * 2 * half * distance
     const position = target.clone().add(new THREE.Vector3(...VIEW[view]).normalize().multiplyScalar(distance))
     if (!moved.current) {
@@ -165,15 +200,20 @@ function Rig({ region, view, near, focus, spread, nudge, label }: { region: Anat
     invalidate()
     // Spreading alone doesn't take the camera away from where the learner put it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [region, view, near, nudge, size.width, size.height, camera, invalidate])
+  }, [area, region, view, near, nudge, size.width, size.height, camera, invalidate])
 
   const spot = useMemo(() => new THREE.Vector3(), [])
   useFrame(() => {
     const c = controls.current
     if (!c) return
     if (goal.current) {
+      // Swing around the model: a straight line from front to back would go through it
+      const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target))
+      const to = new THREE.Spherical().setFromVector3(goal.current.position.clone().sub(goal.current.target))
+      const turn = THREE.MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, Math.PI * 2) - Math.PI
+      from.set(THREE.MathUtils.lerp(from.radius, to.radius, 0.16), THREE.MathUtils.lerp(from.phi, to.phi, 0.16), from.theta + turn * 0.16)
       c.target.lerp(goal.current.target, 0.16)
-      camera.position.lerp(goal.current.position, 0.16)
+      camera.position.copy(c.target).add(new THREE.Vector3().setFromSpherical(from))
       if (camera.position.distanceTo(goal.current.position) < 0.004) goal.current = null
       invalidate()
     }
@@ -205,6 +245,7 @@ function Redraw({ on }: { on: unknown }) {
 }
 
 export default function AnatomyStage({
+  area,
   tones,
   region,
   view,
@@ -216,6 +257,7 @@ export default function AnatomyStage({
   onPick,
   onReady,
 }: {
+  area: AnatomyArea
   tones: Record<string, Tone>
   region: AnatomyRegion | 'all'
   view: AnatomyView
@@ -240,12 +282,12 @@ export default function AnatomyStage({
   useEffect(() => {
     let alive = true
     setFailed(false)
-    loadPack(BASE_URL)
+    loadPack(baseUrl(area))
       .then(async (base) => {
-        // The extra pack is a bonus: the leg still works without it
-        const extra = EXTRA_URL ? await loadPack(EXTRA_URL).catch(() => []) : []
+        // The extra pack is a bonus: the model still works without it
+        const extra = EXTRA_ON ? await loadPack(extraUrl(area)).catch(() => []) : []
         if (!alive) return
-        const list = partsOf([...base, ...extra])
+        const list = partsOf([...base, ...extra], area)
         setParts(list)
         ready.current(list.map((p) => p.id))
       })
@@ -253,7 +295,7 @@ export default function AnatomyStage({
     return () => {
       alive = false
     }
-  }, [attempt])
+  }, [area, attempt])
 
   const focus = parts.find((p) => p.id === focusId) ?? null
   const near = parts.find((p) => p.id === nearId) ?? null
@@ -266,7 +308,7 @@ export default function AnatomyStage({
         {parts.map((p) => (
           <PartMesh key={p.id} part={p} tone={tones[p.id] ?? 'normal'} spread={spread} onPick={onPick} />
         ))}
-        <Rig region={region} view={view} near={near} focus={focus} spread={spread} nudge={nudge} label={label} />
+        <Rig area={area} region={region} view={view} near={near} focus={focus} spread={spread} nudge={nudge} label={label} />
         <Redraw on={tones} />
         <Redraw on={parts} />
       </Canvas>
@@ -285,7 +327,7 @@ export default function AnatomyStage({
           </button>
         </div>
       ) : (
-        parts.length === 0 && <p className="absolute inset-x-0 top-[40%] text-center text-sm text-white/60">Loading the leg (about half a megabyte)</p>
+        parts.length === 0 && <p className="absolute inset-x-0 top-[40%] text-center text-sm text-white/60">Loading the {ANATOMY_AREAS.find((a) => a.id === area)!.name} (about half a megabyte)</p>
       )}
     </div>
   )

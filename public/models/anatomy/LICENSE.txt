@@ -1,0 +1,15 @@
+3D anatomy models used in Rehabify Learn. Each file keeps the licence of its source.
+These licences cover the model files in this folder only, not the rest of this website or its code.
+
+*-base.v1.glb
+  BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution 4.0 International
+  https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html
+  https://creativecommons.org/licenses/by/4.0/
+  Changed by Rehabify: parts selected, joined, simplified and moved.
+
+*-extra.v1.glb
+  Z-Anatomy, https://www.z-anatomy.com/
+  Licensed under CC Attribution-ShareAlike 4.0 International
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Changed by Rehabify: parts selected, joined, simplified and fitted to BodyParts3D.
+  These changed files are shared under the same licence.

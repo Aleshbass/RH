@@ -23,18 +23,36 @@ export function celebrate(big = false) {
     .catch(() => undefined)
 }
 
-export const canReadAloud = () => typeof window !== 'undefined' && 'speechSynthesis' in window
+// A tiny silent WAV: playing it inside the tap lets the real recording start on iPhones
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='
+let player: HTMLAudioElement | null = null
+let turn = 0
 
-/** Reads text in the phone's own voice. Calling it again stops the last one. */
-export function readAloud(text: string) {
-  if (!canReadAloud()) return
-  window.speechSynthesis.cancel()
-  const line = new SpeechSynthesisUtterance(text)
-  line.lang = 'en-GB'
-  line.rate = 0.98
-  window.speechSynthesis.speak(line)
+/**
+ * Plays a recording that still has to be fetched. Call it inside the tap. Resolves when it ends, or
+ * when something else starts; rejects if it can't be fetched or played.
+ */
+export async function playVoice(find: () => Promise<string>, onStart: () => void) {
+  const mine = ++turn
+  const el = (player ??= new Audio())
+  el.onended = null
+  el.src = SILENT
+  void el.play().catch(() => undefined)
+  const url = await find()
+  if (mine !== turn) return
+  el.src = url
+  const over = new Promise<void>((done) => {
+    el.onended = () => done()
+    el.onpause = () => done()
+  })
+  await el.play()
+  onStart()
+  await over
 }
-export const stopReading = () => canReadAloud() && window.speechSynthesis.cancel()
+export function stopVoice() {
+  turn++
+  player?.pause()
+}
 
 /** Learn's pastels, with ink text on them in light and dark mode. */
 export const PASTEL = {

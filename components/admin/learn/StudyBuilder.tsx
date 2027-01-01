@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Admin › Learn › a course › Flashcards and recaps (Dec 2026). For each lesson: cards ("Draft with
+ * Admin › Learn › a course › Flashcards and podcasts (Dec 2026). For each lesson: cards ("Draft with
  * AI" writes them from the transcript; learners see only approved ones) and the audio recap (write
  * or draft the script, record it, listen, then put it live). Backend: convex/learnStudy.ts.
  */
@@ -55,10 +55,10 @@ export function StudyBuilder({ courseId }: { courseId: Id<'learnVideoCourses'> }
     <Panel
       title={
         <span className="flex items-center gap-2">
-          Flashcards and recaps <NewTag since={STUDY_SINCE} />
+          Flashcards and podcasts <NewTag since={STUDY_SINCE} />
         </span>
       }
-      description="Learners see a card or recap only after someone here has checked and approved it."
+      description="Learners see a card or podcast only after someone here has checked and approved it."
     >
       <ul className="divide-y divide-neutral-200 border-t border-neutral-200 dark:divide-white/10 dark:border-white/10">
         {data.lessons.map((lesson) => {
@@ -94,8 +94,8 @@ export function StudyBuilder({ courseId }: { courseId: Id<'learnVideoCourses'> }
 }
 
 function recapLine({ recap }: Lesson) {
-  if (!recap) return 'no recap'
-  return { draft: 'recap script written', making: 'recording the recap', ready: 'recap to check', live: 'recap live', failed: 'recap recording failed' }[recap.status]
+  if (!recap) return 'no podcast'
+  return { draft: 'podcast script written', making: 'recording the podcast', ready: 'podcast to check', live: 'podcast live', failed: 'podcast recording failed' }[recap.status]
 }
 
 function Cards({ courseId, lesson, cards, onEdit }: { courseId: Id<'learnVideoCourses'>; lesson: Lesson; cards: AdminCard[]; onEdit: (d: Draft) => void }) {
@@ -235,7 +235,7 @@ function Recap({ lesson }: { lesson: Lesson }) {
     <section className="border-t border-neutral-200 pt-5 dark:border-white/10">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="mr-auto flex items-center gap-2 text-sm font-semibold text-rh-ink dark:text-white">
-          <Headphones className="h-4 w-4" /> Audio recap
+          <Headphones className="h-4 w-4" /> Podcast
         </h4>
         {recap?.status === 'live' && <StatusBadge tone="green">Live</StatusBadge>}
         {!text && (
@@ -245,7 +245,7 @@ function Recap({ lesson }: { lesson: Lesson }) {
         )}
       </div>
       <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-        Start each line with “{RECAP_HOSTS.a}:” or “{RECAP_HOSTS.b}:”. Changing the script takes a live recap down until you record it again.
+        Start each line with “{RECAP_HOSTS.a}:” or “{RECAP_HOSTS.b}:”. Changing the script takes a live podcast down until you record it again.
       </p>
       <textarea
         value={text}
@@ -253,7 +253,7 @@ function Recap({ lesson }: { lesson: Lesson }) {
         disabled={making}
         rows={text ? 12 : 4}
         placeholder={`${RECAP_HOSTS.a}: Today, one injury every physio sees…\n${RECAP_HOSTS.b}: …`}
-        aria-label={`Recap script for ${lesson.title}`}
+        aria-label={`Podcast script for ${lesson.title}`}
         className={cn(textareaFieldClass, 'mt-3')}
       />
       <p className={cn('mt-1 text-xs tabular-nums', chars > RECAP_MAX_CHARS ? 'text-red-600' : 'text-neutral-500 dark:text-neutral-400')}>
@@ -270,7 +270,7 @@ function Recap({ lesson }: { lesson: Lesson }) {
           recap && (
             <>
               {recorded && (
-                <Button className={primaryButtonClass} disabled={busy !== null} onClick={() => void run('live', () => setLive({ lessonId: lesson.id, live: recap.status !== 'live' }), recap.status === 'live' ? 'Recap taken down' : 'Recap is live')}>
+                <Button className={primaryButtonClass} disabled={busy !== null} onClick={() => void run('live', () => setLive({ lessonId: lesson.id, live: recap.status !== 'live' }), recap.status === 'live' ? 'Podcast taken down' : 'Podcast is live')}>
                   {recap.status === 'live' ? 'Take it down' : 'I’ve listened, put it live'}
                 </Button>
               )}

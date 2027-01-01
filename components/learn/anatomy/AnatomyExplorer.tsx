@@ -1,21 +1,22 @@
 'use client'
 
 /**
- * /anatomy: the right leg from hip to toes, full screen. Tap a structure to light it up with
+ * /anatomy: pick an area on the body (BodyMap.tsx), then see it full screen. Tap a structure to light it up with
  * everything else faded, read why it matters in clinic, peel the muscles off, spread the parts, or
  * play "Find it" and "Name it". Controls live in a sheet that pulls up over the model.
- * Hidden from students until an administrator turns it on, after the clinical check.
+ * Each area is hidden from students until an administrator turns it on, after the clinical check.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Info, Layers, MessageCircle, RotateCcw, Search, X } from '@/components/icons'
 import { errorMessage } from '@/components/partners/portal/shared'
-import { ANATOMY_CREDIT, ANATOMY_REGIONS, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
+import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, EXTRA_ON, inRegion, isArea, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyArea, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
 import { MASTERY } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
 import { displayFont, pillInk } from '../shared'
@@ -23,20 +24,21 @@ import { JoinPrompt, Sheet, Skeleton } from '../social/ui'
 import { AskChat } from '../study/AskChat'
 import { ANATOMY_PATH, cardsPath, setsApi, STUDY_PATH, studyAdminApi, studyApi, type AnatomyState } from '../study/studyApi'
 import type { AnatomyView, Tone } from './AnatomyStage'
+import { BodyMap } from './BodyMap'
 
 const AnatomyStage = dynamic(() => import('./AnatomyStage'), { ssr: false })
 
 type Mode = 'explore' | 'find' | 'name'
-const VIEWS: { id: AnatomyView; label: string }[] = [
-  { id: 'front', label: 'Front' },
-  { id: 'back', label: 'Back' },
-  { id: 'outer', label: 'Outer' },
-  { id: 'inner', label: 'Inner' },
-  { id: 'sole', label: 'Sole' },
-]
-const PEEL = ['Whole leg', 'Outer muscles off', 'More muscles off', 'Bones only']
+type View = { id: AnatomyView; label: string }
+const FRONT_BACK: View[] = [{ id: 'front', label: 'Front' }, { id: 'back', label: 'Back' }]
+const LIMB: View[] = [...FRONT_BACK, { id: 'outer', label: 'Outer' }, { id: 'inner', label: 'Inner' }]
+const TRUNK: View[] = [...FRONT_BACK, { id: 'outer', label: 'Right' }, { id: 'left', label: 'Left' }]
+const VIEWS: Record<AnatomyArea, View[]> = { leg: [...LIMB, { id: 'sole', label: 'Sole' }], shoulder: LIMB, arm: LIMB, spine: TRUNK, head: TRUNK }
+const PEEL = ['All on', 'Outer muscles off', 'More muscles off', 'Bones only']
 
 export function AnatomyExplorer() {
+  const params = useSearchParams()
+  const [about, setAbout] = useState(false)
   const state = useQuery(studyApi.anatomy, {})
   if (state === undefined) {
     return (
@@ -64,12 +66,25 @@ export function AnatomyExplorer() {
       </main>
     )
   }
-  return <Explorer state={state} />
+  // A link from a card (?show=talus) opens the first area it's in that this person can see
+  const can = (a: AnatomyArea) => state.team || state.areas.includes(a)
+  const wanted = params.get('area')
+  const shown = structureById(params.get('show'))
+  const area = isArea(wanted) ? wanted : shown ? areasOf(shown).find(can) : undefined
+  if (area && can(area)) return <Explorer key={area} area={area} show={shown?.id ?? null} state={state} />
+  return (
+    <>
+      <BodyMap state={state} onAbout={() => setAbout(true)} />
+      <About open={about} onClose={() => setAbout(false)} state={state} area={null} hasExtra={EXTRA_ON} />
+    </>
+  )
 }
 
 const chip = (on: boolean) => cn('h-11 shrink-0 rounded-full px-4 text-sm font-semibold transition', on ? 'bg-white text-[rgb(11_19_18)]' : 'bg-white/10 text-white/80 hover:bg-white/15')
 
-function Explorer({ state }: { state: AnatomyState }) {
+function Explorer({ area, show: first, state }: { area: AnatomyArea; show: string | null; state: AnatomyState }) {
+  const place = ANATOMY_AREAS.find((a) => a.id === area)!
+  const live = state.areas.includes(area)
   const [mode, setMode] = useState<Mode>('explore')
   const [region, setRegion] = useState<AnatomyRegion | 'all'>('all')
   const [view, setView] = useState<AnatomyView>('front')
@@ -77,7 +92,7 @@ function Explorer({ state }: { state: AnatomyState }) {
   const [peel, setPeel] = useState(0)
   const [spread, setSpread] = useState(0)
   const [picked, setPicked] = useState<string | null>(null)
-  // Chosen from the list: the camera goes to it (a tap on the leg leaves the camera alone)
+  // Chosen from the list: the camera goes to it (a tap on the model leaves the camera alone)
   const [near, setNear] = useState<string | null>(null)
   const [away, setAway] = useState<string[]>([])
   const [loaded, setLoaded] = useState<string[]>([])
@@ -86,15 +101,13 @@ function Explorer({ state }: { state: AnatomyState }) {
   const mark = useMutation(studyApi.markStructure)
 
   const all = useMemo(() => STRUCTURES.filter((s) => loaded.includes(s.id)), [loaded])
-  const here = useMemo(() => (region === 'all' ? all : all.filter((s) => s.region === region)), [all, region])
+  const here = useMemo(() => (region === 'all' ? all : all.filter((s) => inRegion(s, region))), [all, region])
   const chosen = structureById(picked)
-  // A link from a card (?show=talus) opens on that structure
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('show')
-    if (!id || !loaded.includes(id)) return
-    setPicked(id)
-    setNear(id)
-  }, [loaded])
+    if (!first || !loaded.includes(first)) return
+    setPicked(first)
+    setNear(first)
+  }, [first, loaded])
   const chooseRegion = (r: AnatomyRegion | 'all') => {
     setNear(null)
     setRegion(r)
@@ -115,8 +128,8 @@ function Explorer({ state }: { state: AnatomyState }) {
       setRound(r)
       if (!r) return
       last.current = [...last.current, r.target.id].slice(-Math.min(8, Math.max(0, here.length - 4)))
-      // Take off what's covering it, and turn the leg to the side it's on
-      setPeel(r.target.kind === 'bone' ? 3 : r.target.kind === 'muscle' ? r.target.layer - 1 : 2)
+      // Take off what's covering it, and turn the model to the side it's on
+      setPeel(r.target.layer === 0 ? 3 : r.target.kind === 'muscle' ? r.target.layer - 1 : 2)
       if (game === 'name') setNudge((n) => n + 1)
     },
     [here]
@@ -134,7 +147,7 @@ function Explorer({ state }: { state: AnatomyState }) {
   }
   useEffect(() => {
     if (mode !== 'explore' && loaded.length > 0) next(mode)
-    // A new game, or a new part of the leg: a fresh question
+    // A new game, or a new part of the body: a fresh question
   }, [mode, next, loaded.length])
 
   const answer = (id: string) => {
@@ -184,13 +197,13 @@ function Explorer({ state }: { state: AnatomyState }) {
 
   return (
     <main className="fixed inset-0 z-40 flex flex-col overflow-hidden learn-fixed-dark bg-[rgb(11_19_18)] text-white lg:flex-row">
-      <h1 className="sr-only">3D anatomy: right hip, leg and foot</h1>
+      <h1 className="sr-only">3D anatomy: {place.label}</h1>
       <div className="relative min-h-0 flex-1">
-        <AnatomyStage tones={tones} region={region} view={view} spread={spread} nudge={nudge} nearId={mode === 'name' ? (round?.target.id ?? null) : near} focusId={focusId} focusLabel={structureById(focusId)?.name ?? null} onPick={pick} onReady={setLoaded} />
+        <AnatomyStage area={area} tones={tones} region={region} view={view} spread={spread} nudge={nudge} nearId={mode === 'name' ? (round?.target.id ?? null) : near} focusId={focusId} focusLabel={structureById(focusId)?.name ?? null} onPick={pick} onReady={setLoaded} />
 
         <div className="pointer-events-none absolute inset-x-0 top-0 px-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
           <div className="flex items-center gap-2">
-            <Link href={STUDY_PATH} aria-label="Back to Study" className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[rgb(38_46_45)] hover:bg-[rgb(52_60_59)]">
+            <Link href={ANATOMY_PATH} aria-label="Back to the whole body" className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[rgb(38_46_45)] hover:bg-[rgb(52_60_59)]">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div className="pointer-events-auto mx-auto flex rounded-full bg-[rgb(38_46_45)] p-1" role="tablist" aria-label="What to do">
@@ -204,11 +217,11 @@ function Explorer({ state }: { state: AnatomyState }) {
               <Info className="h-4 w-4" />
             </button>
           </div>
-          {state.open === 'preview' && <p className="mt-2 text-center text-xs text-amber-200">Team preview. Students can’t see this until it’s checked.</p>}
+          {!live && <p className="mt-2 text-center text-xs text-amber-200">Team preview. Students can’t see this until it’s checked.</p>}
         </div>
 
-        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5 px-3" role="group" aria-label="Turn the leg">
-          {VIEWS.map((v) => (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5 px-3" role="group" aria-label="Turn the model">
+          {VIEWS[area].map((v) => (
             <button
               key={v.id}
               type="button"
@@ -247,6 +260,7 @@ function Explorer({ state }: { state: AnatomyState }) {
             />
           ) : (
             <Browse
+              area={area}
               list={here}
               open={open}
               region={region}
@@ -264,6 +278,7 @@ function Explorer({ state }: { state: AnatomyState }) {
           )
         ) : (
           <Game
+            area={area}
             mode={mode}
             round={round}
             guess={guess}
@@ -277,7 +292,7 @@ function Explorer({ state }: { state: AnatomyState }) {
           />
         )}
       </Panel>
-      <About open={about} onClose={() => setAbout(false)} state={state} hasExtra={all.some((s) => s.pack === 'extra')} />
+      <About open={about} onClose={() => setAbout(false)} state={state} area={area} hasExtra={all.some((s) => s.pack === 'extra')} />
     </main>
   )
 }
@@ -313,7 +328,7 @@ function Panel({ open, onOpen, children }: { open: boolean; onOpen: (open: boole
   )
 }
 
-function Regions({ region, onRegion }: { region: AnatomyRegion | 'all'; onRegion: (r: AnatomyRegion | 'all') => void }) {
+function Regions({ area, region, onRegion }: { area: AnatomyArea; region: AnatomyRegion | 'all'; onRegion: (r: AnatomyRegion | 'all') => void }) {
   const row = useRef<HTMLDivElement>(null)
   // Keep the chosen part in sight on a narrow phone
   useEffect(() => {
@@ -321,8 +336,8 @@ function Regions({ region, onRegion }: { region: AnatomyRegion | 'all'; onRegion
     if (row.current && on) row.current.scrollTo({ left: on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' })
   }, [region])
   return (
-    <div ref={row} className="relative flex shrink-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Part of the leg">
-      {[{ id: 'all' as const, label: 'All' }, ...ANATOMY_REGIONS].map((r) => (
+    <div ref={row} className="relative flex shrink-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Part of the body">
+      {[{ id: 'all' as const, label: 'All' }, ...ANATOMY_AREAS.find((a) => a.id === area)!.regions].map((r) => (
         <button key={r.id} type="button" aria-pressed={region === r.id} onClick={() => onRegion(r.id)} className={chip(region === r.id)}>
           {r.label}
         </button>
@@ -344,6 +359,7 @@ function Slider({ label, value, max, step, text, onChange }: { label: string; va
 }
 
 function Browse(p: {
+  area: AnatomyArea
   list: Structure[]
   open: boolean
   region: AnatomyRegion | 'all'
@@ -359,10 +375,10 @@ function Browse(p: {
   known: AnatomyState['known']
 }) {
   const [text, setText] = useState('')
-  const found = searchStructures(text.trim() ? STRUCTURES.filter((s) => p.list.includes(s) || p.region === 'all') : p.list, text)
+  const found = searchStructures(p.list, text)
   return (
     <>
-      <Regions region={p.region} onRegion={p.onRegion} />
+      <Regions area={p.area} region={p.region} onRegion={p.onRegion} />
       <div className="grid shrink-0 grid-cols-2 gap-5 px-5 pt-4">
         <Slider label="Peel" value={p.peel} max={3} step={1} text={PEEL[p.peel]} onChange={p.onPeel} />
         <Slider label="Spread" value={p.spread} max={1} step={0.05} text={p.spread === 0 ? 'Together' : 'Apart'} onChange={p.onSpread} />
@@ -395,7 +411,7 @@ function Browse(p: {
             </button>
           </li>
         ))}
-        {found.length === 0 && <li className="px-3 py-6 text-center text-sm text-white/55">Nothing by that name in this part of the leg.</li>}
+        {found.length === 0 && <li className="px-3 py-6 text-center text-sm text-white/55">Nothing by that name here.</li>}
       </ul>
     </>
   )
@@ -404,7 +420,6 @@ function Browse(p: {
 function Details({ s, open, canAsk, mastery, onOpen, onClose, onHide }: { s: Structure; open: boolean; canAsk: boolean; mastery?: string; onOpen: () => void; onClose: () => void; onHide: () => void }) {
   const ask = useAction(setsApi.askStructure)
   const [asking, setAsking] = useState(false)
-  const area = ANATOMY_REGIONS.find((r) => r.id === s.region)?.label.toLowerCase()
   return (
     <div className="flex min-h-0 flex-1 flex-col px-5">
       <div className="flex items-start gap-3">
@@ -423,7 +438,7 @@ function Details({ s, open, canAsk, mastery, onOpen, onClose, onHide }: { s: Str
         <AskChat
           dark
           className="flex-1 pt-4"
-          starters={[`What does it do when someone walks?`, 'How would I test it in clinic?', 'How do I remember this for an exam?']}
+          starters={[`Why does it matter in clinic?`, 'How would I test it in clinic?', 'How do I remember this for an exam?']}
           placeholder="Ask about this part"
           note="The tutor can be wrong. For studying only, never for a real patient."
           onAsk={(question, history) => ask({ structureId: s.id, question, history })}
@@ -465,7 +480,7 @@ function Details({ s, open, canAsk, mastery, onOpen, onClose, onHide }: { s: Str
           </button>
         )}
         <Link href={cardsPath({ area: s.region })} className="flex h-12 items-center justify-center gap-2 rounded-full bg-[#cff5cc] text-sm font-semibold text-[rgb(11_19_18)] transition active:scale-95">
-          <Layers className="h-4 w-4" /> Study the {area}
+          <Layers className="h-4 w-4" /> Flashcards
         </Link>
       </div>
     </div>
@@ -473,6 +488,7 @@ function Details({ s, open, canAsk, mastery, onOpen, onClose, onHide }: { s: Str
 }
 
 function Game(p: {
+  area: AnatomyArea
   mode: 'find' | 'name'
   round: Round | null
   guess: string | null
@@ -488,7 +504,7 @@ function Game(p: {
   const right = guess !== null && guess === round?.target.id
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {!guess && <Regions region={p.region} onRegion={p.onRegion} />}
+      {!guess && <Regions area={p.area} region={p.region} onRegion={p.onRegion} />}
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3" aria-live="polite">
         {!round ? (
           <p className="py-6 text-center text-sm text-white/60">Loading</p>
@@ -503,7 +519,7 @@ function Game(p: {
           </>
         ) : p.mode === 'find' ? (
           <>
-            <p className="text-sm text-white/55">Tap it on the leg</p>
+            <p className="text-sm text-white/55">Tap it on the model</p>
             <p className={cn('mt-1 text-[28px] leading-9 tracking-tight', displayFont)}>{round.target.name}</p>
           </>
         ) : (
@@ -535,15 +551,15 @@ function Game(p: {
   )
 }
 
-function About({ open, onClose, state, hasExtra }: { open: boolean; onClose: () => void; state: AnatomyState; hasExtra: boolean }) {
+function About({ open, onClose, state, area, hasExtra }: { open: boolean; onClose: () => void; state: AnatomyState; area: AnatomyArea | null; hasExtra: boolean }) {
   const setLive = useMutation(studyAdminApi.setAnatomyLive)
   const [sure, setSure] = useState(false)
   const credits = hasExtra ? [ANATOMY_CREDIT.base, ANATOMY_CREDIT.extra] : [ANATOMY_CREDIT.base]
-  const live = state.open === 'live'
+  const live = area !== null && state.areas.includes(area)
   return (
     <Sheet open={open} onClose={onClose} title="About this model">
       <div className="space-y-5 text-[15px] leading-6 text-rh-ink/75">
-        <p>One right leg, from the hip to the toes. Real people vary, so use it to learn where things are, not to measure or diagnose.</p>
+        <p>One adult body in five areas, with the muscles of the right side. Real people vary, so use it to learn where things are, not to measure or diagnose.</p>
         <div>
           <h3 className="text-[15px] font-semibold text-rh-ink">Source and credits</h3>
           {credits.map((c) => (
@@ -558,20 +574,20 @@ function About({ open, onClose, state, hasExtra }: { open: boolean; onClose: () 
               </a>
             </p>
           ))}
-          <p className="mt-2">Changed by Rehabify: right leg only, simplified, joined, recoloured{hasExtra ? ' and fitted together' : ''}.</p>
+          <p className="mt-2">Changed by Rehabify: right side only for the limbs and muscles, simplified, joined, recoloured{hasExtra ? ' and fitted together. Our changed Z-Anatomy files are free to reuse on the same licence' : ''}.</p>
         </div>
-        {state.canPublish && (
+        {state.canPublish && area && (
           <div className="rounded-3xl bg-rh-cream p-5">
-            <h3 className="text-[15px] font-semibold text-rh-ink">{live ? 'Students can see this' : 'Only the team can see this'}</h3>
+            <h3 className="text-[15px] font-semibold text-rh-ink">{ANATOMY_AREAS.find((a) => a.id === area)!.label}: {live ? 'students can see this' : 'only the team can see this'}</h3>
             <p className="mt-1 text-sm leading-5">
-              {live ? 'Hide it again if something needs correcting.' : `Open it once the clinical lead has checked every name, attachment and clinical note.${hasExtra ? ' The ligaments and nerves also need their licence settled first.' : ''}`}
+              {live ? 'Hide it again if something needs correcting.' : 'Open it once the clinical lead has checked every name, attachment and clinical note.'}
             </p>
             <button
               type="button"
               onClick={() => {
                 if (!sure) return setSure(true)
                 setSure(false)
-                setLive({ live: !live }).catch((err) => toast.error(errorMessage(err, 'That didn’t save. Try again.')))
+                setLive({ live: !live, area }).catch((err) => toast.error(errorMessage(err, 'That didn’t save. Try again.')))
               }}
               className={cn(pillInk, 'mt-4 h-11 px-5')}
             >

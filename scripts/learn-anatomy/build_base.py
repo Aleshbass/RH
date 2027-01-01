@@ -1,29 +1,31 @@
-"""Builds public/models/anatomy/leg-base.v1.glb from BodyParts3D 4.0 (CC BY 4.0).
+"""Builds public/models/anatomy/<area>-base.v1.glb from BodyParts3D 4.0 (CC BY 4.0).
 
-  blender -b --factory-startup --python build_base.py -- <folder of FJ*.obj> <out.glb>
+  blender -b --factory-startup --python build_base.py -- <folder of FJ*.obj> <out.glb> <leg|spine|shoulder|arm|head>
 
-Joins each structure's parts, welds and simplifies them, moves the leg so the sole is near the
-floor, and writes one Draco mesh per structure, named after its id in lib/learn/anatomy.ts.
+Joins each structure's parts (parts.json), welds and simplifies them, moves the body so the sole is
+near the floor (every area shares one space), and writes one Draco mesh per structure, named after its id in lib/learn/anatomy.ts.
 Source (142 MB): https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip
 """
 import json, os, sys
 import bpy, bmesh
 import numpy as np
 
-src, out = sys.argv[sys.argv.index('--') + 1:][:2]
+src, out, area = sys.argv[sys.argv.index('--') + 1:][:3]
 here = os.path.dirname(os.path.abspath(__file__))
 OFFSET = (80.0, 80.0, 72.0)  # mm; build_extra.py uses the same
 MAX = {'iliotibial-tract': 2600, 'sacrum': 2600, 'interosseous-membrane': 1200, 'phalanges': 3400}
 
 
-def limit(name):
+def limit(name, parts=1):
+    if area != 'leg' and parts > 2:
+        return min(9000, 1100 * parts)  # ribs, vertebrae, fingers: several shapes in one
     return MAX.get(name, 1300 if any(w in name for w in ('artery', 'arteries', 'vein')) else 2400)
 
 
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 total = 0
-for name, parts in json.load(open(os.path.join(here, 'base.json'))).items():
+for name, parts in json.load(open(os.path.join(here, 'parts.json')))[area].items():
     verts, faces = [], []
     for part in parts:
         base = len(verts)
@@ -45,9 +47,10 @@ for name, parts in json.load(open(os.path.join(here, 'base.json'))).items():
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     count = len(mesh.polygons)
-    if count > limit(name):
+    most = limit(name, len(parts))
+    if count > most:
         mod = obj.modifiers.new('d', 'DECIMATE')
-        mod.ratio = limit(name) / count
+        mod.ratio = most / count
         obj.data = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         obj.modifiers.clear()
         obj.data.name = name
@@ -88,7 +91,8 @@ def patellar_ligament():
     print('BUILT patellar ligament', tip, bump)
 
 
-patellar_ligament()
+if area == 'leg':
+    patellar_ligament()
 bpy.ops.export_scene.gltf(
     filepath=out, export_format='GLB', export_materials='NONE', export_texcoords=False, export_animations=False,
     export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,

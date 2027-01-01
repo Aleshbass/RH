@@ -53,7 +53,7 @@ export function StudyHome() {
       ) : home === null ? (
         <div className="mt-6">
           <JoinPrompt signedIn={false} returnTo={STUDY_PATH}>
-            Sign in to plan for your exam, and to turn your own notes into cards, a quiz and an audio recap.
+            Sign in to plan for your exam, and to turn your own notes into cards, a quiz and a podcast.
           </JoinPrompt>
         </div>
       ) : (
@@ -210,7 +210,7 @@ function OwnNotes({ sets }: { sets: MySet[] }) {
       <h2 className={cn('flex items-center gap-2 text-[28px] leading-8 tracking-tight text-rh-ink', displayFont)}>
         Bring your own notes <NewTag since={STUDY_SINCE} />
       </h2>
-      <p className="mt-1.5 text-[15px] leading-6 text-rh-ink/60">Get cards, a quiz, short notes, an audio recap and a tutor.</p>
+      <p className="mt-1.5 text-[15px] leading-6 text-rh-ink/60">Get cards, a quiz, short notes, a podcast and a tutor.</p>
       <div className="mt-4 grid grid-cols-3 gap-2.5">
         {WAYS.map(({ id, label, hint, icon: Icon, tone }) => (
           <motion.div key={id} whileTap={reduce ? undefined : { scale: 0.95 }} whileHover={reduce ? undefined : { y: -4, rotate: -1 }}>
@@ -258,11 +258,11 @@ function Rest({ home, sets }: { home: Home; sets: MySet[] }) {
       <OwnNotes sets={sets} />
       {home.anatomy && (
         <Link href={ANATOMY_PATH} className="group relative mt-9 flex min-h-64 overflow-hidden rounded-[2.25rem] learn-fixed-dark bg-[#0b1312] p-6 text-white sm:p-8">
-          <Image src="/learn/anatomy-leg.webp" alt="" width={410} height={1640} className="pointer-events-none absolute -top-8 right-4 h-[230%] w-auto max-w-none rotate-6 transition-transform duration-700 ease-out group-hover:-translate-y-6 group-hover:rotate-3 sm:right-16" />
-          <span className="relative flex max-w-[58%] flex-col justify-between">
+          <Image src="/learn/body/all.webp" alt="" width={640} height={1600} className="pointer-events-none absolute -right-6 top-5 h-[250%] w-auto max-w-none transition-transform duration-700 ease-out group-hover:-translate-y-8 sm:right-8" />
+          <span className="relative flex max-w-[52%] flex-col justify-between">
             <span>
-              <span className={cn('block text-balance text-[32px] leading-9 tracking-tight sm:text-[42px] sm:leading-[2.9rem]', displayFont)}>The leg, in 3D</span>
-              <span className="mt-2 block text-[15px] leading-6 text-white/65">{home.anatomy === 'preview' ? 'Preview for the team. Students can’t see it yet.' : 'Turn it, peel it, then test yourself.'}</span>
+              <span className={cn('block text-balance text-[32px] leading-9 tracking-tight sm:text-[42px] sm:leading-[2.9rem]', displayFont)}>The body, in 3D</span>
+              <span className="mt-2 block text-[15px] leading-6 text-white/65">{home.anatomy === 'preview' ? 'Team preview for now.' : 'Turn it, peel it, then test yourself.'}</span>
             </span>
             <span className="mt-6 inline-flex h-12 w-fit items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#0b1312]">
               Open <ArrowRight className="h-4 w-4" />

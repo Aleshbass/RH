@@ -1,16 +1,15 @@
 'use client'
 
 /**
- * /study/set: one of the learner's own study sets. Cards, quiz, recap, notes and tutor in one row. Each
- * fills in as it's ready, so they can start on the cards while the rest is still being written.
+ * /study/set: one of the learner's own study sets. A lesson, cards, tests, podcast, notes and tutor in one
+ * row. Each fills in as it's ready, so they can start on the cards while the rest is still being written.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAction, useMutation, useQuery } from 'convex/react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
-import { ArrowRight, FileText, Headphones, Layers, ListChecks, Loader2, MessageCircle, MoreHorizontal, RotateCcw, Trash2 } from '@/components/icons'
+import { ArrowRight, FileText, GraduationCap, Headphones, Layers, ListChecks, Loader2, MessageCircle, MoreHorizontal, Trash2 } from '@/components/icons'
 import { errorMessage } from '@/components/partners/portal/shared'
 import type { Mastery } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
@@ -19,14 +18,16 @@ import { Sheet, Skeleton } from '../social/ui'
 import { AskChat } from './AskChat'
 import { Done } from './CardSession'
 import { FlipDeck } from './FlipDeck'
-import { PASTEL, type Pastel } from './play'
-import { QuizRun } from './QuizRun'
+import { PASTEL } from './play'
 import { RecapPlayer } from './RecapPlayer'
+import { SetLesson } from './SetLesson'
+import { Making, Part } from './SetParts'
+import { SetTests } from './SetTests'
 import { StudyFrame } from './StudyFrame'
 import { StudyTabs, type StudyTab } from './StudyTabs'
 import { setsApi, STUDY_PATH, type StudySet } from './studyApi'
 
-type Tab = 'cards' | 'quiz' | 'listen' | 'notes' | 'ask'
+type Tab = 'learn' | 'cards' | 'test' | 'listen' | 'notes' | 'ask'
 
 export function SetSpace() {
   const id = useSearchParams().get('id') ?? ''
@@ -49,16 +50,22 @@ export function SetSpace() {
     )
   }
   const tabs: StudyTab<Tab>[] = [
+    { id: 'learn', label: 'Lesson', icon: GraduationCap, tone: 'lilac', busy: set.lesson.state === 'making' },
     { id: 'cards', label: 'Cards', icon: Layers, tone: 'mint', busy: set.cards.state === 'making' },
-    { id: 'quiz', label: 'Quiz', icon: ListChecks, tone: 'sky', busy: set.quiz.state === 'making' },
-    { id: 'listen', label: 'Listen', icon: Headphones, tone: 'butter', busy: set.recap?.state === 'making' },
+    { id: 'test', label: 'Test', icon: ListChecks, tone: 'sky', busy: [set.quiz, set.gaps, set.written].some((t) => t.state === 'making') },
+    { id: 'listen', label: 'Podcast', icon: Headphones, tone: 'butter', busy: set.recap?.state === 'making' },
     { id: 'notes', label: 'Notes', icon: FileText, tone: 'peach', busy: set.notes.state === 'making' },
     { id: 'ask', label: 'Ask', icon: MessageCircle, tone: 'lilac' },
   ]
+  const go = (t: Tab) => {
+    setOpened((o) => [...new Set([...o, tab, t])])
+    setTab(t)
+  }
   const fills = (t: Tab) => t === 'cards' || t === 'ask'
   const body: Record<Tab, ReactNode> = {
-    cards: <Part state={set.cards.state} part="cards" set={set}>{() => <SetCards set={set} onQuiz={() => setTab('quiz')} />}</Part>,
-    quiz: <Part state={set.quiz.state} part="quiz" set={set}>{() => <SetQuiz set={set} />}</Part>,
+    learn: <SetLesson set={set} onCards={() => go('cards')} />,
+    cards: <Part state={set.cards.state} part="cards" set={set}>{() => <SetCards set={set} onQuiz={() => go('test')} />}</Part>,
+    test: <SetTests set={set} />,
     listen: <SetRecap set={set} />,
     notes: <Part state={set.notes.state} part="notes" set={set}>{() => <SetNotes set={set} />}</Part>,
     ask: <SetAsk set={set} />,
@@ -78,10 +85,7 @@ export function SetSpace() {
           label="Ways to study"
           tabs={tabs}
           value={tab}
-          onChange={(t) => {
-            setOpened((o) => [...new Set([...o, tab, t])])
-            setTab(t)
-          }}
+          onChange={go}
           className="-mx-4 shrink-0 px-4 sm:mx-auto"
         />
         {/* An opened tab stays put: the recap plays on while they read the notes */}
@@ -96,76 +100,6 @@ export function SetSpace() {
       </div>
       <SetMenu key={String(menu)} set={set} open={menu} onClose={() => setMenu(false)} />
     </StudyFrame>
-  )
-}
-
-const STEPS = { cards: ['Reading your notes', 'Picking out what matters', 'Writing your cards'], quiz: ['Reading your notes', 'Writing questions', 'Checking every answer'], notes: ['Reading your notes', 'Finding the main ideas', 'Writing it up'], listen: ['Reading your notes', 'Writing the conversation', 'Recording Ada and Tobi'] }
-
-/** Cards shuffling while the AI works, with what it's doing. */
-function Making({ kind }: { kind: keyof typeof STEPS }) {
-  const reduce = useReducedMotion()
-  const [step, setStep] = useState(0)
-  useEffect(() => {
-    const t = window.setInterval(() => setStep((s) => Math.min(STEPS[kind].length - 1, s + 1)), kind === 'listen' ? 14_000 : 4500)
-    return () => window.clearInterval(t)
-  }, [kind])
-  const tones: Pastel[] = ['sky', 'butter', 'mint']
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center py-10 text-center" role="status">
-      <div className="relative h-40 w-32" aria-hidden>
-        {tones.map((tone, i) => (
-          <motion.span
-            key={tone}
-            className={cn('absolute inset-0 rounded-3xl shadow-lift', PASTEL[tone])}
-            style={{ zIndex: i }}
-            animate={reduce ? { rotate: (i - 1) * 9 } : { x: [0, i % 2 ? 74 : -74, 0], rotate: [(i - 1) * 7, i % 2 ? 14 : -14, (i - 1) * 7], zIndex: [i, 3, (i + 2) % 3] }}
-            transition={reduce ? undefined : { duration: 1.8, repeat: Infinity, delay: i * 0.6, ease: [0.45, 0, 0.2, 1] }}
-          />
-        ))}
-      </div>
-      <AnimatePresence mode="wait">
-        <motion.p key={step} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className={cn('mt-9 text-[26px] leading-8 tracking-tight text-rh-ink', displayFont)}>
-          {STEPS[kind][step]}
-        </motion.p>
-      </AnimatePresence>
-      <p className="mt-2 text-sm text-rh-ink/55">{kind === 'listen' ? 'This takes a minute or two. Carry on with the cards.' : 'Try another tab. Each one opens as soon as it’s ready.'}</p>
-    </div>
-  )
-}
-
-function Part({ state, part, set, children }: { state: 'making' | 'ready' | 'failed'; part: 'cards' | 'quiz' | 'notes'; set: StudySet; children: () => ReactNode }) {
-  const retry = useMutation(setsApi.retry)
-  if (state === 'making') return <Making kind={part} />
-  if (state === 'failed') {
-    return (
-      <Problem
-        text={`We couldn’t make the ${part} from these notes.`}
-        onRetry={() => retry({ setId: set.id, part })}
-      />
-    )
-  }
-  return <>{children()}</>
-}
-
-function Problem({ text, onRetry }: { text: string; onRetry: () => Promise<unknown> }) {
-  const [busy, setBusy] = useState(false)
-  return (
-    <div className="m-auto max-w-sm text-center">
-      <p className="text-base leading-6 text-rh-ink/70">{text}</p>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true)
-          onRetry()
-            .catch((err) => toast.error(errorMessage(err, 'That didn’t work. Try again.')))
-            .finally(() => setBusy(false))
-        }}
-        className={cn(pillInk, 'mt-5 h-12 px-6')}
-      >
-        <RotateCcw className="h-4 w-4" /> Try again
-      </button>
-    </div>
   )
 }
 
@@ -205,27 +139,7 @@ function SetCards({ set, onQuiz }: { set: StudySet; onQuiz: () => void }) {
       </div>
     )
   }
-  return <FlipDeck key={round} cards={deck} onMark={(c, knew) => mark({ setId: set.id, cardId: c.id, knew })} onFinish={setResults} />
-}
-
-function SetQuiz({ set }: { set: StudySet }) {
-  const score = useMutation(setsApi.score)
-  const [round, setRound] = useState(0)
-  const items = useMemo(() => set.quiz.items.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options.map((text, at) => ({ at, text })) })), [set.quiz.items])
-  return (
-    <div className="pb-4">
-      <QuizRun
-        key={round}
-        items={items}
-        onAnswer={async (id) => {
-          const q = set.quiz.items.find((x) => x.id === id)!
-          return { answer: q.answer, why: q.why }
-        }}
-        onFinish={(right) => void score({ setId: set.id, right }).catch(() => undefined)}
-        onAgain={() => setRound((n) => n + 1)}
-      />
-    </div>
-  )
+  return <FlipDeck key={round} cards={deck} voice={(c) => ({ setId: set.id, itemId: c.id })} onMark={(c, knew) => mark({ setId: set.id, cardId: c.id, knew })} onFinish={setResults} />
 }
 
 function SetRecap({ set }: { set: StudySet }) {
@@ -250,7 +164,7 @@ function SetRecap({ set }: { set: StudySet }) {
       <p className={cn('mt-5 text-[30px] leading-9 tracking-tight', displayFont)}>{set.recap?.state === 'failed' ? 'That recording didn’t work' : 'Hear your notes as a conversation'}</p>
       <p className="mt-2 max-w-md text-[15px] leading-6 opacity-70">Ada and Tobi talk it through in about three minutes. Raise your hand and ask them anything on the way.</p>
       <button type="button" disabled={busy} onClick={() => void go()} className="mt-6 inline-flex h-14 items-center gap-2 rounded-full learn-fixed-dark bg-[rgb(11_19_18)] px-7 text-[15px] font-semibold text-white transition active:scale-95">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {set.recap?.state === 'failed' ? 'Try again' : 'Make my recap'}
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {set.recap?.state === 'failed' ? 'Try again' : 'Make my podcast'}
       </button>
     </div>
   )

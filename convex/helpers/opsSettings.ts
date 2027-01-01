@@ -24,7 +24,7 @@ export const OPS_KEYS = {
   careDisabled: "care_disabled",
   /** Escape hatch: true lets HMO staff change member data without two-step sign-in (helpers/careOrg.ts) */
   careHmo2faOff: "care_hmo_2fa_off",
-  /** Learn 3D anatomy shown to students (learnStudy.ts); off until the clinical lead has checked it */
+  /** Learn 3D anatomy areas shown to students (learnStudy.ts); each off until the clinical lead has checked it */
   learnAnatomyLive: "learn_anatomy_live",
 } as const;
 

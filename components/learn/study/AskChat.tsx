@@ -1,6 +1,6 @@
 'use client'
 
-/** A short tutor chat that lives on the screen only: their own notes, or one part of the 3D leg. */
+/** A short tutor chat that lives on the screen only: their own notes, or one part of the 3D body. */
 
 import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'

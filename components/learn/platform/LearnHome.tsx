@@ -45,6 +45,7 @@ import { TagBadge, useLearnerIdentity } from './identity'
 import { learnPath, learnSignUpHref, mainSiteUrl, MSK_PROGRAM_PATH, MY_LEARNING_PATH } from './learnApi'
 import { imagekitPhotoLoader, LEARN_PHOTOS, type LearnPhoto } from './media'
 import { LearnTogether } from '../social/LearnTogether'
+import { StudyBand } from '../study/StudyBand'
 import { SimsHomeBand } from '../sims/SimsHomeBand'
 import { LearnDashboard } from './LearnDashboard'
 
@@ -635,6 +636,7 @@ function VisitorHome({ initialCohort }: { initialCohort?: PublicCohort | null })
   return (
     <>
       <Hero />
+      <StudyBand />
       <LearnTogether />
       <CourseRow items={items} />
       <HowItWorks />

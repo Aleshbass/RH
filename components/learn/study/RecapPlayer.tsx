@@ -84,7 +84,7 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
   }, [turn, words, playing])
 
   const play = useCallback(() => {
-    void audio.current?.play().catch(() => setNote('The recap couldn’t play. Check your connection and try again.'))
+    void audio.current?.play().catch(() => setNote('The podcast couldn’t play. Check your connection and try again.'))
   }, [])
   const seek = (sec: number) => {
     if (!audio.current) return
@@ -182,7 +182,7 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
   }
 
   return (
-    <section className="overflow-hidden rounded-[1.75rem] learn-fixed-dark bg-[rgb(11_19_18)] text-white" aria-label="Audio recap">
+    <section className="overflow-hidden rounded-[1.75rem] learn-fixed-dark bg-[rgb(11_19_18)] text-white" aria-label="Podcast">
       <audio
         ref={audio}
         src={recap.url}
@@ -199,7 +199,7 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-              Listen to the recap
+              Listen to the podcast
             </h2>
             <p className="text-xs leading-4 text-white/55">
               {Math.max(1, Math.round(duration / 60))} min with {RECAP_HOSTS.a} and {RECAP_HOSTS.b}, our AI voices.{checked ? ' Checked by a physio.' : ''}
@@ -208,7 +208,7 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
           <a
             href={recap.url}
             download={`${recap.title}.mp3`}
-            aria-label="Download the recap"
+            aria-label="Download the podcast"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
           >
             <Download className="h-4 w-4" />
@@ -229,7 +229,7 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
               step={1}
               value={Math.min(time, duration)}
               onChange={(e) => seek(Number(e.target.value))}
-              aria-label="Position in the recap"
+              aria-label="Position in the podcast"
               aria-valuetext={`${formatStamp(time)} of ${formatStamp(duration)}`}
               className="mt-3 h-6 w-full cursor-pointer accent-rh-lime"
             />
@@ -367,7 +367,7 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
               </div>
             )}
             <button type="button" onClick={resume} className="mt-4 inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-white/70 hover:bg-white/10 hover:text-white">
-              {hand === 'answering' ? <Play className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />} {hand === 'answering' ? 'Carry on with the recap' : 'Never mind, carry on'}
+              {hand === 'answering' ? <Play className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />} {hand === 'answering' ? 'Carry on with the podcast' : 'Never mind, carry on'}
             </button>
           </div>
         )}
