@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import { StudyHome } from '@/components/learn/study/StudyHome'
 
 export const metadata: Metadata = {
@@ -8,5 +9,10 @@ export const metadata: Metadata = {
 }
 
 export default function LearnStudyPage() {
-  return <StudyHome />
+  // useSearchParams needs a boundary
+  return (
+    <Suspense fallback={null}>
+      <StudyHome />
+    </Suspense>
+  )
 }
