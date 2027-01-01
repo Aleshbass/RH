@@ -9,11 +9,11 @@ import { pageMetadata } from '@/lib/seo/utils'
 export const revalidate = 60
 
 const description =
-  'Learn with peers through clinical cases, video courses and live sessions, and earn verifiable certificates. For physiotherapy students, graduates and practising physios.'
+  'Turn your physiotherapy notes into flashcards, tests and podcasts, then practise on patients who answer back. Courses with certificates for students and physios.'
 
 // The root template adds the brand, so the title carries none of its own
 export const metadata: Metadata = pageMetadata({
-  title: 'Rehabify Learn: courses for physiotherapists',
+  title: 'Rehabify Learn: study physiotherapy, then treat the patient',
   description,
   path: learnUrl(),
 })

@@ -106,3 +106,11 @@ test('a streak counts back from today, or from yesterday until today is done', (
   assert.equal(streakOf(new Set([...days, '2027-01-10']), '2027-01-10'), 4)
   assert.equal(streakOf(days, '2027-01-11'), 0)
 })
+
+test('the amounts shown for each plan fit its AI allowance', async () => {
+  const { AI_CREDITS: c, FREE_CREDITS, FREE_MIX, FREE_EXAMPLE, LEARN_PLANS } = await import('../../lib/learn/plans.ts')
+  const cost = (m) => m.sets * c.set + m.podcasts * c.podcast + m.questions * c.ask
+  for (const p of Object.values(LEARN_PLANS)) assert.ok(cost(p.mix) <= p.credits, `${p.id}: ${cost(p.mix)} of ${p.credits}`)
+  assert.ok(cost(FREE_MIX) <= FREE_CREDITS)
+  assert.match(FREE_EXAMPLE, new RegExp(`${FREE_MIX.sets} study set, ${FREE_MIX.podcasts} podcast and ${FREE_MIX.questions} tutor`))
+})

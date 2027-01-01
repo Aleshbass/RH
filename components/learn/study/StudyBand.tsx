@@ -7,7 +7,6 @@ import { useQuery } from 'convex/react'
 import { ArrowRight, Flame, Loader2 } from '@/components/icons'
 import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
-import { learnSignUpHref } from '../platform/learnApi'
 import { displayFont, pillInk, pillLime } from '../shared'
 import { Skeleton } from '../social/ui'
 import { WAYS } from './MakeSet'
@@ -21,7 +20,7 @@ import { newSetPath, STUDY_PATH, STUDY_SINCE, studyApi } from './studyApi'
 /** Visitors: what studying here feels like. */
 export function StudyBand() {
   return (
-    <section id="study" className="scroll-mt-20 bg-learn-page px-4 py-16 sm:px-6 lg:py-24">
+    <section id="study" className="scroll-mt-20 bg-learn-page px-4 py-12 sm:px-6 lg:py-16">
       <div className="mx-auto max-w-7xl">
         <div className="max-w-2xl">
           <h2 className={cn('text-[30px] leading-[1.1] tracking-tight text-rh-ink sm:text-[40px]', displayFont)}>Your lecture notes, ready to revise</h2>
@@ -30,8 +29,8 @@ export function StudyBand() {
         <div className="mt-8">
           <StudyShow />
         </div>
-        <Link href={learnSignUpHref(STUDY_PATH)} className={cn(pillInk, 'mt-8 h-12 px-7 text-[15px]')}>
-          Start studying free <ArrowRight className="h-4 w-4" />
+        <Link href={STUDY_PATH} className={cn(pillInk, 'mt-8 h-12 px-7 text-[15px]')}>
+          Try an example set <ArrowRight className="h-4 w-4" />
         </Link>
         <SchoolsStrip className="mt-14" />
       </div>

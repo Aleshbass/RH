@@ -18,16 +18,17 @@ import { studyError as errorMessage } from '../plans/plansApi'
 import { addDays, MASTERY, MOCK_MINUTES, PLAN_MAX_DAYS, PLAN_MINUTES } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, pillInk, pillLime } from '../shared'
-import { JoinPrompt, Sheet, Skeleton } from '../social/ui'
+import { Sheet, Skeleton } from '../social/ui'
 import { examPath } from '../exams/examApi'
 import { JourneyCard } from '../journey/JourneyPage'
-import { AiLeft } from '../plans/PlansPage'
+import { AiLeft } from '../plans/AiLeft'
 import { plansApi } from '../plans/plansApi'
 import { learnPath } from '../platform/learnApi'
 import { WAYS } from './MakeSet'
 import { DOT, MasteryRow } from './MasteryRow'
 import { nextTask, TASK, useOpenTask } from './NextUp'
 import { celebrate, PASTEL, type Pastel } from './play'
+import { SampleSet } from './SampleSet'
 import { StudyRing } from './ScoreRing'
 import { ANATOMY_PATH, cardsPath, newSetPath, practicePath, setPath, setsApi, STUDY_PATH, STUDY_SINCE, studyApi, type MySet, type SetTab, type StudyHome as Home, type StudyPlan } from './studyApi'
 
@@ -38,6 +39,12 @@ export function StudyHome() {
   const home = useQuery(studyApi.home, {})
   const sets = useQuery(setsApi.mine, {})
   const [editing, setEditing] = useState(false)
+  if (home === null)
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 pb-20 pt-6 sm:px-6 sm:pt-12">
+        <SampleSet />
+      </main>
+    )
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-20 pt-6 sm:px-6 sm:pt-12">
       <div className="flex items-center justify-between gap-4">
@@ -53,12 +60,6 @@ export function StudyHome() {
           <Skeleton className="mt-6 h-64 rounded-[2rem]" />
           <Skeleton className="mt-4 h-28 rounded-3xl" />
         </>
-      ) : home === null ? (
-        <div className="mt-6">
-          <JoinPrompt signedIn={false} returnTo={STUDY_PATH}>
-            Sign in to plan for your exam, and to turn your own notes into cards, a quiz and a podcast.
-          </JoinPrompt>
-        </div>
       ) : (
         <>
           {home.plan ? <PlanCard plan={home.plan} home={home} onEdit={() => setEditing(true)} /> : <NoPlan home={home} onStart={() => setEditing(true)} />}

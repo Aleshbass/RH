@@ -523,7 +523,7 @@ function CourseForm({
           </>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Topic" htmlFor="vc-category" hint="Where it shows under Browse by topic on Learn.">
+            <Field label="Topic" htmlFor="vc-category" hint="Topics show on Learn once two or more have courses.">
               <select id="vc-category" value={category} onChange={(e) => setCategory(e.target.value)} className={fieldClass}>
                 <option value="">No topic</option>
                 {COURSE_CATEGORIES.map((c) => (

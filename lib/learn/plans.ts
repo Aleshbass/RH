@@ -9,6 +9,8 @@ export const PLAN_IDS = ['pro', 'starter', 'exam'] as const
 export type PlanId = (typeof PLAN_IDS)[number]
 export const isPlanId = (id: unknown): id is PlanId => PLAN_IDS.includes(id as PlanId)
 
+export type Mix = { sets: number; podcasts: number; questions: number }
+
 export type LearnPlan = {
   id: PlanId
   name: string
@@ -18,7 +20,8 @@ export type LearnPlan = {
   /** After the price */
   per: string
   line: string
-  points: string[]
+  /** What the credits come to, as one example mix (checked in tests/learn-study) */
+  mix: Mix
 }
 
 export const LEARN_PLANS: Record<PlanId, LearnPlan> = {
@@ -30,7 +33,7 @@ export const LEARN_PLANS: Record<PlanId, LearnPlan> = {
     credits: 500,
     per: 'for a month',
     line: 'For a whole month of lectures.',
-    points: ['About 12 study sets, 6 podcasts and 80 tutor questions', 'Every patient on the 3D body'],
+    mix: { sets: 12, podcasts: 6, questions: 80 },
   },
   starter: {
     id: 'starter',
@@ -40,7 +43,7 @@ export const LEARN_PLANS: Record<PlanId, LearnPlan> = {
     credits: 125,
     per: 'for a month',
     line: 'For learning on the 3D body.',
-    points: ['Every patient on the 3D body', 'About 3 study sets, 2 podcasts and 14 tutor questions'],
+    mix: { sets: 3, podcasts: 2, questions: 14 },
   },
   exam: {
     id: 'exam',
@@ -50,12 +53,13 @@ export const LEARN_PLANS: Record<PlanId, LearnPlan> = {
     credits: 160,
     per: 'for 7 days',
     line: 'For the week before your exam.',
-    points: ['About 5 study sets, 2 podcasts and 20 tutor questions', 'Every patient on the 3D body'],
+    mix: { sets: 5, podcasts: 2, questions: 20 },
   },
 }
 
 /** Everyone without a plan, each calendar month (Lagos). About ₦1,000 of AI at ₦1,500 to the dollar. */
 export const FREE_CREDITS = 65
+export const FREE_MIX: Mix = { sets: 1, podcasts: 1, questions: 10 }
 export const FREE_EXAMPLE = 'About 1 study set, 1 podcast and 10 tutor questions a month'
 
 /** What each thing uses. Studying what's already made is always free. */
@@ -81,6 +85,8 @@ export const readCredits = (chars: number) => Math.max(1, Math.ceil(chars * 0.00
 
 /** The error a screen turns into "See plans". */
 export const NEEDS_PLAN = 'learn_plan_needed'
+
+export const amount = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 export const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString('en-NG')}`
 

@@ -6,10 +6,10 @@ import { useMemo, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Search, SearchX, X } from '@/components/icons'
-import { categoryLabel, COURSE_CATEGORIES, isCourseCategory } from '@/lib/learn/catalog'
+import { categoryLabel, isCourseCategory } from '@/lib/learn/catalog'
 import { cn } from '@/lib/utils'
 import { displayFont, pillInk } from '../shared'
-import { CourseCard, CourseCardSkeleton, matchesQuery, useCatalog, type CatalogItem } from './catalog'
+import { CourseCard, CourseCardSkeleton, matchesQuery, useCatalog, useTopics, type CatalogItem } from './catalog'
 import { useLearnerIdentity } from './identity'
 import { learnPath, MY_LEARNING_PATH } from './learnApi'
 
@@ -69,6 +69,7 @@ export function CatalogPage() {
     )
   }, [items, category, type, q, sort])
 
+  const topics = useTopics()
   const heading = category ? categoryLabel(category) : type === 'live' ? 'Live programs' : type === 'free' ? 'Free courses' : 'All courses'
   const filtered = Boolean(q || category || type !== 'all')
 
@@ -98,8 +99,8 @@ export function CatalogPage() {
         </form>
       </div>
 
-      {/* Topics */}
-      <div className="-mx-4 mt-8 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+      {/* Topics that have courses */}
+      {topics.length > 0 && <div className="-mx-4 mt-8 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
         <div className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
           <button
             type="button"
@@ -111,7 +112,7 @@ export function CatalogPage() {
           >
             All topics
           </button>
-          {COURSE_CATEGORIES.map((c) => (
+          {topics.map((c) => (
             <button
               key={c.id}
               type="button"
@@ -125,7 +126,7 @@ export function CatalogPage() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Type + sort */}
       <div className="mt-6 flex flex-col gap-3 border-b border-rh-ink/[0.08] sm:flex-row sm:items-center sm:justify-between">

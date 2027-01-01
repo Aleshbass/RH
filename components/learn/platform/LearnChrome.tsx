@@ -37,10 +37,9 @@ import {
   UserCog,
   X,
 } from '@/components/icons'
-import { COURSE_CATEGORIES } from '@/lib/learn/catalog'
 import { cn } from '@/lib/utils'
 import { pillInk } from '../shared'
-import { CoverImage, matchesQuery, useCatalog } from './catalog'
+import { CoverImage, matchesQuery, useCatalog, useTopics } from './catalog'
 import { LearnerIdentityProvider, TagBadge, useLearnerIdentity } from './identity'
 import { ThemeSwitchRow, ThemeToggle } from './theme'
 import {
@@ -114,12 +113,20 @@ function useOutsideClose(open: boolean, close: () => void) {
   return ref
 }
 
+const BROWSE = [
+  { id: 'all', label: 'All courses', href: learnPath('/courses') },
+  { id: 'video', label: 'Video courses', href: `${learnPath('/courses')}?type=video` },
+  { id: 'live', label: 'Live programs', href: `${learnPath('/courses')}?type=live` },
+  { id: 'free', label: 'Free courses', href: `${learnPath('/courses')}?type=free` },
+]
+
 /**
  * Live course matches under a search field. Typing never leaves the page (owner 2026-11-13: tapping
  * search while watching a lesson must not navigate away); only picking a course or "See all" does.
  */
 function SearchResults({ q, onPick }: { q: string; onPick: () => void }) {
   const items = useCatalog()
+  const topics = useTopics()
   const term = q.trim()
   const matches = useMemo(() => (items && term ? items.filter((item) => matchesQuery(item, term)).slice(0, 6) : []), [items, term])
   const allHref = term ? `${learnPath('/courses')}?q=${encodeURIComponent(term)}` : learnPath('/courses')
@@ -127,12 +134,12 @@ function SearchResults({ q, onPick }: { q: string; onPick: () => void }) {
   if (!term) {
     return (
       <div className="p-4">
-        <p className="px-1 text-xs font-semibold uppercase tracking-[0.14em] text-rh-ink/45">Browse topics</p>
+        <p className="px-1 text-sm text-rh-ink/55">Search courses, or browse</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {COURSE_CATEGORIES.map((c) => (
+          {[...BROWSE, ...topics.map((c) => ({ id: c.id, label: c.label, href: `${learnPath('/courses')}?category=${c.id}` }))].map((c) => (
             <Link
               key={c.id}
-              href={`${learnPath('/courses')}?category=${c.id}`}
+              href={c.href}
               onClick={onPick}
               className="rounded-full border border-rh-ink/10 px-3.5 py-2 text-sm font-medium text-rh-ink transition hover:border-rh-ink/25 active:bg-rh-cream"
             >
@@ -318,6 +325,7 @@ function PhoneSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
 }
 
 function ExploreMenu() {
+  const topics = useTopics()
   const [open, setOpen] = useState(false)
   const ref = useOutsideClose(open, () => setOpen(false))
   return (
@@ -328,12 +336,17 @@ function ExploreMenu() {
         onClick={() => setOpen((o) => !o)}
         className="inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-rh-ink transition hover:bg-rh-ink/[0.05]"
       >
-        Explore <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+        Courses <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className="absolute left-0 top-12 z-50 w-[30rem] rounded-[1.5rem] bg-white p-3 shadow-lift ring-1 ring-rh-ink/[0.06]">
-          <div className="grid grid-cols-2 gap-1">
-            {COURSE_CATEGORIES.map((c) => (
+        <div className={cn('absolute left-0 top-12 z-50 rounded-[1.5rem] bg-white p-3 shadow-lift ring-1 ring-rh-ink/[0.06]', topics.length ? 'w-[30rem]' : 'w-60')}>
+          <div className={cn('grid gap-1', topics.length > 0 && 'grid-cols-2')}>
+            {BROWSE.map((c) => (
+              <Link key={c.id} href={c.href} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-semibold text-rh-ink transition hover:bg-rh-cream">
+                {c.label}
+              </Link>
+            ))}
+            {topics.map((c) => (
               <Link
                 key={c.id}
                 href={`${learnPath('/courses')}?category=${c.id}`}
@@ -343,18 +356,6 @@ function ExploreMenu() {
                 {c.label}
               </Link>
             ))}
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3 border-t border-rh-ink/[0.07] px-3 pt-3">
-            <Link href={learnPath('/courses')} onClick={() => setOpen(false)} className="text-sm font-semibold text-rh-ink hover:underline">
-              All courses
-            </Link>
-            <Link
-              href={`${learnPath('/courses')}?type=live`}
-              onClick={() => setOpen(false)}
-              className="text-sm font-semibold text-rh-ink/70 hover:text-rh-ink hover:underline"
-            >
-              Live programs
-            </Link>
           </div>
         </div>
       )}
@@ -476,7 +477,7 @@ function AuthArea() {
   if (!identity.signedIn) {
     return (
       <div className="flex items-center gap-1 sm:gap-2">
-        <Link href={learnSignInHref(pathname || learnPath())} className="hidden h-10 items-center rounded-full px-4 text-sm font-semibold text-rh-ink hover:bg-rh-ink/[0.05] sm:inline-flex">
+        <Link href={learnSignInHref(pathname || learnPath())} className="hidden h-10 items-center whitespace-nowrap rounded-full px-4 text-sm font-semibold text-rh-ink hover:bg-rh-ink/[0.05] sm:inline-flex">
           Sign in
         </Link>
         <Link href={learnSignUpHref()} className={cn(pillInk, 'h-10 whitespace-nowrap px-3.5 text-[13px] sm:px-5 sm:text-sm')}>
@@ -532,6 +533,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const identity = useLearnerIdentity()
   const liveSpace = useLiveSpace()
   const simsAvailable = useSimsAvailable()
+  const topics = useTopics()
   const reduce = useReducedMotion()
   const pathname = usePathname() ?? ''
   const { signOut } = useClerk()
@@ -690,10 +692,10 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                 </motion.div>
               )}
 
-              <motion.div variants={section}>
+              {topics.length > 0 && <motion.div variants={section}>
                 <p className="mt-7 px-1 text-xs font-semibold uppercase tracking-[0.14em] text-rh-ink/45">Topics</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {COURSE_CATEGORIES.map((c) => (
+                  {topics.map((c) => (
                     <Link
                       key={c.id}
                       href={`${learnPath('/courses')}?category=${c.id}`}
@@ -704,7 +706,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                     </Link>
                   ))}
                 </div>
-              </motion.div>
+              </motion.div>}
 
               {account.length > 0 && (
                 <motion.div variants={section} className="mt-7 border-t border-rh-ink/[0.07] pt-3">
@@ -815,14 +817,14 @@ export function LearnHeader() {
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 max-[379px]:px-3 sm:gap-3 sm:px-6">
         <Logo />
         <nav className="ml-3 hidden items-center lg:flex" aria-label="Learn">
-          <ExploreMenu />
           <NavLink href={STUDY_PATH}>Study</NavLink>
+          <ExploreMenu />
+          {simsAvailable && <NavLink href={SIMULATIONS_PATH}>Simulations</NavLink>}
           <NavLink href={COMMUNITY_PATH}>Community</NavLink>
           <NavLink href={SPACES_PATH}>
             Spaces {spaceLive && <LiveDot />}
           </NavLink>
-          {simsAvailable && <NavLink href={SIMULATIONS_PATH}>Simulations</NavLink>}
-          <NavLink href={LEADERBOARD_PATH}>Leaderboard</NavLink>
+          <NavLink href={learnPath('/plans')}>Plans</NavLink>
         </nav>
         <SearchBox className="mx-auto hidden w-full max-w-md md:block" />
         <div className="ml-auto flex items-center gap-1 md:ml-0">
@@ -874,7 +876,6 @@ export function LearnFooter() {
     {
       title: 'For you',
       links: [
-        { label: 'Physio students', href: `${learnPath()}#students` },
         { label: 'Join Rehabify as a physio', href: mainSiteUrl('/platform/physiotherapists') },
         { label: 'Clinics', href: mainSiteUrl('/platform/clinics') },
       ],
@@ -895,7 +896,7 @@ export function LearnFooter() {
         <div className="grid gap-10 md:grid-cols-[1.3fr_repeat(3,1fr)]">
           <div className="max-w-xs">
             <Logo onDark />
-            <p className="mt-5 text-sm leading-6 text-white/65">Practical courses for physiotherapists and physio students, from clinicians who treat patients every day.</p>
+            <p className="mt-5 text-sm leading-6 text-white/65">Study tools, patients to practise on and courses, for physiotherapy students and physios.</p>
             <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-5 inline-block text-sm font-semibold text-white hover:underline">
               {SUPPORT_EMAIL}
             </a>

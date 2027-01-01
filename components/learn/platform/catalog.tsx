@@ -9,7 +9,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { Check, Clock3, PlayCircle, Radio, Users } from '@/components/icons'
-import { categoryLabel, levelLabel } from '@/lib/learn/catalog'
+import { categoryLabel, COURSE_CATEGORIES, levelLabel } from '@/lib/learn/catalog'
 import { cn } from '@/lib/utils'
 import { displayFont, naira, usePublicCohort, type PublicCohort } from '../shared'
 import { formatLength, videoApi, type CourseOffer } from '../video/videoApi'
@@ -108,6 +108,13 @@ export function useCatalog(initialCohort?: PublicCohort | null): CatalogItem[] |
   const offers = useQuery(videoApi.catalog, {})
   if (cohort === undefined || offers === undefined) return undefined
   return [programItem(cohort), ...offers.map(videoItem)]
+}
+
+/** Topics with at least one course. Empty while there's only one: that isn't a choice. */
+export function useTopics() {
+  const items = useCatalog()
+  const topics = items ? COURSE_CATEGORIES.filter((c) => items.some((i) => i.category === c.id)) : []
+  return topics.length > 1 ? topics : []
 }
 
 const isImagekit = (src: string) => src.startsWith('https://ik.imagekit.io/')
