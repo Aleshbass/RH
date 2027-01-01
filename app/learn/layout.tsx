@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Viewport } from 'next'
 import { LearnShell } from '@/components/learn/platform/LearnChrome'
+import { PlanGate } from '@/components/learn/plans/PlanGate'
 import { LearnThemeRoot } from '@/components/learn/platform/theme'
 import { LEARN_THEME_SCRIPT } from '@/lib/learn/themeScript'
 
@@ -18,6 +19,7 @@ export default function LearnLayout({ children }: { children: ReactNode }) {
       <script dangerouslySetInnerHTML={{ __html: LEARN_THEME_SCRIPT }} />
       <LearnThemeRoot />
       <LearnShell>{children}</LearnShell>
+      <PlanGate />
     </>
   )
 }

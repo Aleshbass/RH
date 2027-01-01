@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Hand, Headphones, Keyboard, Loader2, Mic, Pause, Play, RotateCcw, Send, SkipForward, X } from '@/components/icons'
-import { errorMessage } from '@/components/partners/portal/shared'
+import { studyError as errorMessage } from '../plans/plansApi'
 import { formatStamp } from '@/lib/learn/exams'
 import { RECAP_HOSTS, turnAt } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'

@@ -1,4 +1,4 @@
-import { cronJobs } from "convex/server";
+import { cronJobs, makeFunctionReference } from "convex/server";
 import { triggerRetryProcessing } from "./helpers/triggerRetryProcessing";
 import * as generatedApi from "./_generated/api";
 
@@ -296,6 +296,9 @@ crons.daily("scribe-purge-unsigned", { hourUTC: 2, minuteUTC: 55 }, internal.scr
 
 // Learn leaderboard (learnPoints.ts): on the 1st, last month's top 10 is frozen for admins and gets the Top 10 badge.
 crons.monthly("learn-leaderboard-close-month", { day: 1, hourUTC: 0, minuteUTC: 30 }, internal.learnPoints.closeMonth, {});
+
+// Learn plans (learnPlans.ts): a nudge a few days before one ends; nothing renews by itself
+crons.daily("learn-plans-ending", { hourUTC: 9, minuteUTC: 20 }, makeFunctionReference<"mutation", Record<string, never>, null>("learnPlans:remindEnding"), {});
 
 // Learn "talk to the patient" (learnSimConsult.ts): conversation lines older than 12 months are deleted (said on the case intro)
 crons.weekly("learn-sim-conversations-prune", { dayOfWeek: "sunday", hourUTC: 2, minuteUTC: 40 }, internal.learnSimConsult.pruneOldConversations, {});

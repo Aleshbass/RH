@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Send } from '@/components/icons'
-import { errorMessage } from '@/components/partners/portal/shared'
+import { studyError as errorMessage } from '../plans/plansApi'
 import { cn } from '@/lib/utils'
 import { tick } from './play'
 

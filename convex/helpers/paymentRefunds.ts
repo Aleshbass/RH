@@ -246,6 +246,23 @@ export async function applyPaystackRefund(ctx: MutationCtx, data: any): Promise<
         await alert(ctx, "partial_refund_needs_review", reference, { enrollmentId: enrollment._id, refundedKobo: total, paidKobo });
       }
     }
+  } else if (reference.startsWith("LPLAN_")) {
+    // A Learn plan (learnPlans.ts): a full refund ends it
+    const match = /^LPLAN_([^_]+)_\d+$/.exec(reference);
+    const paymentId = match ? ctx.db.normalizeId("learnPlanPayments", match[1]) : null;
+    const payment = paymentId ? await ctx.db.get(paymentId) : null;
+    if (payment && payment.reference === reference) {
+      kind = "learn";
+      paidKobo = payment.paidKobo ?? payment.amountKobo;
+      full = total >= paidKobo;
+      if (full) {
+        await ctx.db.patch(payment._id, { status: "refunded" });
+        const pass = await ctx.db.query("learnPasses").withIndex("by_payment", (q) => q.eq("paymentId", payment._id)).first();
+        if (pass) await ctx.db.patch(pass._id, { status: "refunded" });
+      } else {
+        await alert(ctx, "partial_refund_needs_review", reference, { planPaymentId: payment._id, refundedKobo: total, paidKobo });
+      }
+    }
   } else if (reference.startsWith("LEARN_")) {
     const match = /^LEARN_([a-z0-9]+)_\d+$/.exec(reference);
     const registrationId = match ? ctx.db.normalizeId("learnRegistrations", match[1]) : null;

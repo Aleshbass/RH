@@ -854,6 +854,8 @@ export const BODY_CASES: BodyCase[] = [
 const byId = new Map(BODY_CASES.map((c) => [c.id, c]))
 export const caseById = (id: string | null | undefined): BodyCase | null => (id && byId.get(id)) || null
 export const casesIn = (area: AnatomyArea) => BODY_CASES.filter((c) => c.area === area)
+/** The first patient in each area is free; any plan opens the rest. */
+export const isFreeCase = (id: string) => BODY_CASES.find((c) => c.area === caseById(id)?.area)?.id === id
 /** The problems a structure is part of, in the area being looked at. */
 export const casesOf = (structureId: string, area: AnatomyArea) => BODY_CASES.filter((c) => c.area === area && c.parts.includes(structureId))
 export const stepRight = (step: CaseStep, answer: string) => (step.kind === 'find' ? step.accept.includes(answer) : Boolean(step.choices.find((c) => c.text === answer)?.right))

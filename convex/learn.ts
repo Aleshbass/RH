@@ -404,7 +404,7 @@ export const recordPaymentAttempt = internalMutation({
  * and preview builds return to themselves), but only Rehabify hosts and localhost are
  * accepted; anything else returns to the public site.
  */
-function checkoutOrigin(requested: string | undefined): string {
+export function checkoutOrigin(requested: string | undefined): string {
   const fallback = publicAppUrl();
   if (!requested) return fallback;
   try {
@@ -562,7 +562,7 @@ export const completeVerifiedPayment = internalMutation({
     }),
 });
 
-async function fetchPaystackTransaction(reference: string) {
+export async function fetchPaystackTransaction(reference: string) {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) throw new ConvexError("Payments are not configured yet. Please contact Rehabify support.");
   const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {

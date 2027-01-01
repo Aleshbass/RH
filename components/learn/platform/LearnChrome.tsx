@@ -23,6 +23,7 @@ import {
   Crown,
   GraduationCap,
   Layers,
+  CreditCard,
   HeartPulse,
   LayoutDashboard,
   LogOut,
@@ -579,6 +580,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
       ? { href: MY_LEARNING_PATH, label: 'My learning', sub: 'Pick up where you left off', icon: BookOpen }
       : { href: `${learnPath('/courses')}?type=live`, label: 'Live programs', sub: 'Learn with a cohort', icon: BookOpen },
     { href: LEADERBOARD_PATH, label: 'Leaderboard', sub: 'This month’s top learners', icon: Crown },
+    { href: learnPath('/plans'), label: 'Plans', sub: 'More AI study time', icon: CreditCard },
     ...(identity?.signedIn ? [{ href: PROGRESS_PATH, label: 'My progress', sub: 'Points, badges, streak', icon: TrendingUp }] : []),
   ]
   const account = identity?.signedIn
@@ -862,6 +864,7 @@ export function LearnFooter() {
         { label: 'Live programs', href: `${learnPath('/courses')}?type=live` },
         { label: 'Free courses', href: `${learnPath('/courses')}?type=free` },
         { label: 'Study', href: STUDY_PATH },
+        { label: 'Plans', href: learnPath('/plans') },
         { label: 'Community', href: COMMUNITY_PATH },
         { label: 'Spaces', href: SPACES_PATH },
         { label: 'Simulations', href: SIMULATIONS_PATH },

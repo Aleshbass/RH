@@ -49,6 +49,10 @@ const clinicCardRef = makeFunctionReference<
   boolean
 >("clinicBilling:saveVerifiedClinicCard");
 
+const learnPlanPaidRef = makeFunctionReference<"mutation", { reference: string; amountKobo: number; currency: string; channel?: string }, unknown>(
+  "learnPlans:completeVerified"
+);
+
 const MIN_AGE_MS = 10 * 60_000;
 const MAX_AGE_MS = 48 * 60 * 60_000;
 /** Checks per kind per run (newest first) */
@@ -58,7 +62,7 @@ const BATCH = 6;
 
 type Check =
   | {
-      kind: "joy_booking" | "joy_review" | "learn" | "invoice" | "flex" | "physio_pro" | "clinic_invoice" | "clinic_card_check" | "patient_invoice";
+      kind: "joy_booking" | "joy_review" | "learn" | "learn_plan" | "invoice" | "flex" | "physio_pro" | "clinic_invoice" | "clinic_card_check" | "patient_invoice";
       reference: string;
     }
   | { kind: "marketplace"; reference: string; bookingId: Id<"marketplaceBookings"> };
@@ -123,6 +127,13 @@ export const unconfirmedCheckouts = internalQuery({
         .filter((r) => r.paymentReference && inWindow(r.lastAttemptAt ?? r.createdAt))
         .map((r) => ({ kind: "learn" as const, reference: r.paymentReference as string }))
     );
+
+    const learnPlans = await ctx.db
+      .query("learnPlanPayments")
+      .withIndex("by_status", (q) => q.eq("status", "pending").gte("createdAt", from).lte("createdAt", to))
+      .order("desc")
+      .take(PER_KIND);
+    add(learnPlans.flatMap((p) => (p.reference ? [{ kind: "learn_plan" as const, reference: p.reference }] : [])));
 
     const payments = await ctx.db
       .query("payments")
@@ -268,6 +279,11 @@ export const reconcilePaystackPayments = internalAction({
             break;
           case "learn":
             await ctx.runMutation(internal.learn.completeVerifiedPayment, {
+              reference: check.reference, amountKobo, currency, channel: typeof tx.channel === "string" ? tx.channel : undefined,
+            });
+            break;
+          case "learn_plan":
+            await ctx.runMutation(learnPlanPaidRef, {
               reference: check.reference, amountKobo, currency, channel: typeof tx.channel === "string" ? tx.channel : undefined,
             });
             break;

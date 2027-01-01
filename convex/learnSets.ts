@@ -20,6 +20,8 @@ import { privateFileUrl } from "./helpers/fileLinks";
 import { anatomyOpen, openCase, answerAloud, checkedTurns, clean, readJson, requireUser, signedIn, speakTurns, turnsFrom, useLimit } from "./learnStudy";
 import { regionLabel, structureById } from "../lib/learn/anatomy";
 import { caseById, caseText } from "../lib/learn/bodyCases";
+import { AI_CREDITS } from "../lib/learn/plans";
+import { orGiveBack, spendAi } from "./helpers/learnAllowance";
 import { GAP, masteryOf, OWN_SET, RECAP_HOSTS, reviewCard, type Mastery } from "../lib/learn/study";
 
 type SetId = Id<"learnStudySets">;
@@ -69,19 +71,20 @@ function masteryCounts(set: StudySet) {
 // Reading what they bring
 // ─────────────────────────────────────────────────────────────────────────────
 
-const gateRef = makeFunctionReference<"mutation", { what: "read" | "listen" | "ask" }, null>("learnSets:gate");
+const gateRef = makeFunctionReference<"mutation", { what: "read" | "listen" | "ask" | "mark" | "hand" }, null>("learnSets:gate");
 
 /** Signed in, and inside the day's limit. */
 export const gate = internalMutation({
-  args: { what: v.union(v.literal("read"), v.literal("listen"), v.literal("ask")) },
+  args: { what: v.union(v.literal("read"), v.literal("listen"), v.literal("ask"), v.literal("mark"), v.literal("hand")) },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     if (args.what === "read") await useLimit(ctx, `set-read:${user._id}`, OWN_SET.filesPerDay, DAY, `That's today's ${OWN_SET.filesPerDay} files. Paste the text instead, or come back tomorrow.`);
     if (args.what === "listen") await useLimit(ctx, `set-listen:${user._id}`, OWN_SET.clipsPerDay, DAY, `That's today's ${OWN_SET.recordMinutes} minutes of recording. Come back tomorrow.`);
-    if (args.what === "ask") {
+    if (args.what !== "read" && args.what !== "listen") {
       await useLimit(ctx, `set-ask-min:${user._id}`, 5, 60_000, "One moment: you're asking very fast.");
       await useLimit(ctx, `set-ask:${user._id}`, OWN_SET.questionsPerDay, DAY, `That's today's ${OWN_SET.questionsPerDay} questions. Come back tomorrow.`);
     }
+    await spendAi(ctx, user, { read: AI_CREDITS.file, listen: AI_CREDITS.clip, ask: AI_CREDITS.ask, mark: AI_CREDITS.mark, hand: AI_CREDITS.hand }[args.what]);
     return null;
   },
 });
@@ -109,10 +112,10 @@ export const readFile = action({
     if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(args.type)) throw new ConvexError("Upload a PDF, a photo, a Word or PowerPoint file, or a text file.");
     if (args.bytes.byteLength > OWN_SET.maxFileBytes) throw new ConvexError("That file is too big. Keep each one under 8 MB.");
     await ctx.runMutation(gateRef, { what: "read" });
-    const reply = await callLlmJson(
+    const reply = await orGiveBack(ctx, AI_CREDITS.file, () => callLlmJson(
       { system: READ_SYSTEM, user: "Write out this material.", attachments: [{ name: clean(args.name, 120) || "notes", type: args.type, base64: base64(args.bytes) }], maxOutputTokens: 14_000, reasoningEffort: "low" },
       { ctx, feature: "learn_sets" }
-    );
+    ));
     const text = readJson(reply.text).text;
     return { text: clean(typeof text === "string" ? text : "", OWN_SET.maxChars) };
   },
@@ -125,7 +128,7 @@ export const hear = action({
     if (args.audio.byteLength > 2 * 1024 * 1024) throw new ConvexError("That stretch of recording is too long.");
     if (args.audio.byteLength < 6_444) return { text: "" };
     await ctx.runMutation(gateRef, { what: "listen" });
-    const text = await transcribeAudioChunk(args.audio, { prompt: `A physiotherapy lecture or a student's spoken notes. ${clean(args.before, 200)}`, language: "en" }, { ctx, feature: "learn_sets" });
+    const text = await orGiveBack(ctx, AI_CREDITS.clip, () => transcribeAudioChunk(args.audio, { prompt: `A physiotherapy lecture or a student's spoken notes. ${clean(args.before, 200)}`, language: "en" }, { ctx, feature: "learn_sets" }));
     return { text: clean(text, 4000) };
   },
 });
@@ -150,6 +153,7 @@ export const create = mutation({
       .take(OWN_SET.keep);
     if (kept.length >= OWN_SET.keep) throw new ConvexError(`You have ${OWN_SET.keep} study sets. Delete one you've finished with first.`);
     await useLimit(ctx, `set-new:${user._id}`, OWN_SET.setsPerDay, DAY, `That's today's ${OWN_SET.setsPerDay} study sets. Come back tomorrow.`);
+    await spendAi(ctx, user, AI_CREDITS.set);
     const now = Date.now();
     const setId = await ctx.db.insert("learnStudySets", {
       userId: user._id,
@@ -175,6 +179,8 @@ export const retryPart = mutation({
     const state = partState(set, args.part);
     if (state === "making" || state === "ready") return null;
     await useLimit(ctx, `set-retry:${set.userId}`, OWN_SET.partsPerDay, DAY, "That's enough for today. Come back tomorrow.");
+    // Trying again after a failure is free
+    if (state === null) await spendAi(ctx, await requireUser(ctx), AI_CREDITS.part);
     const at = Date.now();
     const empty = args.part === "lesson" ? { steps: [] } : LATER.includes(args.part) ? { items: [] } : {};
     await ctx.db.patch(set._id, { [args.part]: { ...empty, ...set[args.part], status: "making", at } });
@@ -476,9 +482,9 @@ export const markWritten = action({
     if (answer.length < 10) throw new ConvexError("Write a sentence or two first.");
     const item = await ctx.runQuery(writtenItemRef, { setId: args.setId, itemId: args.itemId });
     if (!item) throw new ConvexError("That question isn't here any more.");
-    await ctx.runMutation(gateRef, { what: "ask" });
+    await ctx.runMutation(gateRef, { what: "mark" });
     const points = item.points.map((p, i) => `${i + 1}. ${p}`).join("\n");
-    const reply = await callLlmJson({ system: MARK_SYSTEM, user: `Question: ${item.prompt}\n\nPoints:\n${points}\n\nStudent's answer:\n${answer}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_sets" });
+    const reply = await orGiveBack(ctx, AI_CREDITS.mark, () => callLlmJson({ system: MARK_SYSTEM, user: `Question: ${item.prompt}\n\nPoints:\n${points}\n\nStudent's answer:\n${answer}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_sets" }));
     const out = readJson(reply.text);
     const marks = list(out.marks);
     const feedback = str(out.feedback, 900);
@@ -554,6 +560,7 @@ export const startRecap = mutation({
     const now = Date.now();
     if (set.recap?.status === "ready" || (set.recap?.status === "making" && now - set.recap.at < STALE_MS)) return null;
     await useLimit(ctx, `set-recap:${set.userId}`, OWN_SET.recapsPerDay, DAY, `That's today's ${OWN_SET.recapsPerDay} podcasts. Come back tomorrow.`);
+    if (!set.recap) await spendAi(ctx, await requireUser(ctx), AI_CREDITS.podcast);
     await ctx.db.patch(set._id, { recap: { status: "making", at: now }, updatedAt: now });
     await ctx.scheduler.runAfter(0, makeRecapRef, { setId: set._id, at: now });
     return null;
@@ -663,7 +670,7 @@ export const ask = action({
       "Answer from the notes first. You may add a little widely accepted physiotherapy knowledge if you say it goes beyond the notes. If the notes look wrong on something, say so.",
       ...ASK_RULES,
     ].join("\n");
-    const reply = await callLlmJson({ system, user: `Notes:\n${source.text}\n\n${talk(args.history)}Learner's question: ${question}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_sets" });
+    const reply = await orGiveBack(ctx, AI_CREDITS.ask, () => callLlmJson({ system, user: `Notes:\n${source.text}\n\n${talk(args.history)}Learner's question: ${question}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_sets" }));
     const answer = str(readJson(reply.text).answer, 1500);
     if (!answer) throw new ConvexError("We couldn't answer that. Try asking another way.");
     return { answer };
@@ -677,8 +684,8 @@ export const raiseHand = action({
     return await answerAloud(ctx, { ...args, feature: "learn_sets" }, async () => {
       const source = await ctx.runQuery(askSourceRef, { setId: args.setId });
       if (!source?.turns.length) throw new ConvexError("This podcast isn't available.");
-      await ctx.runMutation(gateRef, { what: "ask" });
-      return { about: `The listener's own notes: ${source.title}`, title: source.title, turns: source.turns, material: `Notes:\n${source.text}` };
+      await ctx.runMutation(gateRef, { what: "hand" });
+      return { credits: AI_CREDITS.hand, about: `The listener's own notes: ${source.title}`, title: source.title, turns: source.turns, material: `Notes:\n${source.text}` };
     });
   },
 });
@@ -693,6 +700,7 @@ export const anatomyGate = internalMutation({
     else if (!(await anatomyOpen(ctx, user, args.structureId))) throw new ConvexError("The 3D anatomy isn't available yet.");
     await useLimit(ctx, `set-ask-min:${user._id}`, 5, 60_000, "One moment: you're asking very fast.");
     await useLimit(ctx, `set-ask:${user._id}`, OWN_SET.questionsPerDay, DAY, `That's today's ${OWN_SET.questionsPerDay} questions. Come back tomorrow.`);
+    await spendAi(ctx, user, AI_CREDITS.askBody);
     return null;
   },
 });
@@ -716,7 +724,7 @@ export const askStructure = action({
     const facts = [`Structure: ${s.name} (${regionLabel(s.region)})`, ...s.facts.map(([k, value]) => `${k}: ${value}`), `In clinic: ${s.clinic}`].join("\n");
     const patient = caseById(args.caseId);
     const about = patient ? `${facts}\n\n${caseText(patient)}` : facts;
-    const reply = await callLlmJson({ system, user: `${about}\n\n${talk(args.history)}Learner's question: ${question}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_tutor" });
+    const reply = await orGiveBack(ctx, AI_CREDITS.askBody, () => callLlmJson({ system, user: `${about}\n\n${talk(args.history)}Learner's question: ${question}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_tutor" }));
     const answer = str(readJson(reply.text).answer, 1500);
     if (!answer) throw new ConvexError("We couldn't answer that. Try asking another way.");
     return { answer };

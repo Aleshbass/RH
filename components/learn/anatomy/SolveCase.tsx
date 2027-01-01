@@ -9,10 +9,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useAction, useMutation } from 'convex/react'
 import { toast } from 'sonner'
-import { ArrowRight, Check, ChevronRight, MessageCircle, RotateCcw, X } from '@/components/icons'
+import { ArrowRight, Check, ChevronRight, Lock, MessageCircle, RotateCcw, X } from '@/components/icons'
 import { NewTag } from '@/components/common/NewTag'
 import { structureById, type AnatomyArea, type Structure } from '@/lib/learn/anatomy'
-import { caseKey, casesIn, findTarget, STEP_LABEL, stepRight, type BodyCase, type CaseChoice, type CaseStep } from '@/lib/learn/bodyCases'
+import { caseKey, casesIn, findTarget, isFreeCase, STEP_LABEL, stepRight, type BodyCase, type CaseChoice, type CaseStep } from '@/lib/learn/bodyCases'
 import { cn } from '@/lib/utils'
 import { displayFont } from '../shared'
 import { AskChat } from '../study/AskChat'
@@ -61,7 +61,7 @@ export type Solve = ReturnType<typeof useSolve>
 const pill = 'flex h-12 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold transition active:scale-95'
 
 /** The patients waiting in this area. */
-export function Patients({ area, known, onStart }: { area: AnatomyArea; known: AnatomyState['known']; onStart: (c: BodyCase) => void }) {
+export function Patients({ area, known, everyPatient, onStart }: { area: AnatomyArea; known: AnatomyState['known']; everyPatient: boolean; onStart: (c: BodyCase) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3">
       <h2 className={cn('flex items-center gap-2 px-2 text-[26px] leading-8 tracking-tight', displayFont)}>
@@ -79,7 +79,7 @@ export function Patients({ area, known, onStart }: { area: AnatomyArea; known: A
                   <span className="block text-base font-semibold leading-6">{seen ? c.name : c.hint}</span>
                   <span className="mt-0.5 block text-sm leading-5 text-white/60">{c.who}</span>
                 </span>
-                {solved ? <Check className="h-4 w-4 shrink-0 text-rh-lime" aria-label="Solved" /> : seen ? <span className="shrink-0 text-sm text-white/60">Try again</span> : <ChevronRight className="h-4 w-4 shrink-0 text-white/40" />}
+                {!everyPatient && !isFreeCase(c.id) ? <Lock className="h-4 w-4 shrink-0 text-white/50" aria-label="Comes with a plan" /> : solved ? <Check className="h-4 w-4 shrink-0 text-rh-lime" aria-label="Solved" /> : seen ? <span className="shrink-0 text-sm text-white/60">Try again</span> : <ChevronRight className="h-4 w-4 shrink-0 text-white/40" />}
               </button>
             </li>
           )

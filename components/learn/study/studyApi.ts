@@ -103,4 +103,6 @@ export const cardsPath = (scope?: { lessonId?: string; courseId?: string; area?:
   `${learnPath('/study/cards')}${scope?.lessonId ? `?lesson=${scope.lessonId}` : scope?.courseId ? `?course=${scope.courseId}` : scope?.area ? `?area=${scope.area}` : ''}`
 export const practicePath = (skill: string) => `${learnPath('/study/practice')}?skill=${encodeURIComponent(skill)}`
 export const newSetPath = (by: 'upload' | 'paste' | 'record') => `${learnPath('/study/new')}?by=${by}`
-export const setPath = (id: string) => `${learnPath('/study/set')}?id=${id}`
+export const SET_TABS = ['learn', 'cards', 'test', 'listen', 'notes', 'ask'] as const
+export type SetTab = (typeof SET_TABS)[number]
+export const setPath = (id: string, open?: string | null) => `${learnPath('/study/set')}?id=${id}${open ? `&open=${encodeURIComponent(open)}` : ''}`

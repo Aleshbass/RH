@@ -15,9 +15,9 @@ import { useAction, useMutation, useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Info, Layers, MessageCircle, RotateCcw, Search, X } from '@/components/icons'
-import { errorMessage } from '@/components/partners/portal/shared'
+import { offerPlans, studyError as errorMessage } from '../plans/plansApi'
 import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, EXTRA_ON, inRegion, isArea, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyArea, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
-import { caseById, caseKey, casesIn, casesOf, type BodyCase } from '@/lib/learn/bodyCases'
+import { caseById, caseKey, casesIn, casesOf, isFreeCase, type BodyCase } from '@/lib/learn/bodyCases'
 import { journeyById, type Journey } from '@/lib/learn/journey'
 import { MASTERY } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
@@ -168,6 +168,7 @@ function Explorer({ area, show: first, patient, tour: wantedTour, state }: { are
 
   // ── Solve ──
   const see = (c: BodyCase) => {
+    if (!state.everyPatient && !isFreeCase(c.id)) return offerPlans('This patient comes with a plan. The first one in each area is free.')
     if (mode !== 'solve') start('solve')
     solve.start(c)
     setRegion(c.region)
@@ -281,7 +282,7 @@ function Explorer({ area, show: first, patient, tour: wantedTour, state }: { are
   // The next one they haven't worked out yet
   const waiting = casesIn(area)
   const from = waiting.findIndex((c) => c.id === solve.now?.id)
-  const nextPatient = [...waiting.slice(from + 1), ...waiting.slice(0, Math.max(0, from))].find((c) => !state.known[caseKey(c.id)]) ?? null
+  const nextPatient = [...waiting.slice(from + 1), ...waiting.slice(0, Math.max(0, from))].find((c) => !state.known[caseKey(c.id)] && (state.everyPatient || isFreeCase(c.id))) ?? null
   // In a journey, working it out leads to meeting the patient
   const j = journeyView ? journeyById(solve.now?.id) : null
   const onward = j ? { href: simPath(j.sim), label: `Talk to ${j.first}` } : null
@@ -355,7 +356,7 @@ function Explorer({ area, show: first, patient, tour: wantedTour, state }: { are
               onward={onward}
             />
           ) : (
-            <Patients area={area} known={state.known} onStart={see} />
+            <Patients area={area} known={state.known} everyPatient={state.everyPatient} onStart={see} />
           )
         ) : mode === 'explore' ? (
           chosen ? (

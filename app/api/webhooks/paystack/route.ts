@@ -27,11 +27,12 @@ import { SERVER_SECRET_HEADER } from '@/app/api/emails/_auth'
  * PAYSTACK_SECRET_KEY, so Vercel and Convex must hold the same key (same account and mode).
  */
 
-const OUR_PREFIXES = ['PINV_', 'JOYREV_', 'JOY_', 'MKT_', 'VERIFICATION_', 'LEARNC_', 'LEARN_', 'FLEX_', 'CLINICSUB_', 'PHYSIOPRO_', 'INV_', 'CLN_', 'PHY_', 'RH_']
+const OUR_PREFIXES = ['PINV_', 'JOYREV_', 'JOY_', 'MKT_', 'VERIFICATION_', 'LEARNC_', 'LEARN_', 'LPLAN_', 'FLEX_', 'CLINICSUB_', 'PHYSIOPRO_', 'INV_', 'CLN_', 'PHY_', 'RH_']
 const INVOICE_PREFIXES = ['INV_', 'CLN_', 'PHY_', 'RH_']
 const recordPatientInvoiceWebhook = makeFunctionReference<'mutation', { rawBody: string; signature: string }, unknown>(
     'patientInvoices:recordInvoicePaystackWebhook'
 )
+const recordLearnPlanWebhook = makeFunctionReference<'mutation', { rawBody: string; signature: string }, unknown>('learnPlans:recordPaystackWebhook')
 const EMAIL_TIMEOUT_MS = 10_000
 
 const startsWithAny = (reference: string, prefixes: string[]) => prefixes.some((prefix) => reference.startsWith(prefix))
@@ -239,6 +240,13 @@ async function handlePaymentSuccess(data: {
                 action: 'paystack_learn_course_payment',
                 metadata: { reference, result },
             })
+            return
+        }
+
+        // Rehabify Learn plans (LPLAN_ references): Convex re-verifies the signature and the amount
+        if (reference.startsWith('LPLAN_')) {
+            const result = await convex.mutation(recordLearnPlanWebhook, { rawBody, signature })
+            log.info('Learn plan payment processed', { action: 'paystack_learn_plan_payment', metadata: { reference, result } })
             return
         }
 

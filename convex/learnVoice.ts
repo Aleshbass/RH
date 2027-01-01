@@ -10,7 +10,9 @@ import { makeFunctionReference } from "convex/server";
 import type { Id } from "./_generated/dataModel";
 import { action, internalMutation } from "./_generated/server";
 import { structureCard, STRUCTURES } from "../lib/learn/anatomy";
+import { readCredits } from "../lib/learn/plans";
 import { OWN_SET } from "../lib/learn/study";
+import { orGiveBack, spendAi } from "./helpers/learnAllowance";
 import { anatomyOpen, requireUser, speak, studyCourse, useLimit } from "./learnStudy";
 
 const line = {
@@ -59,6 +61,8 @@ export const begin = internalMutation({
     const url = kept ? await ctx.storage.getUrl(kept.storageId) : null;
     // Only a new recording costs anything
     if (!url) await useLimit(ctx, `read-aloud:${user._id}`, OWN_SET.readsPerDay, 24 * 3_600_000, "You've used today's read-alouds. Cards you've already heard still play.");
+    // Course cards are spoken once for everyone, so they're on us
+    if (!url && setId) await spendAi(ctx, user, readCredits(text.length));
     return { url, text, setId };
   },
 });
@@ -89,7 +93,8 @@ export const readCard = action({
   handler: async (ctx, args): Promise<{ url: string }> => {
     const { url, text, setId } = await ctx.runMutation(beginRef, args);
     if (url) return { url };
-    const audio = await speak(ctx, text, "a", setId ? "learn_sets" : "learn_cards_voice");
+    const say = () => speak(ctx, text, "a", setId ? "learn_sets" : "learn_cards_voice");
+    const audio = setId ? await orGiveBack(ctx, readCredits(text.length), say) : await say();
     if (audio.byteLength < 400) throw new ConvexError("The voice didn't come through. Try again.");
     const storageId = await ctx.storage.store(new Blob([audio], { type: "audio/mpeg" }));
     const made = await ctx.runMutation(keepRef, { text, setId, storageId });

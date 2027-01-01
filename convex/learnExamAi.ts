@@ -24,6 +24,8 @@ import { courseLessons, videoLearnerFor } from "./learn";
 import { questionEditor, questionFields } from "./learnExams";
 import { presignAudio } from "./learnVideo";
 import { formatStamp, parseTranscript, transcriptForPrompt, type TranscriptSegment } from "../lib/learn/exams";
+import { AI_CREDITS } from "../lib/learn/plans";
+import { spendAi } from "./helpers/learnAllowance";
 import { LEARN_SKILLS } from "../lib/learn/skills";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -535,6 +537,9 @@ export const tutorBegin = internalMutation({
         throw new ConvexError(windowMs === DAY ? `That's today's ${TUTOR_DAILY} questions. Ask the community, or come back tomorrow.` : "One moment: you're asking very fast.");
       } else await ctx.db.patch(row._id, { count: row.count + 1 });
     }
+    // Part of a course that was paid for; a free course uses the learner's allowance
+    const asker = course.access === "free" ? await ctx.db.get(userId) : null;
+    if (asker) await spendAi(ctx, asker, AI_CREDITS.askLesson);
     let chat = await ctx.db
       .query("learnTutorChats")
       .withIndex("by_user_lesson", (q) => q.eq("userId", userId).eq("lessonId", lesson._id))

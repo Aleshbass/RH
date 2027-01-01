@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
 import { ArrowRight, FileText, GraduationCap, Headphones, Layers, ListChecks, Loader2, MessageCircle, MoreHorizontal, Trash2 } from '@/components/icons'
-import { errorMessage } from '@/components/partners/portal/shared'
+import { studyError as errorMessage } from '../plans/plansApi'
 import type { Mastery } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, pillInk } from '../shared'
@@ -25,14 +25,15 @@ import { Making, Part } from './SetParts'
 import { SetTests } from './SetTests'
 import { StudyFrame } from './StudyFrame'
 import { StudyTabs, type StudyTab } from './StudyTabs'
-import { setsApi, STUDY_PATH, type StudySet } from './studyApi'
+import { SET_TABS, setsApi, STUDY_PATH, type SetTab, type StudySet } from './studyApi'
 
-type Tab = 'learn' | 'cards' | 'test' | 'listen' | 'notes' | 'ask'
+type Tab = SetTab
 
 export function SetSpace() {
-  const id = useSearchParams().get('id') ?? ''
+  const params = useSearchParams()
+  const id = params.get('id') ?? ''
   const set = useQuery(setsApi.get, { setId: id })
-  const [tab, setTab] = useState<Tab>('cards')
+  const [tab, setTab] = useState<Tab>(() => SET_TABS.find((t) => t === params.get('open')) ?? 'cards')
   const [opened, setOpened] = useState<Tab[]>([])
   const [menu, setMenu] = useState(false)
   if (set === undefined) {

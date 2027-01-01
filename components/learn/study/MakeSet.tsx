@@ -11,7 +11,7 @@ import { useAction, useMutation } from 'convex/react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
 import { ArrowRight, Camera, Check, FileText, Loader2, Mic, NotebookPen, Square, Upload, X } from '@/components/icons'
-import { errorMessage } from '@/components/partners/portal/shared'
+import { studyError as errorMessage } from '../plans/plansApi'
 import { officeText } from '@/lib/learn/officeText'
 import { formatStamp } from '@/lib/learn/exams'
 import { OWN_SET } from '@/lib/learn/study'
@@ -55,7 +55,7 @@ export function MakeSet() {
     tick('good')
     try {
       const id = await create({ text: text.slice(0, OWN_SET.maxChars), from: by === 'paste' ? 'paste' : by === 'upload' ? 'file' : 'voice' })
-      router.push(setPath(id))
+      router.push(setPath(id, params.get('then')))
     } catch (err) {
       toast.error(errorMessage(err, 'That didn’t save. Try again.'))
       setBusy(false)

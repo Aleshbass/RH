@@ -26,7 +26,9 @@ import { DEADLINE_GRACE_MS, drawQuestions, optionOrder, seedFrom, seededRandom, 
 import { isLearnSkill, LEARN_SKILLS } from "../lib/learn/skills";
 import { lagosDay } from "../lib/learn/points";
 import { ANATOMY_AREAS, areasOf, isArea, structureById, type AnatomyArea } from "../lib/learn/anatomy";
-import { caseById, caseKey } from "../lib/learn/bodyCases";
+import { caseById, caseKey, isFreeCase } from "../lib/learn/bodyCases";
+import { AI_CREDITS, NEEDS_PLAN } from "../lib/learn/plans";
+import { orGiveBack, passesNow, spendAi } from "./helpers/learnAllowance";
 import {
   addDays,
   daysBetween,
@@ -1018,7 +1020,7 @@ export async function useLimit(ctx: MutationCtx, key: string, limit: number, win
   else await ctx.db.patch(row._id, { count: row.count + 1 });
 }
 
-type HandContext = { lessonTitle: string; courseTitle: string; turns: RecapTurn[]; transcript: TranscriptSegment[] };
+type HandContext = { credits: number; lessonTitle: string; courseTitle: string; turns: RecapTurn[]; transcript: TranscriptSegment[] };
 const beginHandRef = makeFunctionReference<"mutation", { lessonId: LessonId }, HandContext>("learnStudy:beginHand");
 
 export const beginHand = internalMutation({
@@ -1030,7 +1032,10 @@ export const beginHand = internalMutation({
     if (!lesson || !access || recap?.status !== "live") throw new ConvexError("This podcast isn't available.");
     await useLimit(ctx, `recap-hand-min:${access.userId}`, HANDS_PER_MINUTE, 60_000, "One moment: you're asking very fast.");
     await useLimit(ctx, `recap-hand-day:${access.userId}`, HANDS_PER_DAY, DAY, `That's today's ${HANDS_PER_DAY} questions. Come back tomorrow, or ask the community.`);
-    return { lessonTitle: lesson.title, courseTitle: access.course.title, turns: recap.turns, transcript: await transcriptOf(ctx, lesson._id) };
+    // Part of a course that was paid for; a free course uses the learner's allowance
+    const credits = access.course.access === "free" ? AI_CREDITS.hand : 0;
+    if (credits) await spendAi(ctx, await requireUser(ctx), credits);
+    return { credits, lessonTitle: lesson.title, courseTitle: access.course.title, turns: recap.turns, transcript: await transcriptOf(ctx, lesson._id) };
   },
 });
 
@@ -1055,6 +1060,7 @@ export const raiseHand = action({
     return await answerAloud(ctx, { ...args, feature: "learn_recaps" }, async () => {
       const context = await ctx.runMutation(beginHandRef, { lessonId: args.lessonId });
       return {
+        credits: context.credits,
         about: `Course: ${context.courseTitle}\nLesson: ${context.lessonTitle}`,
         title: context.lessonTitle,
         turns: context.turns,
@@ -1070,13 +1076,14 @@ type HandReply = { question: string; answer: string; who: "a" | "b"; audio: Arra
 export async function answerAloud(
   ctx: ActionCtx,
   args: { turn: number; audio?: ArrayBuffer; text?: string; feature: AiFeature },
-  begin: () => Promise<{ about: string; title: string; turns: RecapTurn[]; material: string }>
+  begin: () => Promise<{ credits: number; about: string; title: string; turns: RecapTurn[]; material: string }>
 ): Promise<HandReply> {
     if (args.audio && args.audio.byteLength > MAX_AUDIO_BYTES) throw new ConvexError("That question is too long. Keep it under a minute.");
     // Under a fifth of a second of sound: nothing was said
     if (args.audio && args.audio.byteLength < 6_444) return { question: "" };
     if (!args.audio && clean(args.text, 500).length < 3) throw new ConvexError("Ask your question first.");
     const context = await begin();
+    return await orGiveBack(ctx, context.credits, async () => {
     const track = { ctx, feature: args.feature };
     const question = args.audio
       ? clean(await transcribeAudioChunk(args.audio, { prompt: `A physiotherapy student's question about ${context.title}.`, language: "en" }, track), 500)
@@ -1097,6 +1104,7 @@ export async function answerAloud(
     if (!answer) throw new ConvexError("We couldn't answer that. Try asking another way.");
     const audio = await speak(ctx, answer, who, args.feature).catch(() => null);
     return { question, answer, who, audio };
+    });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1127,11 +1135,20 @@ async function liveCases(ctx: Ctx): Promise<AnatomyArea[]> {
 /** Can students (or this reviewer) see an area's patients? */
 export const caseVisible = async (ctx: Ctx, reviewer: boolean, area: AnatomyArea) => reviewer || (await liveCases(ctx)).includes(area);
 
+/** Any plan opens every patient; without one, the first in each area. */
+export const everyPatient = async (ctx: Ctx, user: Doc<"users"> | null) => isReviewer(user) || Boolean(user && (await passesNow(ctx, user._id)).length);
+/** The areas whose patients students can open. */
+export const liveCaseAreas = async (ctx: Ctx) => {
+  const areas = await liveAreas(ctx);
+  return (await liveCases(ctx)).filter((a) => areas.includes(a));
+};
+
 /** The patient, if this person can see them. */
 export async function openCase(ctx: Ctx, user: Doc<"users"> | null, caseId: string) {
   const found = caseById(caseId);
   if (!found) throw new ConvexError("That patient isn't here.");
   if (!isReviewer(user) && !(await liveCases(ctx)).includes(found.area)) throw new ConvexError("These patients aren't available yet.");
+  if (!(await everyPatient(ctx, user)) && !isFreeCase(found.id)) throw new ConvexError({ code: NEEDS_PLAN, message: "This patient comes with a plan. The first one in each area is free." });
   return found;
 }
 
@@ -1140,7 +1157,7 @@ export const anatomyState = query({
   handler: async (ctx) => {
     const user = await signedIn(ctx);
     const open = await anatomyOpen(ctx, user);
-    if (!open) return { open: null, areas: [] as AnatomyArea[], cases: [] as AnatomyArea[], team: false, signedIn: Boolean(user), canPublish: false, known: {} as Record<string, Mastery> };
+    if (!open) return { open: null, areas: [] as AnatomyArea[], cases: [] as AnatomyArea[], team: false, everyPatient: false, signedIn: Boolean(user), canPublish: false, known: {} as Record<string, Mastery> };
     const rows = user
       ? await ctx.db
           .query("learnAnatomyProgress")
@@ -1151,6 +1168,7 @@ export const anatomyState = query({
       open,
       areas: await liveAreas(ctx),
       cases: await liveCases(ctx),
+      everyPatient: await everyPatient(ctx, user),
       team: isReviewer(user),
       signedIn: Boolean(user),
       canPublish: isPlatformAdminUser(user),

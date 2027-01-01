@@ -1056,6 +1056,7 @@ export async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, re
 
   // Their own study notes in Learn (learnSets.ts)
   await ctx.scheduler.runAfter(0, makeFunctionReference<"mutation", { userId: Id<"users"> }, null>("learnSets:eraseFor"), { userId: user._id });
+  for (const link of await ctx.db.query("learnPayLinks").withIndex("by_user", (q) => q.eq("userId", user._id)).collect()) await ctx.db.delete(link._id);
 
   // Health and contact details the patient gave us, and the files they uploaded
   const patientProfile = await ctx.db

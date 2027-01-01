@@ -11,23 +11,25 @@ import Link from 'next/link'
 import { useMutation, useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
-import { ArrowRight, CalendarDays, Check, ClipboardCheck, Flame, Layers, Loader2, Pencil } from '@/components/icons'
+import { ArrowRight, CalendarDays, Check, ClipboardCheck, Flame, GraduationCap, Headphones, Layers, Loader2, MessageCircle, Pencil } from '@/components/icons'
 import type { Id } from '@/convex/_generated/dataModel'
 import { NewTag } from '@/components/common/NewTag'
-import { errorMessage } from '@/components/partners/portal/shared'
+import { studyError as errorMessage } from '../plans/plansApi'
 import { addDays, MASTERY, MOCK_MINUTES, PLAN_MAX_DAYS, PLAN_MINUTES } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, pillInk, pillLime } from '../shared'
 import { JoinPrompt, Sheet, Skeleton } from '../social/ui'
 import { examPath } from '../exams/examApi'
 import { JourneyCard } from '../journey/JourneyPage'
+import { AiLeft } from '../plans/PlansPage'
+import { plansApi } from '../plans/plansApi'
 import { learnPath } from '../platform/learnApi'
 import { WAYS } from './MakeSet'
 import { DOT, MasteryRow } from './MasteryRow'
 import { nextTask, TASK, useOpenTask } from './NextUp'
 import { celebrate, PASTEL, type Pastel } from './play'
 import { StudyRing } from './ScoreRing'
-import { ANATOMY_PATH, cardsPath, newSetPath, practicePath, setPath, setsApi, STUDY_PATH, STUDY_SINCE, studyApi, type MySet, type StudyHome as Home, type StudyPlan } from './studyApi'
+import { ANATOMY_PATH, cardsPath, newSetPath, practicePath, setPath, setsApi, STUDY_PATH, STUDY_SINCE, studyApi, type MySet, type SetTab, type StudyHome as Home, type StudyPlan } from './studyApi'
 
 const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -202,6 +204,36 @@ function Week({ home }: { home: Home }) {
   )
 }
 
+/** What a set of notes turns into. Opens in the newest set, or starts one. */
+const TOOLS: { tab: SetTab; label: string; sub: string; icon: typeof Layers; tone: Pastel }[] = [
+  { tab: 'listen', label: 'Podcast', sub: 'Two hosts talk it through. Put your hand up and ask.', icon: Headphones, tone: 'butter' },
+  { tab: 'ask', label: 'Tutor', sub: 'Ask anything about your notes.', icon: MessageCircle, tone: 'lilac' },
+  { tab: 'learn', label: 'Lesson', sub: 'Taught one step at a time.', icon: GraduationCap, tone: 'sky' },
+  { tab: 'test', label: 'Tests', sub: 'Quiz, missing words, or written and marked.', icon: Pencil, tone: 'peach' },
+]
+function Tools({ sets }: { sets: MySet[] }) {
+  const last = sets[0]
+  return (
+    <section className="mt-9">
+      <h2 className={cn('text-[28px] leading-8 tracking-tight text-rh-ink', displayFont)}>Ways to study them</h2>
+      <p className="mt-1.5 truncate text-[15px] leading-6 text-rh-ink/60">{last ? `With “${last.title}”` : 'Add your notes, then pick any of these.'}</p>
+      <ul className="mt-4 grid grid-cols-2 gap-2.5">
+        {TOOLS.map(({ tab, label, sub, icon: Icon, tone }) => (
+          <li key={tab}>
+            <Link href={last ? setPath(last.id, tab) : `${newSetPath('upload')}&then=${tab}`} className={cn('flex h-full min-h-40 flex-col justify-between rounded-[1.75rem] p-5 transition active:scale-[0.97]', PASTEL[tone])}>
+              <Icon className="h-7 w-7" />
+              <span className="mt-6 block">
+                <span className={cn('block text-[24px] leading-7 tracking-tight', displayFont)}>{label}</span>
+                <span className="mt-1 block text-sm leading-5 opacity-70">{sub}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** Bring your own notes: three ways in, and the sets already made. */
 function OwnNotes({ sets }: { sets: MySet[] }) {
   const reduce = useReducedMotion()
@@ -252,11 +284,14 @@ function OwnNotes({ sets }: { sets: MySet[] }) {
 }
 
 function Rest({ home, sets }: { home: Home; sets: MySet[] }) {
+  const plans = useQuery(plansApi.state, {})
   const withCards = home.courses.filter((c) => c.cards > 0)
   return (
     <>
       {!home.plan && home.due > 0 && <Row href={cardsPath()} icon={<Layers className="h-4 w-4" />} title={`${plural(home.due, 'card')} due`} sub="A few minutes now saves an hour later" className="mt-4" />}
       <OwnNotes sets={sets} />
+      <Tools sets={sets} />
+      {plans?.signedIn && <AiLeft state={plans} className="mt-5" />}
       {home.anatomy && <JourneyCard id="ankle-sprain" className="mt-9" />}
       {home.anatomy && (
         <Link href={ANATOMY_PATH} className="group relative mt-9 flex min-h-64 overflow-hidden rounded-[2.25rem] learn-fixed-dark bg-[#0b1312] p-6 text-white sm:p-8">
