@@ -3,15 +3,14 @@
  * in the browser until there's an account to save them to. Rules only, so they can be tested.
  */
 
-import { STUDENT_LEVELS, type LearnerKind } from './catalog'
+import { LEARNER_KINDS, STUDENT_LEVELS, type LearnerKind } from './catalog'
 import { addDays, daysBetween, isDay, PLAN_MAX_DAYS, PLAN_MINUTES } from './study'
 
 export const LEARN_GOALS = ['exam', 'lectures', 'patients', 'certificate'] as const
 export type LearnGoal = (typeof LEARN_GOALS)[number]
-export type StartWho = LearnerKind | 'clinic'
 
 export type StartDraft = {
-  who?: StartWho
+  who?: LearnerKind
   profession?: string
   goal?: LearnGoal
   /** The exam's date, or 'none' when they don't have one yet */
@@ -21,11 +20,10 @@ export type StartDraft = {
   school?: string
   level?: string
 }
-export type StartStep = 'who' | 'clinic' | 'work' | 'goal' | 'exam' | 'minutes' | 'school' | 'ready'
+export type StartStep = 'who' | 'work' | 'goal' | 'exam' | 'minutes' | 'school' | 'proof' | 'ready'
 
 /** The screens this person sees, in order. */
 export function startSteps(d: StartDraft): StartStep[] {
-  if (d.who === 'clinic') return ['who', 'clinic']
   return [
     'who',
     ...(d.who === 'other' ? (['work'] as const) : []),
@@ -33,18 +31,20 @@ export function startSteps(d: StartDraft): StartStep[] {
     ...(d.goal === 'exam' ? (['exam'] as const) : []),
     'minutes',
     ...(!d.who || d.who === 'student' ? (['school'] as const) : []),
+    'proof',
     'ready',
   ]
 }
 
 const ANSWERED: Record<StartStep, (d: StartDraft) => boolean> = {
   who: (d) => Boolean(d.who),
-  clinic: () => false,
   work: (d) => Boolean(d.profession?.trim()),
   goal: (d) => Boolean(d.goal),
   exam: (d) => Boolean(d.exam),
   minutes: (d) => Boolean(d.minutes),
   school: (d) => Boolean(d.school?.trim() && d.level),
+  // Nothing to answer: shown on the way through, and never the place to pick up from
+  proof: () => true,
   ready: () => false,
 }
 
@@ -63,7 +63,7 @@ export function unpackDraft(raw: string | null, now: number, today: string): Sta
     const one = <T>(list: readonly T[], v: unknown) => list.find((x) => x === v)
     const exam = d.exam === 'none' || (typeof d.exam === 'string' && examDateOk(d.exam, today)) ? (d.exam as string) : undefined
     return {
-      who: one(['student', 'physio', 'other', 'clinic'] as const, d.who),
+      who: one(LEARNER_KINDS, d.who),
       profession: text(d.profession, 80),
       goal: one(LEARN_GOALS, d.goal),
       exam,

@@ -123,7 +123,7 @@ function Everyone() {
         ))}
       </ul>
       <p className="mt-8 max-w-2xl text-[15px] leading-6 text-rh-ink/60">
-        The amounts are a guide. Everything AI makes shares one allowance, lessons and marking too, so you can make fewer podcasts and ask more questions. Paid courses are separate.
+        The amounts are a guide. Everything AI makes shares one allowance, lessons, marking and calls with Gama too, so you can make fewer podcasts and ask more questions. Paid courses are separate.
       </p>
     </section>
   )

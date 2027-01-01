@@ -34,7 +34,7 @@ const LATER: readonly Part[] = ["lesson", "gaps", "written"];
 const DAY = 86_400_000;
 const STALE_MS = 10 * 60_000;
 
-async function mySet(ctx: QueryCtx | MutationCtx, setId: SetId): Promise<StudySet | null> {
+export async function mySet(ctx: QueryCtx | MutationCtx, setId: SetId): Promise<StudySet | null> {
   const user = await signedIn(ctx);
   const set = user ? await ctx.db.get(setId) : null;
   return set && set.userId === user!._id ? set : null;
@@ -46,7 +46,7 @@ async function needSet(ctx: MutationCtx, setId: SetId): Promise<StudySet> {
   return set;
 }
 
-const sourceOf = (ctx: QueryCtx | MutationCtx, setId: SetId) =>
+export const sourceOf = (ctx: QueryCtx | MutationCtx, setId: SetId) =>
   ctx.db
     .query("learnSetSources")
     .withIndex("by_set", (q) => q.eq("setId", setId))

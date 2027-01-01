@@ -23,7 +23,10 @@ import {
 } from "./helpers/exerciseAccess";
 import { planForToken } from "./carePlans";
 import { assertProgramUnlocked, isProgramLocked } from "./helpers/patientPlans";
+import { currentUser } from "./helpers/careAccess";
 import { awardPoints, tierOf } from "./rewards";
+import { openCase } from "./learnStudy";
+import { caseExercises } from "../lib/learn/caseExercises";
 
 const HOUR = 3_600_000;
 const GRANT_LIMITS = { staff: 300, licence: 200, learner: 200, patient: 120, link: 120 } as const;
@@ -283,10 +286,21 @@ async function programLabel(ctx: { db: any }, program: Doc<"exercisePrograms">) 
   return displayName((await ctx.db.get(program.createdBy)) as Doc<"users"> | null);
 }
 
+/** The clips of the exercises that go with a Learn patient: only approved animations. */
+async function caseClipIds(ctx: MutationCtx, caseId: string) {
+  const ids = new Set<string>();
+  for (const { slug } of caseExercises(caseId)) {
+    const exercise = await ctx.db.query("exercises").withIndex("by_animation_slug", (q) => q.eq("animationSlug", slug)).first();
+    if (exercise?.animationStatus === "approved") for (const clip of clipsFor(exercise)) ids.add(clip.id);
+  }
+  return ids;
+}
+
 /**
  * Keys to decrypt the character and the requested clips. Signed-in staff, licensees and Rehabify
  * Learn physios may watch any clip; a patient only clips in their own programme; a share-link session only that link's
- * programme. Patients and links only get clips a physiotherapist has approved.
+ * programme; a learner the exercises of a patient they can open on Learn. Patients, links and learners
+ * like that only get clips a physiotherapist has approved.
  */
 export const requestViewerGrant = mutation({
   args: {
@@ -296,6 +310,8 @@ export const requestViewerGrant = mutation({
     share: v.optional(v.object({ code: v.string(), session: v.string() })),
     // A Rehabify Care member's plan link or check-in link (carePlans.ts): that plan's clips only
     care: v.optional(v.object({ token: v.string() })),
+    // A patient on Rehabify Learn's 3D body (lib/learn/caseExercises.ts): that patient's exercises only
+    solve: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     if (!/^[a-f0-9]{12}$/.test(args.version)) throw new ConvexError("This exercise library version isn't available.");
@@ -330,6 +346,15 @@ export const requestViewerGrant = mutation({
       allowed = await programClipIds(ctx, res.program);
       watermark = `${await programLabel(ctx, res.program)} · ${initials(await ctx.db.get(res.program.patientId))}`;
       await ctx.db.patch(res.link._id, { openCount: res.link.openCount + 1, lastOpenedAt: now });
+    } else if (args.solve) {
+      const user = await currentUser(ctx);
+      if (!user) throw new ConvexError("Join free to watch this exercise.");
+      const patient = await openCase(ctx, user, args.solve);
+      access = "learner";
+      subject = `user:${user._id}`;
+      userId = user._id;
+      allowed = await caseClipIds(ctx, patient.id);
+      watermark = `Rehabify Learn · ${initials(user)}`;
     } else {
       const viewer = await libraryAccess(ctx);
       if (!viewer) throw new ConvexError("Sign in to watch this exercise.");

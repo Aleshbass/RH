@@ -1140,7 +1140,7 @@ export async function answerAloud(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** The areas students can see. Each is checked and opened on its own. */
-async function liveAreas(ctx: Ctx): Promise<AnatomyArea[]> {
+export async function liveAreas(ctx: Ctx): Promise<AnatomyArea[]> {
   const saved = await getOpsSetting<boolean | string[]>(ctx, OPS_KEYS.learnAnatomyLive, false);
   // `true` is from when the leg was the only model (Dec 2026)
   return saved === true ? ["leg"] : Array.isArray(saved) ? saved.filter(isArea) : [];

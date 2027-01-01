@@ -152,7 +152,7 @@ function PartMesh({ part, tone, spread, onPick }: { part: Part; tone: Tone; spre
   )
 }
 
-function Rig({ area, region, view, near, focus, spread, nudge, label }: { area: AnatomyArea; region: AnatomyRegion | 'all'; view: AnatomyView; near: Part | null; focus: Part | null; spread: number; nudge: number; label: React.RefObject<HTMLDivElement | null> }) {
+function Rig({ area, region, view, near, tight, focus, spread, nudge, label }: { tight: boolean; area: AnatomyArea; region: AnatomyRegion | 'all'; view: AnatomyView; near: Part | null; focus: Part | null; spread: number; nudge: number; label: React.RefObject<HTMLDivElement | null> }) {
   const { camera, gl, invalidate, size } = useThree()
   const controls = useRef<OrbitControls | null>(null)
   const goal = useRef<{ target: THREE.Vector3; position: THREE.Vector3 } | null>(null)
@@ -180,16 +180,16 @@ function Rig({ area, region, view, near, focus, spread, nudge, label }: { area: 
   const moved = useRef(false)
   useEffect(() => {
     // One structure (a small one still keeps its neighbours in view), or the whole region
-    const place: Place = near ? { at: near.centre.toArray(), size: Math.max(0.13, near.geometry.boundingSphere!.radius * 2.6) } : region === 'all' ? WHOLE[area] : REGION[region]
+    const place: Place = near ? { at: near.centre.toArray(), size: Math.max(tight ? 0.085 : 0.13, near.geometry.boundingSphere!.radius * 2.6) } : region === 'all' ? WHOLE[area] : REGION[region]
     const target = new THREE.Vector3(...place.at)
     const lens = camera as THREE.PerspectiveCamera
     const half = Math.tan(THREE.MathUtils.degToRad(lens.fov / 2))
     // Bigger by the share of the screen the buttons take, then nudged into the clear part
-    const clear = Math.max(120, size.height - TOP - BOTTOM)
+    const clear = tight ? size.height * 0.85 : Math.max(120, size.height - TOP - BOTTOM)
     const tall = (place.size * (1 + spread * 0.25) * size.height) / clear
     // Fit the height, and the width on narrow phones
     const distance = Math.max(tall / 2 / half, (place.wide ? place.wide * 0.56 * (1 + spread * 0.25) : Math.min(place.size, 0.34) * 0.62) / (half * (size.width / size.height))) * 1.08
-    if (view !== 'sole') target.y += ((TOP - BOTTOM) / 2 / size.height) * 2 * half * distance
+    if (view !== 'sole' && !tight) target.y += ((TOP - BOTTOM) / 2 / size.height) * 2 * half * distance
     const position = target.clone().add(new THREE.Vector3(...VIEW[view]).normalize().multiplyScalar(distance))
     if (!moved.current) {
       moved.current = true
@@ -200,7 +200,7 @@ function Rig({ area, region, view, near, focus, spread, nudge, label }: { area: 
     invalidate()
     // Spreading alone doesn't take the camera away from where the learner put it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area, region, view, near, nudge, size.width, size.height, camera, invalidate])
+  }, [area, region, view, near, tight, nudge, size.width, size.height, camera, invalidate])
 
   const spot = useMemo(() => new THREE.Vector3(), [])
   useFrame(() => {
@@ -252,6 +252,7 @@ export default function AnatomyStage({
   spread,
   nudge,
   nearId,
+  tight = false,
   focusId,
   focusLabel,
   onPick,
@@ -266,6 +267,8 @@ export default function AnatomyStage({
   nudge: number
   /** Move the camera in on this structure instead of the region */
   nearId: string | null
+  /** A small panel with no buttons over it: the part fills it */
+  tight?: boolean
   focusId: string | null
   focusLabel: string | null
   onPick: (id: string | null) => void
@@ -308,7 +311,7 @@ export default function AnatomyStage({
         {parts.map((p) => (
           <PartMesh key={p.id} part={p} tone={tones[p.id] ?? 'normal'} spread={spread} onPick={onPick} />
         ))}
-        <Rig area={area} region={region} view={view} near={near} focus={focus} spread={spread} nudge={nudge} label={label} />
+        <Rig area={area} region={region} view={view} near={near} tight={tight} focus={focus} spread={spread} nudge={nudge} label={label} />
         <Redraw on={tones} />
         <Redraw on={parts} />
       </Canvas>

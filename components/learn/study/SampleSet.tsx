@@ -12,6 +12,7 @@ import { ArrowRight, CalendarDays, FileText, Headphones, HelpCircle, Layers, Mes
 import { cn } from '@/lib/utils'
 import { learnSignInHref, START_PATH } from '../platform/learnApi'
 import { displayFont, pillInk, pillLime, pillOutline } from '../shared'
+import { SeeInBody } from '../anatomy/BodyPeek'
 import { FlipDeck, type PlayCard } from './FlipDeck'
 import { celebrate, PASTEL, tick, type Pastel } from './play'
 import { QuizRun } from './QuizRun'
@@ -54,11 +55,13 @@ const QUIZ = [
     why: 'Moving early limits stiffness and gets people back sooner than resting alone.',
   },
 ]
+/** The parts of the ankle these cards are about, for the 3D body */
+const SHOWN = 'ATFL, calcaneofibular ligament, fifth metatarsal, talus, fibula'
 const ITEMS = QUIZ.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options.map((text, at) => ({ at, text })) }))
 
 const MORE: { icon: ComponentType<{ className?: string }>; tone: Pastel; title: string; text: string }[] = [
   { icon: Headphones, tone: 'butter', title: 'A podcast', text: 'Two hosts talk it through. Put your hand up and ask.' },
-  { icon: MessageCircle, tone: 'lilac', title: 'A tutor', text: 'Ask anything about your own notes.' },
+  { icon: MessageCircle, tone: 'lilac', title: 'Calls with Gama', text: 'Talk your notes through with a tutor who answers out loud.' },
   { icon: Pencil, tone: 'peach', title: 'Written tests', text: 'See which points you made and which you left out.' },
   { icon: CalendarDays, tone: 'mint', title: 'An exam plan', text: 'One short list a day, up to your exam.' },
 ]
@@ -162,6 +165,8 @@ export function SampleSet() {
           )}
         </div>
       </section>
+
+      <SeeInBody text={SHOWN} className="mt-10" />
 
       <h2 className={cn('mt-14 text-[26px] leading-tight tracking-tight text-rh-ink sm:text-[32px]', displayFont)}>Your own notes also give you</h2>
       <ul className="mt-5 grid grid-cols-2 gap-3">

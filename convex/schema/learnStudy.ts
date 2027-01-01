@@ -81,6 +81,19 @@ export const learnStudyTables = {
     updatedAt: v.number(),
   }).index("by_lesson", ["lessonId"]),
 
+  // A live call with Gama about a study set: its minutes and when to hang up, never what was said (learnTalk.ts)
+  learnTalks: defineTable({
+    userId: v.id("users"),
+    setId: v.id("learnStudySets"),
+    minutes: v.number(), // paid for
+    status: v.union(v.literal("opening"), v.literal("live"), v.literal("ended")),
+    callId: v.optional(v.string()), // OpenAI's id, to hang up with
+    startedAt: v.number(),
+    endsAt: v.optional(v.number()),
+    seenAt: v.number(), // the page's last check-in
+    endedAt: v.optional(v.number()),
+  }).index("by_user", ["userId"]),
+
   // A learner's own study set, made from their notes. Private; nobody has checked it (learnSets.ts)
   learnStudySets: defineTable({
     userId: v.id("users"),

@@ -1,6 +1,8 @@
 // Solve: the patients on the 3D body (lib/learn/bodyCases.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { CASE_EXERCISES, caseExercises } from '../../lib/learn/caseExercises.ts'
 import { ANATOMY_AREAS, areasOf, structureById } from '../../lib/learn/anatomy.ts'
 import { BODY_CASES, caseText, casesIn, casesOf, findTarget, stepRight } from '../../lib/learn/bodyCases.ts'
 
@@ -41,4 +43,14 @@ test('answers, parts and the tutor’s notes', () => {
   assert.equal(findTarget(sprain.steps[1], ['talus']), null)
   assert.deepEqual(casesOf('atfl', 'leg').map((c) => c.id), ['ankle-sprain'])
   assert.match(caseText(sprain), /RIGHT: Anterior drawer/)
+})
+
+test('every patient physiotherapy can treat has exercises from the library; urgent ones have none', () => {
+  const library = new Set([...readFileSync(new URL('../../convex/exerciseLibraryContent.ts', import.meta.url), 'utf8').matchAll(/slug: "([^"]+)"/g)].map((m) => m[1]))
+  for (const c of BODY_CASES) {
+    const list = caseExercises(c.id)
+    assert.equal(list.length > 0, !c.urgent, c.id)
+    for (const e of list) assert.ok(library.has(e.slug) && e.why.endsWith('.'), `${c.id}: ${e.slug}`)
+  }
+  for (const id of Object.keys(CASE_EXERCISES)) assert.ok(BODY_CASES.some((c) => c.id === id), id)
 })

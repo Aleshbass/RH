@@ -9,7 +9,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
-import { ArrowRight, FileText, GraduationCap, Headphones, Layers, ListChecks, Loader2, MessageCircle, MoreHorizontal, Trash2 } from '@/components/icons'
+import { ArrowRight, FileText, GraduationCap, Headphones, Layers, ListChecks, Loader2, MessageCircle, Mic, MoreHorizontal, Trash2 } from '@/components/icons'
 import { studyError as errorMessage } from '../plans/plansApi'
 import type { Mastery } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
@@ -25,6 +25,8 @@ import { Making, Part } from './SetParts'
 import { SetTests } from './SetTests'
 import { StudyFrame } from './StudyFrame'
 import { StudyTabs, type StudyTab } from './StudyTabs'
+import { SeeInBody } from '../anatomy/BodyPeek'
+import { TalkToGama } from '../talk/TalkToGama'
 import { SET_TABS, setsApi, STUDY_PATH, type SetTab, type StudySet } from './studyApi'
 
 type Tab = SetTab
@@ -51,6 +53,7 @@ export function SetSpace() {
     )
   }
   const tabs: StudyTab<Tab>[] = [
+    { id: 'talk', label: 'Talk to Gama', icon: Mic, tone: 'mint' },
     { id: 'learn', label: 'Lesson', icon: GraduationCap, tone: 'lilac', busy: set.lesson.state === 'making' },
     { id: 'cards', label: 'Cards', icon: Layers, tone: 'mint', busy: set.cards.state === 'making' },
     { id: 'test', label: 'Test', icon: ListChecks, tone: 'sky', busy: [set.quiz, set.gaps, set.written].some((t) => t.state === 'making') },
@@ -64,6 +67,7 @@ export function SetSpace() {
   }
   const fills = (t: Tab) => t === 'cards' || t === 'ask'
   const body: Record<Tab, ReactNode> = {
+    talk: <TalkToGama set={set} onCards={() => go('cards')} />,
     learn: <SetLesson set={set} onCards={() => go('cards')} />,
     cards: <Part state={set.cards.state} part="cards" set={set}>{() => <SetCards set={set} onQuiz={() => go('test')} />}</Part>,
     test: <SetTests set={set} />,
@@ -175,6 +179,7 @@ function SetNotes({ set }: { set: StudySet }) {
   const { notes } = set
   return (
     <article className="space-y-3 pb-4">
+      <SeeInBody text={[set.title, notes.summary, ...notes.sections.flatMap((s) => [s.heading, ...s.points]), ...set.cards.items.flatMap((c) => [c.front, c.back])].join('\n')} className="pb-2" />
       <p className={cn('rounded-[2rem] p-6 text-[22px] leading-8 tracking-tight', PASTEL.peach, displayFont)}>{notes.summary}</p>
       {notes.check.length > 0 && (
         <section className={cn('rounded-[2rem] p-6', PASTEL.butter)}>

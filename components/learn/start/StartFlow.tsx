@@ -14,10 +14,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Award,
   BookOpen,
-  Building2,
   CalendarDays,
   Check,
   ClipboardCheck,
@@ -32,15 +30,15 @@ import {
   X,
 } from '@/components/icons'
 import { track } from '@/lib/analytics/posthog'
-import { STUDENT_LEVELS } from '@/lib/learn/catalog'
+import { STUDENT_LEVELS, type LearnerKind } from '@/lib/learn/catalog'
 import { lagosDay } from '@/lib/learn/points'
-import { examDateOk, firstWeek, nextStep, packDraft, startSteps, studyTime, unpackDraft, type LearnGoal, type StartDraft, type StartStep, type StartWho, type WeekRow } from '@/lib/learn/start'
+import { examDateOk, firstWeek, nextStep, packDraft, startSteps, studyTime, unpackDraft, type LearnGoal, type StartDraft, type StartStep, type WeekRow } from '@/lib/learn/start'
 import { addDays, daysBetween, PLAN_MAX_DAYS } from '@/lib/learn/study'
 import type { Id } from '@/convex/_generated/dataModel'
 import { cn } from '@/lib/utils'
 import { Gama, type GamaPose } from '../gama/Gama'
 import { useLearnerIdentity } from '../platform/identity'
-import { learnPath, learnPlatformApi, learnSignInHref, learnSignUpHref, mainSiteUrl, startHref } from '../platform/learnApi'
+import { learnPath, learnPlatformApi, learnSignInHref, learnSignUpHref, startHref } from '../platform/learnApi'
 import { studyError } from '../plans/plansApi'
 import { schoolApi } from '../schools/schoolApi'
 import { displayFont, fieldClass, pillInk, pillLime } from '../shared'
@@ -54,21 +52,19 @@ const INK = 'text-[rgb(11_19_18)]'
 
 const LOOK: Record<StartStep, { tone: Pastel; pose: GamaPose }> = {
   who: { tone: 'mint', pose: 'hello' },
-  clinic: { tone: 'sky', pose: 'talk' },
   work: { tone: 'lilac', pose: 'listen' },
   goal: { tone: 'butter', pose: 'think' },
   exam: { tone: 'peach', pose: 'oops' },
   minutes: { tone: 'sky', pose: 'pressups' },
   school: { tone: 'lilac', pose: 'study' },
+  proof: { tone: 'butter', pose: 'point' },
   ready: { tone: 'mint', pose: 'cheer' },
 }
 
-type Tile<T> = { id: T; icon: ComponentType<{ className?: string }>; tone: Pastel; label: string }
-const WHO: Tile<StartWho>[] = [
-  { id: 'student', icon: GraduationCap, tone: 'mint', label: 'Physio student' },
-  { id: 'physio', icon: Stethoscope, tone: 'sky', label: 'Physiotherapist' },
-  { id: 'clinic', icon: Building2, tone: 'butter', label: 'Clinic owner' },
-  { id: 'other', icon: User, tone: 'lilac', label: 'Something else' },
+type Tile<T> = { id: T; icon: ComponentType<{ className?: string }>; tone: Pastel; label: string; sub?: string }
+const WHO: Tile<LearnerKind>[] = [
+  { id: 'student', icon: GraduationCap, tone: 'mint', label: 'Student', sub: 'Studying physiotherapy' },
+  { id: 'physio', icon: Stethoscope, tone: 'sky', label: 'Clinician', sub: 'Qualified physiotherapist' },
 ]
 const GOALS: Tile<LearnGoal>[] = [
   { id: 'exam', icon: ClipboardCheck, tone: 'peach', label: 'Pass an exam' },
@@ -132,9 +128,52 @@ function Choice({ label, sub, on, icon: Icon, tone, onClick }: { label: string; 
           <Icon className="h-5 w-5" />
         </span>
       )}
-      <span className="text-[17px] font-semibold leading-[1.3]">{label}</span>
-      {sub && <span className={cn('text-sm', on ? 'text-[rgb(11_19_18)]/70' : 'text-rh-ink/55')}>{sub}</span>}
+      <span className="text-[17px] font-semibold leading-[1.3]">
+        {label}
+        {sub && Icon && <span className={cn('mt-0.5 block text-sm font-normal', on ? 'text-[rgb(11_19_18)]/70' : 'text-rh-ink/55')}>{sub}</span>}
+      </span>
+      {sub && !Icon && <span className={cn('text-sm', on ? 'text-[rgb(11_19_18)]/70' : 'text-rh-ink/55')}>{sub}</span>}
     </button>
+  )
+}
+
+/**
+ * What the published study found, and nothing more: it was Harvard's own tutor in a physics course,
+ * not Learn, and the page says so. Median test scores, Kestin et al., Scientific Reports 2025.
+ */
+function StudyChart() {
+  const reduce = useReducedMotion()
+  const bars = [
+    { label: 'In class', up: 0.75, tone: 'bg-rh-ink/20' },
+    { label: 'With an AI tutor', up: 1.75, tone: 'bg-[#00cd0f]' },
+  ]
+  return (
+    <figure className="learn-raise rounded-3xl bg-white p-5">
+      <p className="text-[15px] font-semibold text-rh-ink">How much test scores rose</p>
+      <div className="mt-3 grid h-36 grid-cols-2 gap-4 sm:h-52">
+        {bars.map((b, i) => (
+          <div key={b.label} className="flex flex-col items-center justify-end">
+            <span className={cn('text-[28px] leading-none text-rh-ink', displayFont)}>+{b.up}</span>
+            <motion.span
+              className={cn('mt-2 w-20 rounded-2xl', b.tone)}
+              initial={reduce ? false : { height: 0 }}
+              animate={{ height: `${(b.up / 1.75) * 62}%` }}
+              transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 90, damping: 16, delay: 0.15 + i * 0.2 }}
+            />
+            <span className="mt-2 text-sm font-semibold text-rh-ink/70">{b.label}</span>
+          </div>
+        ))}
+      </div>
+      <figcaption className="mt-4 border-t border-rh-ink/10 pt-4 text-[15px] leading-6 text-rh-ink">
+        “Students learn significantly more in less time when using the AI tutor, compared with the in-class active learning.”
+        <span className="mt-1.5 block text-sm leading-5 text-rh-ink/60">
+          <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12179260/" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+            Harvard physics students, 2025
+          </a>
+          . The study tested their own tutor, not ours.
+        </span>
+      </figcaption>
+    </figure>
   )
 }
 
@@ -249,7 +288,7 @@ export function StartFlow() {
 
   const planLoading = Boolean(signedIn && realExam && home === undefined)
   const finish = async () => {
-    if (!person || busy || settling || planLoading || !draft.who || draft.who === 'clinic') return
+    if (!person || busy || settling || planLoading || !draft.who) return
     setBusy(true)
     setError(null)
     try {
@@ -303,12 +342,12 @@ export function StartFlow() {
   const days = realExam && today ? daysBetween(today, realExam) : 0
   const title: Record<StartStep, ReactNode> = {
     who: person?.firstName ? `Hi ${person.firstName}, I’m Gama. Who are you?` : 'Hi, I’m Gama. Who are you?',
-    clinic: 'Let’s set up your clinic',
     work: 'What do you do?',
     goal: 'What do you need most?',
     exam: 'When’s the exam?',
     minutes: 'How long each day?',
     school: 'Your school and level',
+    proof: 'A tutor of your own helps',
     ready: saving ? 'Saving your plan' : realExam ? `${days} ${days === 1 ? 'day' : 'days'} to go` : 'Your plan is ready',
   }
 
@@ -326,17 +365,6 @@ export function StartFlow() {
         ))}
       </div>
     ),
-    clinic: () =>
-      person && !person.canJoinAsClinician ? (
-        <p className="text-[17px] leading-7 text-rh-ink/70">This account is already set up for something else on Rehabify. Sign in with your clinic account, or email support@physioaroundme.com.</p>
-      ) : (
-        <>
-          <p className="text-[17px] leading-7 text-rh-ink/70">Clinic accounts are made on Rehabify. Come back to Learn after, with the same account.</p>
-          <a href={mainSiteUrl(person ? '/role-selection?as=clinic_owner' : '/sign-up?as=clinic_owner')} className={cn(pillLime, 'mt-6 h-14 w-full text-base')}>
-            Set up my clinic <ArrowUpRight className="h-4 w-4" />
-          </a>
-        </>
-      ),
     work: () => (
       <form
         onSubmit={(e) => {
@@ -423,6 +451,14 @@ export function StartFlow() {
         </button>
       </>
     ),
+    proof: () => (
+      <>
+        <StudyChart />
+        <button type="button" onClick={() => answer({})} className={cn(pillInk, 'mt-5 h-14 w-full text-base')}>
+          See my plan <ArrowRight className="h-4 w-4" />
+        </button>
+      </>
+    ),
     ready: () =>
       saving ? (
         <p role="status" className="flex items-center gap-3 text-[17px] text-rh-ink/70">
@@ -496,7 +532,7 @@ export function StartFlow() {
             <span className="sr-only">Close</span>
           </Link>
         </div>
-        <div className={cn('flex flex-none items-end justify-center transition-[height] duration-300 lg:h-auto lg:flex-1 lg:items-center', step === 'school' || step === 'ready' ? 'h-[19svh]' : 'h-[28svh]')}>
+        <div className={cn('flex flex-none items-end justify-center transition-[height] duration-300 lg:h-auto lg:flex-1 lg:items-center', step === 'school' || step === 'proof' || step === 'ready' ? 'h-[19svh]' : 'h-[28svh]')}>
           <Gama pose={saving ? 'pressups' : cheer ? 'cheer' : look.pose} className="h-full w-auto max-w-full lg:h-[min(62svh,32rem)]" />
         </div>
       </div>
@@ -514,12 +550,17 @@ export function StartFlow() {
             {q}
             <div className="mt-6">{body[step]()}</div>
             {step === 'who' && !signedIn && (
-              <p className="mt-5 text-center text-[15px] text-rh-ink/60">
+              <div className="mt-4 text-center text-[15px] text-rh-ink/60">
+                <button type="button" onClick={() => answer({ who: 'other' })} className="h-11 px-4 font-semibold hover:text-rh-ink">
+                  I’m neither
+                </button>
+              <p>
                 Have an account?{' '}
                 <Link href={learnSignInHref(next ?? STUDY_PATH)} className="font-semibold text-rh-ink underline underline-offset-4">
                   Sign in
                 </Link>
               </p>
+              </div>
             )}
           </motion.div>
         </AnimatePresence>

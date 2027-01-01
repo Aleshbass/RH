@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { useAction, useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import { ArrowRight, Check, ChevronRight, Lock, MessageCircle, RotateCcw, X } from '@/components/icons'
@@ -17,6 +18,9 @@ import { cn } from '@/lib/utils'
 import { displayFont } from '../shared'
 import { AskChat } from '../study/AskChat'
 import { CASES_SINCE, setsApi, studyApi, type AnatomyState } from '../study/studyApi'
+
+// The exercise library comes with it, so only once a patient is solved
+const CaseExercises = dynamic(() => import('./CaseExercises').then((m) => m.CaseExercises), { ssr: false })
 
 const mix = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x)
 
@@ -34,6 +38,7 @@ export function useSolve(loaded: string[], signedIn: boolean) {
   const step: CaseStep | null = steps[at] ?? null
   const right = steps.filter((s, i) => answers[i] !== undefined && stepRight(s, answers[i])).length
   return {
+    signedIn,
     now,
     steps,
     step,
@@ -257,6 +262,7 @@ function Learned({ solve, canAsk, onLeave, onNextPatient, onward }: { solve: Sol
               ))}
             </ol>
           </section>
+          <CaseExercises caseId={c.id} signedIn={solve.signedIn} />
           <p className="pb-2 text-sm leading-5 text-white/55">A made-up patient, for learning. Follow your own supervisor and local guidelines with real ones.</p>
         </div>
       )}

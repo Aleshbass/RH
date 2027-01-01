@@ -31,6 +31,7 @@ export const AI_FEATURES = {
   learn_recaps: { label: "Learn: podcasts and raised hands", area: "learn" },
   learn_cards_voice: { label: "Learn: flashcards read out", area: "learn" },
   learn_sets: { label: "Learn: students' own study sets", area: "learn" },
+  learn_talk: { label: "Learn: live calls with Gama", area: "learn" },
   learn_transcripts: { label: "Learn: lesson transcripts", area: "learn" },
   scribe_notes: { label: "Scribe: writing notes", area: "scribe" },
   scribe_listen: { label: "Scribe: listening", area: "scribe" },

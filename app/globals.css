@@ -590,3 +590,25 @@ html.learn-theme-fade * {
   .space-live-eq > span { animation: none; transform: scaleY(0.6); }
   .space-voice .space-ring-outer { display: none; }
 }
+
+/* Learn: Gama's board (components/learn/talk/Board.tsx) writes itself a letter at a time */
+@keyframes learn-ink {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.learn-ink { animation: learn-ink 0.15s ease both; }
+.learn-board {
+  background-image: radial-gradient(rgb(11 19 18 / 0.1) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+html.learn-dark .learn-board {
+  background-color: #17211f;
+  background-image: radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 1px);
+}
+html.learn-dark .dark-ink-blue { color: #8fb8ff; }
+html.learn-dark .dark-ink-green { color: #6fe07e; }
+html.learn-dark .dark-ink-lilac { color: #c9b6ff; }
+html.learn-dark .dark-ink-peach { color: #ffb18c; }
+@media (prefers-reduced-motion: reduce) {
+  .learn-ink { animation: none; }
+}

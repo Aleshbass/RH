@@ -5,6 +5,8 @@
 import { makeFunctionReference } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
+import { EXERCISE_CATALOG } from "../../convex/exerciseLibraryCatalog";
+import { clipIdFor } from "../../convex/exerciseLibraryContent";
 import { newTest, seedUser, type TestConvex } from "./setup";
 
 const q = (name: string) => makeFunctionReference<"query", any, any>(`learnStudy:${name}`);
@@ -18,7 +20,10 @@ beforeEach(() => {
   vi.setSystemTime(START);
   t = newTest();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 const as = (id: string) => t.withIdentity({ subject: id, email: `${id}@example.com`, emailVerified: true });
 
@@ -230,5 +235,29 @@ describe("3D anatomy", () => {
     // Hiding the body part hides its patients
     await as("admin").mutation(m("adminSetAnatomyLive"), { live: false });
     await expect(solve()).rejects.toThrow("aren't available");
+  });
+
+  it("plays a patient's exercises for a learner: only that patient's, only signed-off ones", async () => {
+    vi.stubEnv("EXERCISE_ASSET_MASTER_KEY", btoa("a pretend key for the tests only!"));
+    await world();
+    await t.run(async (ctx) => {
+      for (const [slug, status] of [["ankle-circles", "approved"], ["calf-raise", "draft"], ["pendulum", "approved"]]) {
+        await ctx.db.insert("exercises", {
+          name: slug, description: "", instructions: [], bodyParts: [], targetMuscles: [], conditions: [], equipmentNeeded: [], difficultyLevel: "beginner", defaultSets: 1, defaultReps: 1, defaultFrequency: "Once a day", isPublic: true,
+          animationSlug: slug, animationStatus: status, sided: slug !== "calf-raise",
+        } as any);
+      }
+    });
+    const grant = makeFunctionReference<"mutation", any, any>("exerciseLibrary:requestViewerGrant");
+    const clipIds = [clipIdFor("ankle-circles", true, "L"), clipIdFor("calf-raise", false, null), clipIdFor("pendulum", true, "L")];
+    const ask = (who: any, caseId = "ankle-sprain") => who.mutation(grant, { version: EXERCISE_CATALOG.version, clipIds, solve: caseId });
+    await expect(ask(t)).rejects.toThrow("Join free");
+    await expect(ask(as("other"))).rejects.toThrow("aren't available");
+    await as("admin").mutation(m("adminSetAnatomyLive"), { live: true });
+    await as("admin").mutation(m("adminSetCasesLive"), { live: true, area: "leg" });
+    const got = await ask(as("other"));
+    expect(Object.keys(got.clips)).toEqual([clipIds[0]]);
+    expect(got.denied).toEqual(clipIds.slice(1));
+    await expect(ask(as("other"), "acl-tear")).rejects.toThrow("plan");
   });
 });

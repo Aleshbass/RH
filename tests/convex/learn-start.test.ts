@@ -8,10 +8,9 @@ const today = '2027-01-10'
 const student = { who: 'student', goal: 'exam', exam: '2027-02-10', minutes: 30, school: 'University of Ibadan', level: '300 level' }
 
 test('each person only gets the questions meant for them', () => {
-  assert.deepEqual(startSteps(student), ['who', 'goal', 'exam', 'minutes', 'school', 'ready'])
-  assert.deepEqual(startSteps({ who: 'physio', goal: 'certificate' }), ['who', 'goal', 'minutes', 'ready'])
-  assert.deepEqual(startSteps({ who: 'other' }), ['who', 'work', 'goal', 'minutes', 'ready'])
-  assert.deepEqual(startSteps({ who: 'clinic' }), ['who', 'clinic'])
+  assert.deepEqual(startSteps(student), ['who', 'goal', 'exam', 'minutes', 'school', 'proof', 'ready'])
+  assert.deepEqual(startSteps({ who: 'physio', goal: 'certificate' }), ['who', 'goal', 'minutes', 'proof', 'ready'])
+  assert.deepEqual(startSteps({ who: 'other' }), ['who', 'work', 'goal', 'minutes', 'proof', 'ready'])
 })
 
 test('it carries on from the first unanswered question', () => {

@@ -370,6 +370,7 @@ import type * as learnPlayer from "../learnPlayer.js";
 import type * as learnPoints from "../learnPoints.js";
 import type * as learnSchools from "../learnSchools.js";
 import type * as learnSets from "../learnSets.js";
+import type * as learnTalk from "../learnTalk.js";
 import type * as learnSimConsult from "../learnSimConsult.js";
 import type * as learnSimFollowup from "../learnSimFollowup.js";
 import type * as learnSims from "../learnSims.js";
@@ -894,6 +895,7 @@ declare const fullApi: ApiFromModules<{
   learnPoints: typeof learnPoints;
   learnSchools: typeof learnSchools;
   learnSets: typeof learnSets;
+  learnTalk: typeof learnTalk;
   learnSimConsult: typeof learnSimConsult;
   learnSimFollowup: typeof learnSimFollowup;
   learnSims: typeof learnSims;
