@@ -38,6 +38,7 @@ import { ShareReplayCard } from '../replay/ShareReplay'
 import { InterestCard } from '../InterestCard'
 import { doseText, simExercise } from './simLibrary'
 import { FollowUpCard, FollowUpWeek } from './FollowUpWeek'
+import { JourneyStrip } from '../../journey/JourneyStrip'
 import { OUTCOME_BY_ID } from '@/lib/learn/simulation/outcomeMeasures'
 
 const SIGNAL_CHIPS: Record<string, { label: string; good: boolean }> = {
@@ -228,6 +229,7 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
             </Link>
             {data.preview && <span className="rounded-full bg-amber-300 px-2.5 py-1 text-[11px] font-bold text-[#3b2a00]">Preview · not counted</span>}
           </div>
+          <JourneyStrip sim={c.slug} dark className="mt-4" />
           <div className="mt-4 flex items-center gap-4">
             <ScoreRing pct={scores.overall} passed={passed} />
             <div className="min-w-0">

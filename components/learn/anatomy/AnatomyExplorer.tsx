@@ -18,19 +18,23 @@ import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Info, Layers, MessageCircl
 import { errorMessage } from '@/components/partners/portal/shared'
 import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, EXTRA_ON, inRegion, isArea, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyArea, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
 import { caseById, caseKey, casesIn, casesOf, type BodyCase } from '@/lib/learn/bodyCases'
+import { journeyById, type Journey } from '@/lib/learn/journey'
 import { MASTERY } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
+import { journeyApi, journeyPath } from '../journey/journeyApi'
 import { displayFont, pillInk } from '../shared'
+import { simPath } from '../sims/simApi'
 import { JoinPrompt, Sheet, Skeleton } from '../social/ui'
 import { AskChat } from '../study/AskChat'
 import { ANATOMY_PATH, cardsPath, setsApi, STUDY_PATH, studyAdminApi, studyApi, type AnatomyState } from '../study/studyApi'
 import type { AnatomyView, Tone } from './AnatomyStage'
 import { BodyMap } from './BodyMap'
 import { CasePanel, Patients, useSolve } from './SolveCase'
+import { TourPanel } from './TourPanel'
 
 const AnatomyStage = dynamic(() => import('./AnatomyStage'), { ssr: false })
 
-type Mode = 'explore' | 'find' | 'name' | 'solve'
+type Mode = 'explore' | 'find' | 'name' | 'solve' | 'tour'
 const MODES: [Mode, string][] = [['explore', 'Explore'], ['find', 'Find'], ['name', 'Name'], ['solve', 'Solve']]
 type View = { id: AnatomyView; label: string }
 const FRONT_BACK: View[] = [{ id: 'front', label: 'Front' }, { id: 'back', label: 'Back' }]
@@ -75,7 +79,7 @@ export function AnatomyExplorer() {
   const shown = structureById(params.get('show'))
   const patient = caseById(params.get('case'))
   const area = isArea(wanted) ? wanted : patient ? patient.area : shown ? areasOf(shown).find(can) : undefined
-  if (area && can(area)) return <Explorer key={area} area={area} show={shown?.id ?? null} patient={patient?.area === area ? patient : null} state={state} />
+  if (area && can(area)) return <Explorer key={area} area={area} show={shown?.id ?? null} patient={patient?.area === area ? patient : null} tour={journeyById(params.get('tour'))} state={state} />
   return (
     <>
       <BodyMap state={state} onAbout={() => setAbout(true)} />
@@ -86,7 +90,7 @@ export function AnatomyExplorer() {
 
 const chip = (on: boolean) => cn('h-11 shrink-0 rounded-full px-4 text-sm font-semibold transition', on ? 'bg-white text-[rgb(11_19_18)]' : 'bg-white/10 text-white/80 hover:bg-white/15')
 
-function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; show: string | null; patient: BodyCase | null; state: AnatomyState }) {
+function Explorer({ area, show: first, patient, tour: wantedTour, state }: { area: AnatomyArea; show: string | null; patient: BodyCase | null; tour: Journey | null; state: AnatomyState }) {
   const place = ANATOMY_AREAS.find((a) => a.id === area)!
   const live = state.areas.includes(area)
   const [mode, setMode] = useState<Mode>('explore')
@@ -105,6 +109,12 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
   const mark = useMutation(studyApi.markStructure)
   const canSolve = state.team || Boolean(state.cases?.includes(area))
   const solve = useSolve(loaded, state.signedIn)
+  // A journey's tour, when this person can do the whole journey
+  const journeyId = wantedTour?.area === area ? wantedTour.id : journeyById(solve.now?.id)?.id
+  const journeyView = useQuery(journeyApi.get, canSolve && journeyId ? { id: journeyId } : 'skip')
+  const tour = wantedTour?.area === area && canSolve ? wantedTour : null
+  const [stop, setStop] = useState(0)
+  const markToured = useMutation(journeyApi.toured)
 
   const all = useMemo(() => STRUCTURES.filter((s) => loaded.includes(s.id)), [loaded])
   const here = useMemo(() => (region === 'all' ? all : all.filter((s) => inRegion(s, region))), [all, region])
@@ -173,6 +183,25 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
     opened.current = true
     see(patient)
   }) // once, when the model is in
+  // ── A journey's tour ──
+  const show3d = (i: number) => {
+    if (!tour) return
+    const parts = tour.tour[i].parts
+    const lead = structureById(parts[0])
+    setStop(i)
+    setPeel(lead?.kind === 'muscle' ? lead.layer - 1 : 2)
+    setNear(lead?.kind === 'ligament' ? lead.id : null)
+  }
+  useEffect(() => {
+    if (opened.current || !tour || loaded.length === 0) return
+    opened.current = true
+    start('tour')
+    const c = caseById(tour.id)
+    if (c) setRegion(c.region)
+    setView(c?.view ?? 'front')
+    setNudge((n) => n + 1)
+    show3d(0)
+  }) // once, when the model is in
   const { step, target, done, at } = solve
   const told = solve.answers[at] !== undefined
   useEffect(() => {
@@ -213,7 +242,7 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
       if (id && step?.kind === 'find') solve.answer(id)
       return
     }
-    if (mode === 'name') return
+    if (mode === 'name' || mode === 'tour') return
     setPicked(id)
     setOpen(false)
   }
@@ -229,12 +258,13 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
 
   const tones = useMemo(() => {
     const out: Record<string, Tone> = {}
-    const target = mode === 'explore' ? picked : mode === 'solve' ? null : round?.target.id
+    const target = mode === 'explore' ? picked : mode === 'solve' || mode === 'tour' ? null : round?.target.id
     const tapped = solve.answers[at]
     for (const s of all) {
       // From below, the thigh and hip would sit right behind the foot
       if (view === 'sole' && s.id !== target && ['hip', 'thigh', 'knee'].includes(s.region)) out[s.id] = 'hidden'
       else if (away.includes(s.id) || (!shownAt(s, peel) && s.id !== picked)) out[s.id] = 'hidden'
+      else if (mode === 'tour') out[s.id] = tour?.tour[stop].parts.includes(s.id) ? 'on' : 'faded'
       else if (mode === 'solve') {
         if (done && solve.now) out[s.id] = solve.now.parts.includes(s.id) ? 'on' : 'faded'
         else if (step?.kind === 'find' && told) out[s.id] = s.id === (step.accept.includes(tapped) ? tapped : solve.target?.id) ? 'right' : s.id === tapped ? 'wrong' : 'faded'
@@ -245,13 +275,16 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
       else out[s.id] = 'normal'
     }
     return out
-  }, [all, away, peel, picked, mode, round, guess, view, solve.answers, solve.now, solve.target, at, step, told, done])
+  }, [all, away, peel, picked, mode, round, guess, view, solve.answers, solve.now, solve.target, at, step, told, done, tour, stop])
 
-  const focusId = mode === 'explore' ? picked : mode === 'solve' ? (done ? (solve.now?.parts[0] ?? null) : step?.kind === 'find' && told ? (solve.target?.id ?? null) : null) : guess ? (round?.target.id ?? null) : null
+  const focusId = mode === 'explore' ? picked : mode === 'tour' ? (tour?.tour[stop].parts[0] ?? null) : mode === 'solve' ? (done ? (solve.now?.parts[0] ?? null) : step?.kind === 'find' && told ? (solve.target?.id ?? null) : null) : guess ? (round?.target.id ?? null) : null
   // The next one they haven't worked out yet
   const waiting = casesIn(area)
   const from = waiting.findIndex((c) => c.id === solve.now?.id)
   const nextPatient = [...waiting.slice(from + 1), ...waiting.slice(0, Math.max(0, from))].find((c) => !state.known[caseKey(c.id)]) ?? null
+  // In a journey, working it out leads to meeting the patient
+  const j = journeyView ? journeyById(solve.now?.id) : null
+  const onward = j ? { href: simPath(j.sim), label: `Talk to ${j.first}` } : null
   const learnt = here.filter((s) => state.known[s.id] === 'mastered' || state.known[s.id] === 'familiar').length
 
   return (
@@ -262,7 +295,7 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
 
         <div className="pointer-events-none absolute inset-x-0 top-0 px-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
           <div className="flex items-center gap-2">
-            <Link href={ANATOMY_PATH} aria-label="Back to the whole body" className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[rgb(38_46_45)] hover:bg-[rgb(52_60_59)]">
+            <Link href={mode === 'tour' && tour ? journeyPath(tour.id) : ANATOMY_PATH} aria-label={mode === 'tour' ? 'Back to the steps' : 'Back to the whole body'} className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[rgb(38_46_45)] hover:bg-[rgb(52_60_59)]">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div className="pointer-events-auto mx-auto flex rounded-full bg-[rgb(38_46_45)] p-1" role="tablist" aria-label="What to do">
@@ -299,7 +332,18 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
       </div>
 
       <Panel open={open} onOpen={setOpen}>
-        {mode === 'solve' ? (
+        {mode === 'tour' ? (
+          tour && <TourPanel
+            journey={tour}
+            at={stop}
+            onGo={show3d}
+            onDone={() => {
+              if (state.signedIn) markToured({ id: tour.id }).catch(() => toast.error('That didn’t save. Check your connection.'))
+              const c = caseById(tour.id)
+              if (c) see(c)
+            }}
+          />
+        ) : mode === 'solve' ? (
           solve.now ? (
             <CasePanel
               key={solve.now.id}
@@ -308,6 +352,7 @@ function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; sh
               canAsk={state.signedIn}
               onLeave={() => start('solve')}
               onNextPatient={nextPatient ? () => see(nextPatient) : null}
+              onward={onward}
             />
           ) : (
             <Patients area={area} known={state.known} onStart={see} />

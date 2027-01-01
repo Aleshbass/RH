@@ -62,27 +62,27 @@ export const BODY_CASES: BodyCase[] = [
     region: 'ankle',
     view: 'outer',
     name: 'Lateral ankle sprain',
-    who: 'Chidi, 22, plays football',
-    hint: 'Rolled an ankle five days ago',
-    says: 'I landed on someone’s foot and my ankle rolled in. It swelled up on the outside, towards the front.',
+    who: 'Tunde, 22, university striker',
+    hint: 'Rolled an ankle in yesterday’s match',
+    says: 'I landed on a defender’s foot and my ankle rolled in. I felt a pop, and it swelled up on the outside.',
     steps: [
       ask(
         'What do you ask first?',
-        yes('Could you walk four steps right after, and now?', '“I limped off, but yes, and I can walk now.” Being able to take four steps makes a fracture less likely. You still press the bones.'),
+        yes('Could you walk four steps right after, and now?', '“My teammates carried me off. This morning I can take a few steps with a limp.” Four steps now, even limping, makes a fracture less likely. You still press the bones.'),
         no('Were you wearing new boots?', '“No, old ones.” Worth knowing for prevention, but it doesn’t tell you whether something is broken.'),
         no('Do you stretch before games?', '“Sometimes.” It won’t change what you do today.')
       ),
       find('The bones aren’t tender. Tap the ligament most likely to be hurt.', ['atfl'], 'The ATFL is tight when the foot points down and rolls in, so it usually goes first.'),
       test(
-        'The swelling has settled. Which test checks that ligament?',
-        yes('Anterior drawer of the ankle', 'The heel slides forward more than on the other side, with pain at the front of the outer ankle.'),
+        'Which test, done gently, checks that ligament?',
+        yes('Anterior drawer of the ankle', 'More give than the other side, with a soft end and some pain. It’s clearer again after four or five days, when the swelling has gone down.'),
         no('Calf squeeze (Thompson) test', 'The foot moves normally. This one is for a torn Achilles tendon.'),
         no('Straight leg raise', 'No leg pain. This one is for an irritated nerve root in the back.')
       ),
       decide(
         'What is it?',
         yes('A sprain of the outer ankle ligaments', 'The roll inwards, the sore spot and the drawer test all agree, and the bones are clear.'),
-        no('A broken outer ankle bone', 'He can walk and the bone isn’t tender, so a fracture is unlikely.'),
+        no('A broken outer ankle bone', 'He can take four steps and the bones aren’t tender, so a fracture is unlikely.'),
         no('A high ankle sprain', 'That usually follows the foot twisting outwards, with pain above the ankle joint.')
       ),
       treat(
@@ -159,7 +159,7 @@ export const BODY_CASES: BodyCase[] = [
     region: 'ankle',
     view: 'back',
     name: 'Achilles tendinopathy',
-    who: 'Tunde, 41, has taken up running',
+    who: 'Kunle, 41, has taken up running',
     hint: 'Sore above the heel for two months',
     says: 'The back of my ankle is stiff when I get out of bed. It warms up on a run, then hurts again that evening.',
     steps: [

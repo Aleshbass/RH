@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useAction, useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import { ArrowRight, Check, ChevronRight, MessageCircle, RotateCcw, X } from '@/components/icons'
@@ -116,7 +117,10 @@ function Told({ c, right }: { c: CaseChoice; right: boolean }) {
   )
 }
 
-export function CasePanel({ solve, tapped, canAsk, onLeave, onNextPatient }: { solve: Solve; tapped: Structure | null; canAsk: boolean; onLeave: () => void; onNextPatient: (() => void) | null }) {
+/** The next step of a journey */
+type Onward = { href: string; label: string } | null
+
+export function CasePanel({ solve, tapped, canAsk, onLeave, onNextPatient, onward }: { solve: Solve; tapped: Structure | null; canAsk: boolean; onLeave: () => void; onNextPatient: (() => void) | null; onward: Onward }) {
   const scroll = useRef<HTMLDivElement>(null)
   const c = solve.now!
   const step = solve.step
@@ -125,7 +129,7 @@ export function CasePanel({ solve, tapped, canAsk, onLeave, onNextPatient }: { s
   useEffect(() => {
     scroll.current?.scrollTo({ top: 0 })
   }, [solve.at, told])
-  if (!step) return <Learned solve={solve} canAsk={canAsk} onLeave={onLeave} onNextPatient={onNextPatient} />
+  if (!step) return <Learned solve={solve} canAsk={canAsk} onLeave={onLeave} onNextPatient={onNextPatient} onward={onward} />
   const ok = told && stepRight(step, answer)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -188,7 +192,7 @@ export function CasePanel({ solve, tapped, canAsk, onLeave, onNextPatient }: { s
   )
 }
 
-function Learned({ solve, canAsk, onLeave, onNextPatient }: { solve: Solve; canAsk: boolean; onLeave: () => void; onNextPatient: (() => void) | null }) {
+function Learned({ solve, canAsk, onLeave, onNextPatient, onward }: { solve: Solve; canAsk: boolean; onLeave: () => void; onNextPatient: (() => void) | null; onward: Onward }) {
   const ask = useAction(setsApi.askStructure)
   const [asking, setAsking] = useState(false)
   const c = solve.now!
@@ -260,7 +264,11 @@ function Learned({ solve, canAsk, onLeave, onNextPatient }: { solve: Solve; canA
         <button type="button" disabled={!canAsk} onClick={() => setAsking((a) => !a)} className={cn(pill, 'bg-[#e2dafb] px-3 text-[rgb(11_19_18)] disabled:opacity-40')}>
           <MessageCircle className="h-4 w-4" /> {asking ? 'Back to the answer' : 'Ask the tutor'}
         </button>
-        {onNextPatient ? (
+        {onward ? (
+          <Link href={onward.href} className={cn(pill, 'bg-rh-lime px-3 text-[rgb(11_19_18)]')}>
+            {onward.label} <ArrowRight className="h-4 w-4" />
+          </Link>
+        ) : onNextPatient ? (
           <button type="button" onClick={onNextPatient} className={cn(pill, 'bg-rh-lime px-3 text-[rgb(11_19_18)]')}>
             Next patient <ArrowRight className="h-4 w-4" />
           </button>

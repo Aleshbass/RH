@@ -1124,6 +1124,9 @@ async function liveCases(ctx: Ctx): Promise<AnatomyArea[]> {
   return areas.filter((a) => saved.includes(a));
 }
 
+/** Can students (or this reviewer) see an area's patients? */
+export const caseVisible = async (ctx: Ctx, reviewer: boolean, area: AnatomyArea) => reviewer || (await liveCases(ctx)).includes(area);
+
 /** The patient, if this person can see them. */
 export async function openCase(ctx: Ctx, user: Doc<"users"> | null, caseId: string) {
   const found = caseById(caseId);
@@ -1156,7 +1159,7 @@ export const anatomyState = query({
   },
 });
 
-async function markAnatomy(ctx: MutationCtx, userId: Id<"users">, id: string, knew: boolean) {
+export async function markAnatomy(ctx: MutationCtx, userId: Id<"users">, id: string, knew: boolean) {
   const now = Date.now();
   const row = await ctx.db
     .query("learnAnatomyProgress")

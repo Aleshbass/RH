@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, pillInk, pillLime } from '../shared'
 import { JoinPrompt, Sheet, Skeleton } from '../social/ui'
 import { examPath } from '../exams/examApi'
+import { JourneyCard } from '../journey/JourneyPage'
 import { learnPath } from '../platform/learnApi'
 import { WAYS } from './MakeSet'
 import { DOT, MasteryRow } from './MasteryRow'
@@ -256,6 +257,7 @@ function Rest({ home, sets }: { home: Home; sets: MySet[] }) {
     <>
       {!home.plan && home.due > 0 && <Row href={cardsPath()} icon={<Layers className="h-4 w-4" />} title={`${plural(home.due, 'card')} due`} sub="A few minutes now saves an hour later" className="mt-4" />}
       <OwnNotes sets={sets} />
+      {home.anatomy && <JourneyCard id="ankle-sprain" className="mt-9" />}
       {home.anatomy && (
         <Link href={ANATOMY_PATH} className="group relative mt-9 flex min-h-64 overflow-hidden rounded-[2.25rem] learn-fixed-dark bg-[#0b1312] p-6 text-white sm:p-8">
           <Image src="/learn/body/all.webp" alt="" width={640} height={1600} className="pointer-events-none absolute -right-6 top-5 h-[250%] w-auto max-w-none transition-transform duration-700 ease-out group-hover:-translate-y-8 sm:right-8" />

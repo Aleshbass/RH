@@ -49,6 +49,7 @@ import {
   type SimCaseCard,
 } from './simApi'
 import { setVoiceOn, stopVoice, unlockSimAudio, voiceOn } from './simAudio'
+import { JourneyStrip } from '../journey/JourneyStrip'
 import { SimDebrief } from './SimDebrief'
 import { ScoredPlayer } from './v2/ScoredPlayer'
 import { SceneCredit } from './v2/PatientStage'
@@ -168,6 +169,7 @@ function CaseIntro({ slug, card, signedIn, member, forcePreview }: { slug: strin
       <Link href={SIMULATIONS_PATH} className="inline-flex items-center gap-1.5 text-sm font-semibold text-rh-ink/60 transition hover:text-rh-ink">
         <ArrowLeft className="h-4 w-4" /> Simulations
       </Link>
+      <JourneyStrip sim={slug} className="mt-4" />
       <div className="mt-5 overflow-hidden rounded-[28px] bg-rh-ink text-white">
         <SceneArt scene={card.cover} patientName={card.patient.name} setting={card.setting} className="aspect-[16/9] w-full" />
         <div className="p-6 sm:p-8">

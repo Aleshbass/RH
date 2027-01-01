@@ -11,6 +11,7 @@ import { Activity, BellRing, Check, Clock, Loader2, MapPin, MessageCircle, Play,
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { CaseOfWeekCard } from '../schools/CaseOfWeekCard'
+import { JourneyCard } from '../journey/JourneyPage'
 import { displayFont, pillLime } from '../shared'
 import { JoinPrompt } from '../social/ui'
 import { DISCLAIMER, errorText, modeLabel, simApi, simPath, SIMULATIONS_PATH, simTrack, SPECIALTY_LABEL, type SimCaseCard } from './simApi'
@@ -133,6 +134,7 @@ export function SimLobby() {
         </ul>
       </div>
 
+      <JourneyCard id="ankle-sprain" className="mt-8 max-w-4xl" />
       <CaseOfWeekCard className="mt-8" />
 
       <div className="mt-10">
