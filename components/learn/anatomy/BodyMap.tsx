@@ -13,6 +13,7 @@ import { useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ChevronRight, Info } from '@/components/icons'
 import { ANATOMY_AREAS, areasOf, EXTRA_ON, STRUCTURES, type AnatomyArea } from '@/lib/learn/anatomy'
 import { cn } from '@/lib/utils'
+import { casesIn } from '@/lib/learn/bodyCases'
 import { displayFont } from '../shared'
 import { ANATOMY_PATH, STUDY_PATH, type AnatomyState } from '../study/studyApi'
 
@@ -43,6 +44,7 @@ export function BodyMap({ state, onAbout }: { state: AnatomyState; onAbout: () =
       total: parts.length,
       known: parts.filter((s) => state.known[s.id] === 'mastered' || state.known[s.id] === 'familiar').length,
       live,
+      patients: state.team || state.cases?.includes(id) ? casesIn(id).length : 0,
       open: live || state.team,
     }
   })
@@ -82,6 +84,7 @@ export function BodyMap({ state, onAbout }: { state: AnatomyState; onAbout: () =
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-5 sm:text-lg">{a.label}</span>
                     <span className="mt-0.5 block text-[13px] leading-4 text-white/60">{!a.open ? 'Being checked' : !a.live ? `${a.total} parts, team only` : a.known > 0 ? `You know ${a.known} of ${a.total}` : `${a.total} parts`}</span>
+                    {a.patients > 0 && <span className="block text-[13px] leading-4 text-[#cff5cc]">{a.patients} patients to solve</span>}
                   </span>
                   {a.open && <ChevronRight className="h-4 w-4 shrink-0 text-white/45" />}
                 </>

@@ -1,12 +1,10 @@
 'use client'
 
-/** Study on Learn's home: a card you can turn over for visitors, and today's study for members. */
+/** Study on Learn's home: each tool shown in a short demo for visitors, and today's study for members. */
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
-import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, CalendarDays, Flame, Headphones, Loader2, MessageCircle } from '@/components/icons'
+import { ArrowRight, Flame, Loader2 } from '@/components/icons'
 import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
 import { learnSignUpHref } from '../platform/learnApi'
@@ -14,44 +12,11 @@ import { displayFont, pillInk, pillLime } from '../shared'
 import { Skeleton } from '../social/ui'
 import { WAYS } from './MakeSet'
 import { nextTask, TASK, useOpenTask } from './NextUp'
-import { PASTEL, tick } from './play'
+import { PASTEL } from './play'
+import { SchoolsStrip } from './SchoolsStrip'
 import { StudyRing } from './ScoreRing'
+import { StudyShow } from './StudyShow'
 import { newSetPath, STUDY_PATH, STUDY_SINCE, studyApi } from './studyApi'
-
-const FACE = 'absolute inset-0 flex flex-col justify-between rounded-[2rem] p-6 text-left [backface-visibility:hidden] [-webkit-backface-visibility:hidden] sm:p-8'
-
-function TryCard() {
-  const [turned, setTurned] = useState(false)
-  const reduce = useReducedMotion()
-  return (
-    <div className="relative h-80 sm:h-full sm:min-h-[24rem]" style={{ perspective: 1600 }}>
-      <div aria-hidden className={cn('absolute inset-0 origin-bottom translate-y-3 rotate-3 rounded-[2rem]', PASTEL.sky)} />
-      <motion.button
-        type="button"
-        onClick={() => {
-          tick()
-          setTurned((t) => !t)
-        }}
-        aria-label={turned ? 'Answer: the anterior talofibular ligament, or ATFL. Turn back' : 'Which ligament is injured most often when the ankle rolls inwards? Turn over'}
-        initial={false}
-        animate={{ rotateY: turned ? 180 : 0 }}
-        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 210, damping: 24 }}
-        className="absolute inset-0 w-full rounded-[2rem] outline-none [transform-style:preserve-3d] focus-visible:ring-2 focus-visible:ring-rh-ink"
-      >
-        <span className={cn(FACE, 'learn-raise bg-white text-rh-ink shadow-lift')}>
-          <span className="text-sm font-semibold text-rh-ink/50">Flashcard</span>
-          <span className={cn('text-[28px] leading-9 tracking-tight sm:text-[34px] sm:leading-[2.6rem]', displayFont)}>Which ligament is injured most often when the ankle rolls inwards?</span>
-          <span className="text-sm text-rh-ink/50">Tap to turn over</span>
-        </span>
-        <span className={cn(FACE, PASTEL.mint, '[transform:rotateY(180deg)]')}>
-          <span className="text-sm font-semibold opacity-50">Answer</span>
-          <span className={cn('text-[28px] leading-9 tracking-tight sm:text-[34px] sm:leading-[2.6rem]', displayFont)}>The ATFL, at the front of the outer ankle.</span>
-          <span className="text-sm opacity-60">Miss one and it comes back sooner</span>
-        </span>
-      </motion.button>
-    </div>
-  )
-}
 
 /** Visitors: what studying here feels like. */
 export function StudyBand() {
@@ -60,33 +25,15 @@ export function StudyBand() {
       <div className="mx-auto max-w-7xl">
         <div className="max-w-2xl">
           <h2 className={cn('text-[30px] leading-[1.1] tracking-tight text-rh-ink sm:text-[40px]', displayFont)}>Your lecture notes, ready to revise</h2>
-          <p className="mt-3 text-[16px] leading-relaxed text-rh-ink/60">Upload your slides, paste your notes or record the class. In about a minute you have flashcards, a quiz and a tutor to ask.</p>
+          <p className="mt-3 text-[16px] leading-relaxed text-rh-ink/60">Upload your slides, paste your notes or record the class. In about a minute you have everything you need to study it.</p>
         </div>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2">
-          <TryCard />
-          <div className="mt-3 grid gap-4 sm:mt-0">
-            <div className={cn('flex flex-col justify-between gap-8 rounded-[2rem] p-6 sm:p-8', PASTEL.butter)}>
-              <Headphones className="h-7 w-7" />
-              <div>
-                <h3 className={cn('text-[26px] leading-tight tracking-tight', displayFont)}>Turn it into a podcast</h3>
-                <p className="mt-2 text-[15px] leading-6 opacity-70">Two hosts talk it through. Raise your hand mid-episode and ask them anything.</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className={cn('flex flex-col justify-between gap-8 rounded-[2rem] p-5 sm:p-6', PASTEL.lilac)}>
-                <CalendarDays className="h-6 w-6" />
-                <p className="text-[15px] font-semibold leading-5">Give us your exam date. Get a short list every day.</p>
-              </div>
-              <div className={cn('flex flex-col justify-between gap-8 rounded-[2rem] p-5 sm:p-6', PASTEL.peach)}>
-                <MessageCircle className="h-6 w-6" />
-                <p className="text-[15px] font-semibold leading-5">Stuck? Ask the tutor about your own notes.</p>
-              </div>
-            </div>
-          </div>
+        <div className="mt-8">
+          <StudyShow />
         </div>
         <Link href={learnSignUpHref(STUDY_PATH)} className={cn(pillInk, 'mt-8 h-12 px-7 text-[15px]')}>
           Start studying free <ArrowRight className="h-4 w-4" />
         </Link>
+        <SchoolsStrip className="mt-14" />
       </div>
     </section>
   )

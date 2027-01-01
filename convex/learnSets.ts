@@ -17,8 +17,9 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import type { Doc, Id } from "./_generated/dataModel";
 import { callLlmJson, transcribeAudioChunk } from "./helpers/llm";
 import { privateFileUrl } from "./helpers/fileLinks";
-import { anatomyOpen, answerAloud, checkedTurns, clean, readJson, requireUser, signedIn, speakTurns, turnsFrom, useLimit } from "./learnStudy";
+import { anatomyOpen, openCase, answerAloud, checkedTurns, clean, readJson, requireUser, signedIn, speakTurns, turnsFrom, useLimit } from "./learnStudy";
 import { regionLabel, structureById } from "../lib/learn/anatomy";
+import { caseById, caseText } from "../lib/learn/bodyCases";
 import { GAP, masteryOf, OWN_SET, RECAP_HOSTS, reviewCard, type Mastery } from "../lib/learn/study";
 
 type SetId = Id<"learnStudySets">;
@@ -682,13 +683,14 @@ export const raiseHand = action({
   },
 });
 
-const canAskAnatomyRef = makeFunctionReference<"mutation", { structureId: string }, null>("learnSets:anatomyGate");
+const canAskAnatomyRef = makeFunctionReference<"mutation", { structureId: string; caseId?: string }, null>("learnSets:anatomyGate");
 
 export const anatomyGate = internalMutation({
-  args: { structureId: v.string() },
+  args: { structureId: v.string(), caseId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    if (!(await anatomyOpen(ctx, user, args.structureId))) throw new ConvexError("The 3D anatomy isn't available yet.");
+    if (args.caseId) await openCase(ctx, user, args.caseId);
+    else if (!(await anatomyOpen(ctx, user, args.structureId))) throw new ConvexError("The 3D anatomy isn't available yet.");
     await useLimit(ctx, `set-ask-min:${user._id}`, 5, 60_000, "One moment: you're asking very fast.");
     await useLimit(ctx, `set-ask:${user._id}`, OWN_SET.questionsPerDay, DAY, `That's today's ${OWN_SET.questionsPerDay} questions. Come back tomorrow.`);
     return null;
@@ -697,20 +699,24 @@ export const anatomyGate = internalMutation({
 
 /** A question about one structure in the 3D model. */
 export const askStructure = action({
-  args: { structureId: v.string(), question: v.string(), history: historyArg },
+  args: { structureId: v.string(), caseId: v.optional(v.string()), question: v.string(), history: historyArg },
   handler: async (ctx, args): Promise<{ answer: string }> => {
     const s = structureById(args.structureId);
     const question = clean(args.question, 600);
     if (!s) throw new ConvexError("That structure isn't in the model.");
     if (question.length < 3) throw new ConvexError("Type your question.");
-    await ctx.runMutation(canAskAnatomyRef, { structureId: s.id });
+    await ctx.runMutation(canAskAnatomyRef, { structureId: s.id, caseId: args.caseId });
     const system = [
-      "You are an anatomy tutor for physiotherapy students, who are looking at one structure on a 3D model of the body.",
+      args.caseId
+        ? "You are a clinical tutor for physiotherapy students, who have just worked out a made-up patient on a 3D model of the body. Teach the reasoning: what each finding makes more or less likely, and what must not be missed."
+        : "You are an anatomy tutor for physiotherapy students, who are looking at one structure on a 3D model of the body.",
       "Use the facts given first, then widely accepted anatomy and physiotherapy knowledge. If something is debated or you aren't sure, say so. Link it to what a physiotherapist would see, feel or test when that helps.",
       ...ASK_RULES,
     ].join("\n");
     const facts = [`Structure: ${s.name} (${regionLabel(s.region)})`, ...s.facts.map(([k, value]) => `${k}: ${value}`), `In clinic: ${s.clinic}`].join("\n");
-    const reply = await callLlmJson({ system, user: `${facts}\n\n${talk(args.history)}Learner's question: ${question}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_tutor" });
+    const patient = caseById(args.caseId);
+    const about = patient ? `${facts}\n\n${caseText(patient)}` : facts;
+    const reply = await callLlmJson({ system, user: `${about}\n\n${talk(args.history)}Learner's question: ${question}`, maxOutputTokens: 2500, reasoningEffort: "low" }, { ctx, feature: "learn_tutor" });
     const answer = str(readJson(reply.text).answer, 1500);
     if (!answer) throw new ConvexError("We couldn't answer that. Try asking another way.");
     return { answer };

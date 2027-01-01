@@ -26,6 +26,8 @@ export const OPS_KEYS = {
   careHmo2faOff: "care_hmo_2fa_off",
   /** Learn 3D anatomy areas shown to students (learnStudy.ts); each off until the clinical lead has checked it */
   learnAnatomyLive: "learn_anatomy_live",
+  /** Areas whose Solve patients students can see (lib/learn/bodyCases.ts); each off until the clinical lead has checked them */
+  learnCasesLive: "learn_cases_live",
 } as const;
 
 export async function getOpsSetting<T>(ctx: QueryCtx, key: string, fallback: T): Promise<T> {

@@ -192,6 +192,10 @@ describe("a learner's own study set", () => {
     await seedUser(t, "admin", { role: "admin" });
     await as("admin").mutation(m("learnStudy:adminSetAnatomyLive"), { live: true });
     expect((await ask()).answer).toContain("foot points down");
+    const patient = () => as("ada").action(a("learnSets:askStructure"), { structureId: "atfl", caseId: "ankle-sprain", question: "Why not a fracture?" });
+    await expect(patient()).rejects.toThrow("aren't available");
+    await as("admin").mutation(m("learnStudy:adminSetCasesLive"), { live: true, area: "leg" });
+    expect((await patient()).answer).toBeTruthy();
     await expect(as("ada").action(a("learnSets:askStructure"), { structureId: "spleen", question: "Why?" })).rejects.toThrow("isn't in the model");
   });
 });

@@ -3,7 +3,7 @@
 /**
  * /anatomy: pick an area on the body (BodyMap.tsx), then see it full screen. Tap a structure to light it up with
  * everything else faded, read why it matters in clinic, peel the muscles off, spread the parts, or
- * play "Find it" and "Name it". Controls live in a sheet that pulls up over the model.
+ * play "Find it" and "Name it", or work out a patient in Solve (SolveCase.tsx). Controls live in a sheet that pulls up over the model.
  * Each area is hidden from students until an administrator turns it on, after the clinical check.
  */
 
@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Info, Layers, MessageCircle, RotateCcw, Search, X } from '@/components/icons'
 import { errorMessage } from '@/components/partners/portal/shared'
 import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, EXTRA_ON, inRegion, isArea, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyArea, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
+import { caseById, caseKey, casesIn, casesOf, type BodyCase } from '@/lib/learn/bodyCases'
 import { MASTERY } from '@/lib/learn/study'
 import { cn } from '@/lib/utils'
 import { displayFont, pillInk } from '../shared'
@@ -25,10 +26,12 @@ import { AskChat } from '../study/AskChat'
 import { ANATOMY_PATH, cardsPath, setsApi, STUDY_PATH, studyAdminApi, studyApi, type AnatomyState } from '../study/studyApi'
 import type { AnatomyView, Tone } from './AnatomyStage'
 import { BodyMap } from './BodyMap'
+import { CasePanel, Patients, useSolve } from './SolveCase'
 
 const AnatomyStage = dynamic(() => import('./AnatomyStage'), { ssr: false })
 
-type Mode = 'explore' | 'find' | 'name'
+type Mode = 'explore' | 'find' | 'name' | 'solve'
+const MODES: [Mode, string][] = [['explore', 'Explore'], ['find', 'Find'], ['name', 'Name'], ['solve', 'Solve']]
 type View = { id: AnatomyView; label: string }
 const FRONT_BACK: View[] = [{ id: 'front', label: 'Front' }, { id: 'back', label: 'Back' }]
 const LIMB: View[] = [...FRONT_BACK, { id: 'outer', label: 'Outer' }, { id: 'inner', label: 'Inner' }]
@@ -70,8 +73,9 @@ export function AnatomyExplorer() {
   const can = (a: AnatomyArea) => state.team || state.areas.includes(a)
   const wanted = params.get('area')
   const shown = structureById(params.get('show'))
-  const area = isArea(wanted) ? wanted : shown ? areasOf(shown).find(can) : undefined
-  if (area && can(area)) return <Explorer key={area} area={area} show={shown?.id ?? null} state={state} />
+  const patient = caseById(params.get('case'))
+  const area = isArea(wanted) ? wanted : patient ? patient.area : shown ? areasOf(shown).find(can) : undefined
+  if (area && can(area)) return <Explorer key={area} area={area} show={shown?.id ?? null} patient={patient?.area === area ? patient : null} state={state} />
   return (
     <>
       <BodyMap state={state} onAbout={() => setAbout(true)} />
@@ -82,7 +86,7 @@ export function AnatomyExplorer() {
 
 const chip = (on: boolean) => cn('h-11 shrink-0 rounded-full px-4 text-sm font-semibold transition', on ? 'bg-white text-[rgb(11_19_18)]' : 'bg-white/10 text-white/80 hover:bg-white/15')
 
-function Explorer({ area, show: first, state }: { area: AnatomyArea; show: string | null; state: AnatomyState }) {
+function Explorer({ area, show: first, patient, state }: { area: AnatomyArea; show: string | null; patient: BodyCase | null; state: AnatomyState }) {
   const place = ANATOMY_AREAS.find((a) => a.id === area)!
   const live = state.areas.includes(area)
   const [mode, setMode] = useState<Mode>('explore')
@@ -99,6 +103,8 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
   const [open, setOpen] = useState(false)
   const [about, setAbout] = useState(false)
   const mark = useMutation(studyApi.markStructure)
+  const canSolve = state.team || Boolean(state.cases?.includes(area))
+  const solve = useSolve(loaded, state.signedIn)
 
   const all = useMemo(() => STRUCTURES.filter((s) => loaded.includes(s.id)), [loaded])
   const here = useMemo(() => (region === 'all' ? all : all.filter((s) => inRegion(s, region))), [all, region])
@@ -127,6 +133,7 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
       setGuess(null)
       setRound(r)
       if (!r) return
+      setNear(null)
       last.current = [...last.current, r.target.id].slice(-Math.min(8, Math.max(0, here.length - 4)))
       // Take off what's covering it, and turn the model to the side it's on
       setPeel(r.target.layer === 0 ? 3 : r.target.kind === 'muscle' ? r.target.layer - 1 : 2)
@@ -143,10 +150,49 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
     setOpen(false)
     setScore({ right: 0, asked: 0 })
     setRound(null)
-    if (m === 'explore') setPeel(0)
+    if (m === 'explore' || m === 'solve') setPeel(0)
+    setRegion('all')
+    solve.start(null)
+    if (m === 'solve') setOpen(true)
   }
+
+  // ── Solve ──
+  const see = (c: BodyCase) => {
+    if (mode !== 'solve') start('solve')
+    solve.start(c)
+    setRegion(c.region)
+    setNear(null)
+    setView(c.view ?? 'front')
+    setNudge((n) => n + 1)
+    setPeel(0)
+    setOpen(true)
+  }
+  const opened = useRef(false)
   useEffect(() => {
-    if (mode !== 'explore' && loaded.length > 0) next(mode)
+    if (opened.current || !patient || !canSolve || loaded.length === 0) return
+    opened.current = true
+    see(patient)
+  }) // once, when the model is in
+  const { step, target, done, at } = solve
+  const told = solve.answers[at] !== undefined
+  useEffect(() => {
+    if (mode !== 'solve' || !solve.now) return
+    // A nerve or vessel runs the whole limb: stay on the sore part instead of backing away to fit it
+    const go = (s: Structure | null) => setNear(s && s.kind !== 'nerve' && s.kind !== 'vessel' ? s.id : null)
+    if (done) {
+      setPeel(2)
+      go(structureById(solve.now.parts[0]))
+      setOpen(true)
+    } else if (step?.kind === 'find' && target) {
+      // Out of the way while they look for it, with whatever covers it taken off
+      if (!told) {
+        setOpen(false)
+        setPeel(target.layer === 0 ? 3 : target.kind === 'muscle' ? target.layer - 1 : 2)
+      } else go(target)
+    } else setOpen(true)
+  }, [mode, solve.now, step, target, done, told])
+  useEffect(() => {
+    if ((mode === 'find' || mode === 'name') && loaded.length > 0) next(mode)
     // A new game, or a new part of the body: a fresh question
   }, [mode, next, loaded.length])
 
@@ -161,6 +207,10 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
   const pick = (id: string | null) => {
     if (mode === 'find') {
       if (id) answer(id)
+      return
+    }
+    if (mode === 'solve') {
+      if (id && step?.kind === 'find') solve.answer(id)
       return
     }
     if (mode === 'name') return
@@ -179,20 +229,29 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
 
   const tones = useMemo(() => {
     const out: Record<string, Tone> = {}
-    const target = mode === 'explore' ? picked : round?.target.id
+    const target = mode === 'explore' ? picked : mode === 'solve' ? null : round?.target.id
+    const tapped = solve.answers[at]
     for (const s of all) {
       // From below, the thigh and hip would sit right behind the foot
       if (view === 'sole' && s.id !== target && ['hip', 'thigh', 'knee'].includes(s.region)) out[s.id] = 'hidden'
       else if (away.includes(s.id) || (!shownAt(s, peel) && s.id !== picked)) out[s.id] = 'hidden'
-      else if (mode === 'explore') out[s.id] = !picked ? 'normal' : s.id === picked ? 'on' : 'faded'
+      else if (mode === 'solve') {
+        if (done && solve.now) out[s.id] = solve.now.parts.includes(s.id) ? 'on' : 'faded'
+        else if (step?.kind === 'find' && told) out[s.id] = s.id === (step.accept.includes(tapped) ? tapped : solve.target?.id) ? 'right' : s.id === tapped ? 'wrong' : 'faded'
+        else out[s.id] = 'normal'
+      } else if (mode === 'explore') out[s.id] = !picked ? 'normal' : s.id === picked ? 'on' : 'faded'
       else if (mode === 'name') out[s.id] = round?.target.id === s.id ? 'on' : 'faded'
       else if (guess) out[s.id] = s.id === round?.target.id ? 'right' : s.id === guess ? 'wrong' : 'faded'
       else out[s.id] = 'normal'
     }
     return out
-  }, [all, away, peel, picked, mode, round, guess, view])
+  }, [all, away, peel, picked, mode, round, guess, view, solve.answers, solve.now, solve.target, at, step, told, done])
 
-  const focusId = mode === 'explore' ? picked : guess ? (round?.target.id ?? null) : null
+  const focusId = mode === 'explore' ? picked : mode === 'solve' ? (done ? (solve.now?.parts[0] ?? null) : step?.kind === 'find' && told ? (solve.target?.id ?? null) : null) : guess ? (round?.target.id ?? null) : null
+  // The next one they haven't worked out yet
+  const waiting = casesIn(area)
+  const from = waiting.findIndex((c) => c.id === solve.now?.id)
+  const nextPatient = [...waiting.slice(from + 1), ...waiting.slice(0, Math.max(0, from))].find((c) => !state.known[caseKey(c.id)]) ?? null
   const learnt = here.filter((s) => state.known[s.id] === 'mastered' || state.known[s.id] === 'familiar').length
 
   return (
@@ -207,9 +266,9 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div className="pointer-events-auto mx-auto flex rounded-full bg-[rgb(38_46_45)] p-1" role="tablist" aria-label="What to do">
-              {(['explore', 'find', 'name'] as const).map((m) => (
-                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => start(m)} className={cn('h-9 rounded-full px-3.5 text-sm font-semibold', mode === m ? 'bg-white text-[rgb(11_19_18)]' : 'text-white/75')}>
-                  {m === 'explore' ? 'Explore' : m === 'find' ? 'Find it' : 'Name it'}
+              {MODES.filter(([m]) => m !== 'solve' || canSolve).map(([m, label]) => (
+                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => start(m)} className={cn('h-9 rounded-full px-3 text-sm font-semibold sm:px-4', mode === m ? 'bg-white text-[rgb(11_19_18)]' : 'text-white/75')}>
+                  {label}
                 </button>
               ))}
             </div>
@@ -217,7 +276,8 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
               <Info className="h-4 w-4" />
             </button>
           </div>
-          {!live && <p className="mt-2 text-center text-xs text-amber-200">Team preview. Students can’t see this until it’s checked.</p>}
+          {!live && <p className="mx-auto mt-2 w-fit rounded-full bg-[rgb(11_19_18)]/85 px-3 py-1 text-center text-xs text-amber-200">Team preview. Students can’t see this until it’s checked.</p>}
+          {live && mode === 'solve' && !state.cases?.includes(area) && <p className="mx-auto mt-2 w-fit rounded-full bg-[rgb(11_19_18)]/85 px-3 py-1 text-center text-xs text-amber-200">Team preview. Students can’t see these patients until they’re checked.</p>}
         </div>
 
         <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5 px-3" role="group" aria-label="Turn the model">
@@ -239,7 +299,20 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
       </div>
 
       <Panel open={open} onOpen={setOpen}>
-        {mode === 'explore' ? (
+        {mode === 'solve' ? (
+          solve.now ? (
+            <CasePanel
+              key={solve.now.id}
+              solve={solve}
+              tapped={structureById(solve.answers[at])}
+              canAsk={state.signedIn}
+              onLeave={() => start('solve')}
+              onNextPatient={nextPatient ? () => see(nextPatient) : null}
+            />
+          ) : (
+            <Patients area={area} known={state.known} onStart={see} />
+          )
+        ) : mode === 'explore' ? (
           chosen ? (
             <Details
               s={chosen}
@@ -247,6 +320,9 @@ function Explorer({ area, show: first, state }: { area: AnatomyArea; show: strin
               open={open}
               canAsk={state.signedIn}
               mastery={state.known[chosen.id]}
+              patients={canSolve ? casesOf(chosen.id, area) : []}
+              known={state.known}
+              onSolve={see}
               onOpen={() => setOpen(true)}
               onClose={() => {
                 setPicked(null)
@@ -417,7 +493,7 @@ function Browse(p: {
   )
 }
 
-function Details({ s, open, canAsk, mastery, onOpen, onClose, onHide }: { s: Structure; open: boolean; canAsk: boolean; mastery?: string; onOpen: () => void; onClose: () => void; onHide: () => void }) {
+function Details({ s, open, canAsk, mastery, patients, known, onSolve, onOpen, onClose, onHide }: { s: Structure; open: boolean; canAsk: boolean; mastery?: string; patients: BodyCase[]; known: AnatomyState['known']; onSolve: (c: BodyCase) => void; onOpen: () => void; onClose: () => void; onHide: () => void }) {
   const ask = useAction(setsApi.askStructure)
   const [asking, setAsking] = useState(false)
   return (
@@ -454,9 +530,27 @@ function Details({ s, open, canAsk, mastery, onOpen, onClose, onHide }: { s: Str
             </div>
           ))}
         </dl>
+        {patients.length > 0 && (
+          <div className={cn('mt-4 lg:block', !open && 'hidden')}>
+            <h3 className="text-[15px] font-semibold">When it goes wrong</h3>
+            <ul className="mt-2 space-y-2">
+              {patients.map((c) => (
+                <li key={c.id}>
+                  <button type="button" onClick={() => onSolve(c)} className="flex min-h-14 w-full items-center gap-3 rounded-3xl bg-white/[0.08] px-4 py-3 text-left transition hover:bg-white/[0.14]">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold leading-5">{known[caseKey(c.id)] ? c.name : c.hint}</span>
+                      <span className="mt-0.5 block text-sm leading-5 text-white/60">{c.who}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-white/40" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {!open && (
           <button type="button" onClick={onOpen} className="mt-1 h-11 text-sm font-semibold text-white/70 underline underline-offset-4 lg:hidden">
-            Attachments and more
+            {patients.length > 0 ? 'Attachments and problems' : 'Attachments and more'}
           </button>
         )}
       </div>
@@ -553,7 +647,9 @@ function Game(p: {
 
 function About({ open, onClose, state, area, hasExtra }: { open: boolean; onClose: () => void; state: AnatomyState; area: AnatomyArea | null; hasExtra: boolean }) {
   const setLive = useMutation(studyAdminApi.setAnatomyLive)
-  const [sure, setSure] = useState(false)
+  const setCases = useMutation(studyAdminApi.setCasesLive)
+  const [sure, setSure] = useState<'parts' | 'patients' | null>(null)
+  const casesLive = area !== null && Boolean(state.cases?.includes(area))
   const credits = hasExtra ? [ANATOMY_CREDIT.base, ANATOMY_CREDIT.extra] : [ANATOMY_CREDIT.base]
   const live = area !== null && state.areas.includes(area)
   return (
@@ -585,13 +681,27 @@ function About({ open, onClose, state, area, hasExtra }: { open: boolean; onClos
             <button
               type="button"
               onClick={() => {
-                if (!sure) return setSure(true)
-                setSure(false)
+                if (sure !== 'parts') return setSure('parts')
+                setSure(null)
                 setLive({ live: !live, area }).catch((err) => toast.error(errorMessage(err, 'That didn’t save. Try again.')))
               }}
               className={cn(pillInk, 'mt-4 h-11 px-5')}
             >
-              {sure ? 'Tap again to confirm' : live ? 'Hide from students' : 'Show to students'}
+              {sure === 'parts' ? 'Tap again to confirm' : live ? 'Hide from students' : 'Show to students'}
+            </button>
+            <h3 className="mt-6 text-[15px] font-semibold text-rh-ink">Patients to solve: {casesLive ? 'students can see these' : 'only the team can see these'}</h3>
+            <p className="mt-1 text-sm leading-5">{casesLive ? 'Hide them again if something needs correcting.' : live ? `Open them once a physiotherapist has checked all ${casesIn(area).length}.` : 'Show the body part to students first.'}</p>
+            <button
+              type="button"
+              disabled={!live && !casesLive}
+              onClick={() => {
+                if (sure !== 'patients') return setSure('patients')
+                setSure(null)
+                setCases({ live: !casesLive, area }).catch((err) => toast.error(errorMessage(err, 'That didn’t save. Try again.')))
+              }}
+              className={cn(pillInk, 'mt-4 h-11 px-5 disabled:opacity-40')}
+            >
+              {sure === 'patients' ? 'Tap again to confirm' : casesLive ? 'Hide from students' : 'Show to students'}
             </button>
           </div>
         )}

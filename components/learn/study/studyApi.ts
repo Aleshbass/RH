@@ -13,6 +13,8 @@ import { learnPath } from '../platform/learnApi'
 
 /** When this went live (the "New" tag shows for 72 hours). Set to the real go-live time on deploy. */
 export const STUDY_SINCE = '2027-01-01T02:45:00Z'
+/** Solve: patients on the 3D body */
+export const CASES_SINCE = '2027-01-01T12:00:00Z'
 
 type CourseId = Id<'learnVideoCourses'>
 type LessonId = Id<'learnVideoLessons'>
@@ -44,6 +46,7 @@ export const studyApi = {
   raiseHand: makeFunctionReference<'action', { lessonId: LessonId; turn: number; audio?: ArrayBuffer; text?: string }, HandAnswer | { question: '' }>('learnStudy:raiseHand'),
   anatomy: makeFunctionReference<'query', Record<string, never>, AnatomyState>('learnStudy:anatomyState'),
   markStructure: makeFunctionReference<'mutation', { structureId: string; knew: boolean }, null>('learnStudy:markStructure'),
+  markCase: makeFunctionReference<'mutation', { caseId: string; solved: boolean }, null>('learnStudy:markCase'),
 }
 
 type Line = { role: 'learner' | 'tutor'; text: string }
@@ -73,7 +76,7 @@ export const setsApi = {
   startRecap: makeFunctionReference<'mutation', { setId: SetId }, null>('learnSets:startRecap'),
   ask: makeFunctionReference<'action', { setId: SetId; question: string; history?: Line[] }, { answer: string }>('learnSets:ask'),
   raiseHand: makeFunctionReference<'action', { setId: SetId; turn: number; audio?: ArrayBuffer; text?: string }, HandAnswer | { question: '' }>('learnSets:raiseHand'),
-  askStructure: makeFunctionReference<'action', { structureId: string; question: string; history?: Line[] }, { answer: string }>('learnSets:askStructure'),
+  askStructure: makeFunctionReference<'action', { structureId: string; caseId?: string; question: string; history?: Line[] }, { answer: string }>('learnSets:askStructure'),
 }
 
 export const studyAdminApi = {
@@ -91,6 +94,7 @@ export const studyAdminApi = {
   recordRecap: makeFunctionReference<'mutation', { lessonId: LessonId }, null>('learnStudy:adminRecordRecap'),
   setRecapLive: makeFunctionReference<'mutation', { lessonId: LessonId; live: boolean }, null>('learnStudy:adminSetRecapLive'),
   setAnatomyLive: makeFunctionReference<'mutation', { live: boolean; area: string }, null>('learnStudy:adminSetAnatomyLive'),
+  setCasesLive: makeFunctionReference<'mutation', { live: boolean; area: string }, null>('learnStudy:adminSetCasesLive'),
 }
 
 export const STUDY_PATH = learnPath('/study')

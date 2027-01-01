@@ -189,4 +189,23 @@ describe("3D anatomy", () => {
     await as("student").mutation(m("markStructure"), { structureId: "humerus", knew: true });
     await expect(as("admin").mutation(m("adminSetAnatomyLive"), { live: true, area: "nose" })).rejects.toThrow("isn't in the model");
   });
+
+  it("keeps the patients hidden until they're checked too", async () => {
+    await world();
+    const solve = () => as("student").mutation(m("markCase"), { caseId: "ankle-sprain", solved: true });
+    await expect(as("admin").mutation(m("adminSetCasesLive"), { live: true, area: "leg" })).rejects.toThrow("first");
+    await as("admin").mutation(m("adminSetAnatomyLive"), { live: true });
+    await expect(solve()).rejects.toThrow("aren't available");
+    await as("admin").mutation(m("markCase"), { caseId: "ankle-sprain", solved: false });
+    await expect(as("student").mutation(m("adminSetCasesLive"), { live: true, area: "leg" })).rejects.toThrow("administrators");
+    await as("admin").mutation(m("adminSetCasesLive"), { live: true, area: "leg" });
+    await solve();
+    await expect(as("student").mutation(m("markCase"), { caseId: "tennis-elbow", solved: true })).rejects.toThrow("aren't available");
+    await expect(as("student").mutation(m("markCase"), { caseId: "flu", solved: true })).rejects.toThrow("isn't here");
+    const state = await as("student").query(q("anatomyState"), {});
+    expect([state.cases, state.known]).toEqual([["leg"], { "case:ankle-sprain": "familiar" }]);
+    // Hiding the body part hides its patients
+    await as("admin").mutation(m("adminSetAnatomyLive"), { live: false });
+    await expect(solve()).rejects.toThrow("aren't available");
+  });
 });

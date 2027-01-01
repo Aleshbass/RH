@@ -1,0 +1,349 @@
+'use client'
+
+/**
+ * Learn's landing page: what each study tool does, shown rather than told. One stage plays a short
+ * scene for each tool and moves on by itself while it's on screen; tapping a tool stops that and plays
+ * the one they chose. Drawn in code, not video, so it costs almost no data.
+ */
+
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { useQuery } from 'convex/react'
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion'
+import { Bone, CalendarDays, Check, FileText, Headphones, Layers, MessageCircle, Mic, Pause, Pencil, Play, Upload, X } from '@/components/icons'
+import { ANATOMY_AREAS, ANATOMY_CREDIT } from '@/lib/learn/anatomy'
+import { cn } from '@/lib/utils'
+import { displayFont } from '../shared'
+import { PASTEL, tick, type Pastel } from './play'
+import { studyApi } from './studyApi'
+
+type Scene = { id: string; label: string; icon: ComponentType<{ className?: string }>; tone: Pastel; title: string; sub: string; ms: number; Show: ComponentType }
+
+const SHEET = 'rounded-3xl bg-[#fff] p-5 text-[rgb(11_19_18)] shadow-lift'
+
+/** Comes in after `at` seconds. With less motion asked for, it's simply there. */
+function In({ at, children, className, from = 'up' }: { at: number; children: ReactNode; className?: string; from?: 'up' | 'left' | 'right' | 'pop' }) {
+  const reduce = useReducedMotion()
+  const start = { up: { y: 18 }, left: { x: -26 }, right: { x: 26 }, pop: { scale: 0.6 } }[from]
+  return (
+    <motion.div className={className} initial={reduce ? false : { opacity: 0, ...start }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 24, delay: at }}>
+      {children}
+    </motion.div>
+  )
+}
+
+/** Counts up through the seconds given, for scenes that change as they go. */
+function useSteps(at: number[]) {
+  const reduce = useReducedMotion()
+  const [step, setStep] = useState(0)
+  const times = at.join()
+  useEffect(() => {
+    if (reduce) return
+    const timers = times.split(',').map((s, i) => window.setTimeout(() => setStep(i + 1), Number(s) * 1000))
+    return () => timers.forEach((t) => window.clearTimeout(t))
+  }, [reduce, times])
+  return reduce ? at.length : step
+}
+
+function Typed({ text, at, speed = 26 }: { text: string; at: number; speed?: number }) {
+  const reduce = useReducedMotion()
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (reduce) return
+    let timer = 0
+    const wait = window.setTimeout(() => {
+      timer = window.setInterval(() => setN((x) => Math.min(text.length, x + 1)), speed)
+    }, at * 1000)
+    return () => {
+      window.clearTimeout(wait)
+      window.clearInterval(timer)
+    }
+  }, [at, reduce, speed, text])
+  const shown = reduce ? text.length : n
+  // The rest holds its place, so nothing jumps as it's typed
+  return (
+    <>
+      {text.slice(0, shown)}
+      <span className="opacity-0">{text.slice(shown)}</span>
+    </>
+  )
+}
+
+function UploadScene() {
+  const step = useSteps([2.1, 3.6])
+  const files = [
+    { icon: FileText, name: 'Ankle sprain lecture.pdf', from: 'left' as const },
+    { icon: Mic, name: 'Recorded in class, 24 min', from: 'right' as const },
+  ]
+  return (
+    <div className="w-full max-w-sm space-y-3">
+      {files.map(({ icon: Icon, name, from }, i) => (
+        <In key={name} at={0.3 + i * 0.5} from={from} className={cn(SHEET, 'flex items-center gap-3 p-4')}>
+          <span className={cn('flex h-10 w-10 items-center justify-center rounded-2xl', PASTEL.sky)}>
+            <Icon className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1 text-[15px] font-semibold leading-5">{name}</span>
+          <motion.span animate={{ opacity: step > 0 ? 1 : 0, scale: step > 0 ? 1 : 0.4 }}>
+            <Check className="h-4 w-4 text-[#009c0b]" />
+          </motion.span>
+        </In>
+      ))}
+      <div className="grid grid-cols-2 gap-3 pt-1">
+        {(['16 flashcards', '10 questions', 'A podcast', 'A lesson'] as const).map((t, i) => (
+          <motion.div key={t} initial={false} animate={{ opacity: step > 1 ? 1 : 0, y: step > 1 ? 0 : 20 }} transition={{ delay: i * 0.12, type: 'spring', stiffness: 260, damping: 20 }} className={cn('rounded-3xl px-4 py-5 text-[15px] font-semibold', PASTEL[(['mint', 'sky', 'butter', 'lilac'] as const)[i]], 'ring-2 ring-[#fff]')}>
+            {t}
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function CardsScene() {
+  const step = useSteps([1.6, 3.9])
+  return (
+    <div className="relative h-72 w-full max-w-xs" style={{ perspective: 1400 }}>
+      <div className={cn('absolute inset-0 rotate-3 rounded-[2rem]', PASTEL.sky)} />
+      <div className="absolute inset-0 flex flex-col justify-between rounded-[2rem] bg-[#fff] p-6 text-[rgb(11_19_18)] shadow-lift">
+        <span className="text-sm font-semibold opacity-50">Next card</span>
+        <span className={cn('text-[24px] leading-8 tracking-tight', displayFont)}>When can someone start hopping after a sprain?</span>
+        <span />
+      </div>
+      <motion.div className="absolute inset-0 [transform-style:preserve-3d]" initial={false} animate={{ rotateY: step > 0 ? 180 : 0, x: step > 1 ? 420 : 0, rotate: step > 1 ? 16 : 0, opacity: step > 1 ? 0 : 1 }} transition={{ type: 'spring', stiffness: 120, damping: 20 }}>
+        <div className="absolute inset-0 flex flex-col justify-between rounded-[2rem] bg-[#fff] p-6 text-[rgb(11_19_18)] shadow-lift [backface-visibility:hidden]">
+          <span className="text-sm font-semibold opacity-50">Question</span>
+          <span className={cn('text-[24px] leading-8 tracking-tight', displayFont)}>Which ligament usually goes first when the ankle rolls in?</span>
+          <span />
+        </div>
+        <div className={cn('absolute inset-0 flex flex-col justify-between rounded-[2rem] p-6 shadow-lift [backface-visibility:hidden] [transform:rotateY(180deg)]', PASTEL.mint)}>
+          <span className="text-sm font-semibold opacity-50">Answer</span>
+          <span className={cn('text-[24px] leading-8 tracking-tight', displayFont)}>The ATFL, at the front of the outer ankle.</span>
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <Check className="h-4 w-4" /> Knew it
+          </span>
+        </div>
+      </motion.div>
+    </div>
+  )
+}
+
+function TestScene() {
+  const step = useSteps([3.4])
+  const points = [
+    { text: 'Limits stiffness and swelling', got: true },
+    { text: 'Back to sport and work sooner', got: true },
+    { text: 'Rest alone weakens the calf', got: false },
+  ]
+  return (
+    <div className="w-full max-w-sm space-y-3">
+      <div className={SHEET}>
+        <p className="text-sm leading-5 opacity-60">Why start moving early after a simple sprain?</p>
+        <p className="mt-3 text-base leading-6">
+          <Typed at={0.5} text="It stops the ankle getting stiff and gets them back to sport sooner." speed={38} />
+        </p>
+      </div>
+      <motion.div initial={false} animate={{ opacity: step ? 1 : 0, y: step ? 0 : 20 }} className={cn('rounded-3xl p-5 ring-2 ring-[#fff]', PASTEL.butter)}>
+        <p className={cn('text-[28px] leading-8 tracking-tight', displayFont)}>2 of 3 marks</p>
+        <ul className="mt-3 space-y-2">
+          {points.map((p, i) => (
+            <motion.li key={p.text} initial={false} animate={{ opacity: step ? 1 : 0, x: step ? 0 : -12 }} transition={{ delay: step ? 0.25 + i * 0.2 : 0 }} className={cn('flex items-center gap-2.5 text-[15px] leading-5', !p.got && 'font-semibold')}>
+              {p.got ? <Check className="h-4 w-4 shrink-0" /> : <X className="h-4 w-4 shrink-0 opacity-50" />} {p.text}
+            </motion.li>
+          ))}
+        </ul>
+      </motion.div>
+    </div>
+  )
+}
+
+function PodcastScene() {
+  const reduce = useReducedMotion()
+  return (
+    <div className="w-full max-w-sm space-y-3">
+      <div className="rounded-3xl bg-[rgb(11_19_18)] p-5 text-white shadow-lift">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold">Ankle sprains, explained</span>
+          <span className="tabular-nums text-white/55">3 min</span>
+        </div>
+        <div className="mt-5 flex h-12 items-center gap-1" aria-hidden>
+          {Array.from({ length: 32 }, (_, i) => (
+            <motion.span key={i} className="w-full flex-1 origin-center rounded-full bg-rh-lime" style={{ height: '100%' }} initial={{ scaleY: 0.25 }} animate={reduce ? { scaleY: 0.2 + Math.abs(Math.sin(i * 1.7)) * 0.7 } : { scaleY: [0.2, 0.3 + Math.abs(Math.sin(i * 1.7)) * 0.7, 0.2] }} transition={reduce ? undefined : { duration: 0.9 + (i % 5) * 0.13, repeat: Infinity, delay: (i % 7) * 0.08 }} />
+          ))}
+        </div>
+      </div>
+      <In at={0.9} from="left" className={cn(SHEET, 'mr-8 py-4 text-[15px] leading-6')}>
+        <b>Tobi:</b> Press the bone behind the outer ankle. Tender there? Send for an X-ray.
+      </In>
+      <In at={2.6} from="right" className={cn('ml-8 rounded-3xl px-5 py-4 text-[15px] leading-6 ring-2 ring-[#fff]', PASTEL.lilac)}>
+        <b>You:</b> What if only the front is sore?
+      </In>
+      <In at={4} from="left" className={cn(SHEET, 'mr-8 py-4 text-[15px] leading-6')}>
+        <b>Tobi:</b> Good question. Soft tissue alone doesn’t count.
+      </In>
+    </div>
+  )
+}
+
+function TutorScene() {
+  const step = useSteps([1.5, 2.8])
+  return (
+    <div className="w-full max-w-sm space-y-3">
+      <In at={0.3} from="right" className="ml-10 rounded-3xl bg-[rgb(11_19_18)] px-5 py-4 text-base leading-6 text-white">
+        Why does the ATFL go first and not the CFL?
+      </In>
+      {step === 1 && (
+        <div className={cn(SHEET, 'flex w-fit gap-1.5')}>
+          {[0, 1, 2].map((i) => (
+            <motion.span key={i} className="h-2 w-2 rounded-full bg-[rgb(11_19_18)]" animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15 }} />
+          ))}
+        </div>
+      )}
+      {step > 1 && (
+        <In at={0} from="left" className={cn(SHEET, 'mr-6 text-base leading-7')}>
+          It’s the weakest of the three, and it’s tight when the foot points down. That’s how most people land.
+        </In>
+      )}
+    </div>
+  )
+}
+
+function BodyScene() {
+  const step = useSteps([0.7, 1.5, 2.3, 3.1, 3.9, 4.8])
+  const order = ['head', 'shoulder', 'spine', 'arm', 'leg'] as const
+  const lit = order[step - 1] ?? null
+  return (
+    <div className="flex w-full max-w-md items-center justify-center gap-5">
+      <div className="relative aspect-[2/5] h-[23rem] shrink-0">
+        <Image src="/learn/body/all.webp" alt="" fill sizes="160px" className="object-contain" />
+        {order.map((id) => (
+          <Image key={id} src={`/learn/body/${id}.webp`} alt="" fill sizes="160px" className={cn('object-contain transition-opacity duration-300', lit === id ? 'opacity-100' : 'opacity-0')} />
+        ))}
+      </div>
+      <ul className="space-y-2.5">
+        {order.map((id) => (
+          <li key={id} className={cn('text-[17px] leading-6 transition-opacity duration-300', displayFont, lit === id ? 'opacity-100' : 'opacity-45')}>
+            {ANATOMY_AREAS.find((a) => a.id === id)!.label}
+          </li>
+        ))}
+        <li className="pt-2 text-[11px] leading-4 opacity-55">
+          <a href={ANATOMY_CREDIT.base.source} target="_blank" rel="noreferrer" className="underline">
+            BodyParts3D
+          </a>
+          , © DBCLS,{' '}
+          <a href={ANATOMY_CREDIT.base.licence} target="_blank" rel="noreferrer" className="underline">
+            CC BY 4.0
+          </a>
+          , changed
+        </li>
+      </ul>
+    </div>
+  )
+}
+
+function PlanScene() {
+  const step = useSteps([1.4, 2.3, 3.2])
+  const tasks = ['18 cards', '7 questions you missed', 'Timed mock exam']
+  return (
+    <div className={cn(SHEET, 'w-full max-w-sm p-6')}>
+      <p className={cn('text-[30px] leading-9 tracking-tight', displayFont)}>14 days to MSK finals</p>
+      <p className="mt-1 text-[15px] opacity-60">Today, 30 minutes</p>
+      <ul className="mt-5 space-y-2.5">
+        {tasks.map((t, i) => (
+          <li key={t} className={cn('flex items-center gap-3 rounded-2xl p-3.5 text-base font-semibold transition-colors duration-300', step > i ? PASTEL.mint : 'bg-[rgb(11_19_18)]/[0.05]')}>
+            <span className={cn('flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-300', step > i ? 'bg-[#00cd0f]' : 'bg-[#fff]')}>{step > i && <Check className="h-3.5 w-3.5" />}</span>
+            {t}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const SCENES: Scene[] = [
+  { id: 'upload', label: 'Upload', icon: Upload, tone: 'mint', title: 'Drop in your lecture', sub: 'Slides, a photo of your notes, or a recording of the class.', ms: 6000, Show: UploadScene },
+  { id: 'cards', label: 'Flashcards', icon: Layers, tone: 'sky', title: 'Flip, swipe, remember', sub: 'The ones you miss come back sooner.', ms: 6000, Show: CardsScene },
+  { id: 'test', label: 'Written test', icon: Pencil, tone: 'peach', title: 'Write it, get it marked', sub: 'See which points you made and which you left out.', ms: 7000, Show: TestScene },
+  { id: 'podcast', label: 'Podcast', icon: Headphones, tone: 'butter', title: 'Your notes as a podcast', sub: 'Put your hand up and ask the hosts.', ms: 7500, Show: PodcastScene },
+  { id: 'tutor', label: 'Tutor', icon: MessageCircle, tone: 'lilac', title: 'Stuck? Just ask', sub: 'Ask anything about your own notes.', ms: 6000, Show: TutorScene },
+  { id: 'body', label: '3D body', icon: Bone, tone: 'sky', title: 'Turn the body, peel it back', sub: 'Then find each part yourself.', ms: 6000, Show: BodyScene },
+  { id: 'plan', label: 'Exam plan', icon: CalendarDays, tone: 'mint', title: 'Give us your exam date', sub: 'Get one short list a day, up to the exam.', ms: 6000, Show: PlanScene },
+]
+
+export function StudyShow() {
+  const reduce = useReducedMotion()
+  // Only promised once students can open it
+  const body = useQuery(studyApi.anatomy, {})?.open === 'live'
+  const scenes = SCENES.filter((s) => s.id !== 'body' || body)
+  const [id, setId] = useState('upload')
+  const [auto, setAuto] = useState(true)
+  // Tapping the one that's on plays it again
+  const [run, setRun] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  const row = useRef<HTMLDivElement>(null)
+  const seen = useInView(box, { amount: 0.4 })
+  const at = Math.max(0, scenes.findIndex((s) => s.id === id))
+  const scene = scenes[at]
+  const playing = auto && seen && !reduce
+  const next = scenes[(at + 1) % scenes.length].id
+  useEffect(() => {
+    if (!playing) return
+    const t = window.setTimeout(() => setId(next), scene.ms)
+    return () => window.clearTimeout(t)
+  }, [playing, next, scene.ms])
+  useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (row.current && on) row.current.scrollTo({ left: on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2, behavior: reduce ? 'auto' : 'smooth' })
+  }, [id, reduce])
+  const { Show } = scene
+  return (
+    <div ref={box}>
+      <div className="flex items-center gap-2">
+        <div ref={row} role="group" aria-label="See how it works" className="relative -ml-4 flex min-w-0 flex-1 gap-2 overflow-x-auto pl-4 [scrollbar-width:none] sm:ml-0 sm:pl-0">
+          {scenes.map(({ id: key, label, icon: Icon, tone }) => {
+            const on = key === scene.id
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  tick()
+                  setAuto(false)
+                  setId(key)
+                  setRun((n) => n + 1)
+                }}
+                className={cn('flex h-12 shrink-0 items-center gap-2 rounded-full pl-1.5 pr-4 text-sm font-semibold transition-colors', on ? 'learn-fixed-dark bg-[rgb(11_19_18)] text-white' : 'text-rh-ink/65 hover:text-rh-ink')}
+              >
+                <span className={cn('flex h-9 w-9 items-center justify-center rounded-full', PASTEL[tone])}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+        {!reduce && (
+          <button type="button" onClick={() => setAuto((a) => !a)} aria-label={auto ? 'Stop the demo' : 'Play the demo'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rh-ink/[0.06] text-rh-ink">
+            {auto ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </button>
+        )}
+      </div>
+      <div className={cn('mt-4 grid overflow-hidden rounded-[2.25rem] transition-colors duration-500 lg:grid-cols-[0.8fr_1.2fr]', PASTEL[scene.tone])}>
+        <div className="min-h-[10.5rem] p-6 pb-0 sm:p-10 sm:pb-0 lg:self-center lg:pb-10">
+          <h3 className={cn('text-balance text-[32px] leading-[1.1] tracking-tight sm:text-[44px]', displayFont)}>{scene.title}</h3>
+          <p className="mt-2 max-w-sm text-base leading-6 opacity-70">{scene.sub}</p>
+        </div>
+        {/* A picture of the tool, not the tool: screen readers get the words beside it */}
+        <div className="flex h-[27rem] items-center justify-center overflow-hidden p-6 sm:h-[30rem]" aria-hidden={scene.id !== 'body'}>
+          <AnimatePresence mode="wait">
+            <motion.div key={`${scene.id}${run}`} className="flex w-full justify-center" initial={reduce ? false : { opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: -16 }} transition={{ duration: 0.22 }}>
+              {/* Starts when it's scrolled to, so nobody meets it half over */}
+              {(seen || reduce) && <Show />}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  )
+}

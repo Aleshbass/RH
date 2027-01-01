@@ -26,6 +26,7 @@ import { DEADLINE_GRACE_MS, drawQuestions, optionOrder, seedFrom, seededRandom, 
 import { isLearnSkill, LEARN_SKILLS } from "../lib/learn/skills";
 import { lagosDay } from "../lib/learn/points";
 import { ANATOMY_AREAS, areasOf, isArea, structureById, type AnatomyArea } from "../lib/learn/anatomy";
+import { caseById, caseKey } from "../lib/learn/bodyCases";
 import {
   addDays,
   daysBetween,
@@ -1117,12 +1118,26 @@ export async function anatomyOpen(ctx: Ctx, user: Doc<"users"> | null, structure
   return isReviewer(user) ? "preview" : null;
 }
 
+/** Areas where students can also solve patients. The area itself has to be open. */
+async function liveCases(ctx: Ctx): Promise<AnatomyArea[]> {
+  const [saved, areas] = await Promise.all([getOpsSetting<string[]>(ctx, OPS_KEYS.learnCasesLive, []), liveAreas(ctx)]);
+  return areas.filter((a) => saved.includes(a));
+}
+
+/** The patient, if this person can see them. */
+export async function openCase(ctx: Ctx, user: Doc<"users"> | null, caseId: string) {
+  const found = caseById(caseId);
+  if (!found) throw new ConvexError("That patient isn't here.");
+  if (!isReviewer(user) && !(await liveCases(ctx)).includes(found.area)) throw new ConvexError("These patients aren't available yet.");
+  return found;
+}
+
 export const anatomyState = query({
   args: {},
   handler: async (ctx) => {
     const user = await signedIn(ctx);
     const open = await anatomyOpen(ctx, user);
-    if (!open) return { open: null, areas: [] as AnatomyArea[], team: false, signedIn: Boolean(user), canPublish: false, known: {} as Record<string, Mastery> };
+    if (!open) return { open: null, areas: [] as AnatomyArea[], cases: [] as AnatomyArea[], team: false, signedIn: Boolean(user), canPublish: false, known: {} as Record<string, Mastery> };
     const rows = user
       ? await ctx.db
           .query("learnAnatomyProgress")
@@ -1132,6 +1147,7 @@ export const anatomyState = query({
     return {
       open,
       areas: await liveAreas(ctx),
+      cases: await liveCases(ctx),
       team: isReviewer(user),
       signedIn: Boolean(user),
       canPublish: isPlatformAdminUser(user),
@@ -1140,6 +1156,19 @@ export const anatomyState = query({
   },
 });
 
+async function markAnatomy(ctx: MutationCtx, userId: Id<"users">, id: string, knew: boolean) {
+  const now = Date.now();
+  const row = await ctx.db
+    .query("learnAnatomyProgress")
+    .withIndex("by_user_structure", (q) => q.eq("userId", userId).eq("structureId", id))
+    .unique();
+  // Right again before it's due: nothing to move
+  if (row && knew && row.dueAt > now) return;
+  const next = { ...nextStep(row?.box ?? null, knew, now), updatedAt: now };
+  if (row) await ctx.db.patch(row._id, next);
+  else await ctx.db.insert("learnAnatomyProgress", { userId, structureId: id, ...next });
+}
+
 /** One answer in "Find it" or "Name it". */
 export const markStructure = mutation({
   args: { structureId: v.string(), knew: v.boolean() },
@@ -1147,16 +1176,18 @@ export const markStructure = mutation({
     const user = await requireUser(ctx);
     if (!structureById(args.structureId)) throw new ConvexError("That structure isn't in the model.");
     if (!(await anatomyOpen(ctx, user, args.structureId))) throw new ConvexError("The 3D anatomy isn't available yet.");
-    const now = Date.now();
-    const row = await ctx.db
-      .query("learnAnatomyProgress")
-      .withIndex("by_user_structure", (q) => q.eq("userId", user._id).eq("structureId", args.structureId))
-      .unique();
-    // Right again before it's due: nothing to move
-    if (row && args.knew && row.dueAt > now) return null;
-    const next = { ...nextStep(row?.box ?? null, args.knew, now), updatedAt: now };
-    if (row) await ctx.db.patch(row._id, next);
-    else await ctx.db.insert("learnAnatomyProgress", { userId: user._id, structureId: args.structureId, ...next });
+    await markAnatomy(ctx, user._id, args.structureId, args.knew);
+    return null;
+  },
+});
+
+/** A patient worked out in Solve: kept beside the structures, as case:<id>. */
+export const markCase = mutation({
+  args: { caseId: v.string(), solved: v.boolean() },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const found = await openCase(ctx, user, args.caseId);
+    await markAnatomy(ctx, user._id, caseKey(found.id), args.solved);
     return null;
   },
 });
@@ -1172,6 +1203,21 @@ export const adminSetAnatomyLive = mutation({
     const now = await liveAreas(ctx);
     const next = ANATOMY_AREAS.map((a) => a.id).filter((a) => (a === area ? args.live : now.includes(a)));
     await setOpsSetting(ctx, OPS_KEYS.learnAnatomyLive, next, user._id);
+    return null;
+  },
+});
+
+/** Shows an area's Solve patients to students, or hides them (checked apart from the structures). */
+export const adminSetCasesLive = mutation({
+  args: { live: v.boolean(), area: v.string() },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    if (!isPlatformAdminUser(user)) throw new ConvexError("Only administrators can change this.");
+    const { area } = args;
+    if (!isArea(area)) throw new ConvexError("That area isn't in the model.");
+    if (args.live && !(await liveAreas(ctx)).includes(area)) throw new ConvexError("Show this part of the body to students first.");
+    const now = await getOpsSetting<string[]>(ctx, OPS_KEYS.learnCasesLive, []);
+    await setOpsSetting(ctx, OPS_KEYS.learnCasesLive, ANATOMY_AREAS.map((a) => a.id).filter((a) => (a === area ? args.live : now.includes(a))), user._id);
     return null;
   },
 });
