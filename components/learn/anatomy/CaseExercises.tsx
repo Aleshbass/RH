@@ -9,8 +9,10 @@ import { Play } from '@/components/icons'
 import { ExerciseViewer } from '@/components/exercise3d/ExerciseViewer'
 import { caseExercises } from '@/lib/learn/caseExercises'
 import { useViewerGrant } from '@/lib/exercise3d/useViewerGrant'
+import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
 import { startHref } from '../platform/learnApi'
+import { GAMA_SINCE } from '../study/studyApi'
 import { doseText, simExercise } from '../sims/consult/simLibrary'
 
 export function CaseExercises({ caseId, signedIn }: { caseId: string; signedIn: boolean }) {
@@ -25,7 +27,7 @@ export function CaseExercises({ caseId, signedIn }: { caseId: string; signedIn: 
   const now = list.find((e) => e.slug === open)
   return (
     <section>
-      <h3 className="text-[15px] font-semibold text-[#fff]">Exercises to give</h3>
+      <h3 className="text-[15px] font-semibold text-[#fff]">Exercises to give <NewTag since={GAMA_SINCE} /></h3>
       {now && (
         <div className="mt-3">
           {signedIn ? (

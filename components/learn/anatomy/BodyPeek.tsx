@@ -11,10 +11,11 @@ import { useQuery } from 'convex/react'
 import { X } from '@/components/icons'
 import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, inRegion, STRUCTURES, structureById, type AnatomyArea, type Structure } from '@/lib/learn/anatomy'
 import { bodyParts, inAreas } from '@/lib/learn/talk'
+import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
 import { displayFont } from '../shared'
 import { PASTEL, tick, type Pastel } from '../study/play'
-import { studyApi } from '../study/studyApi'
+import { GAMA_SINCE, studyApi } from '../study/studyApi'
 import type { AnatomyView, Tone } from './AnatomyStage'
 
 const AnatomyStage = dynamic(() => import('./AnatomyStage'), { ssr: false })
@@ -85,7 +86,7 @@ export function SeeInBody({ text, className }: { text: string; className?: strin
   const part = structureById(open)
   return (
     <section aria-label="See it in 3D" className={className}>
-      <h2 className={cn('text-[22px] leading-7 tracking-tight text-rh-ink', displayFont)}>See it in 3D</h2>
+      <h2 className={cn('text-[22px] leading-7 tracking-tight text-rh-ink', displayFont)}>See it in 3D <NewTag since={GAMA_SINCE} className="align-middle" /></h2>
       <div className="scrollbar-hide -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
         {parts.map((s, i) => (
           <button

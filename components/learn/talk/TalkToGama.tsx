@@ -15,12 +15,10 @@ import { Gama, type GamaPose } from '../gama/Gama'
 import { plansApi } from '../plans/plansApi'
 import { displayFont, pillInk, pillLime } from '../shared'
 import { PASTEL, type Pastel } from '../study/play'
-import type { StudySet } from '../study/studyApi'
+import { GAMA_SINCE, type StudySet } from '../study/studyApi'
 import { Board } from './Board'
 import { useTalk, type Turn } from './useTalk'
 
-/** When calls went live (the "New" tag shows for 72 hours) */
-const TALK_SINCE = '2027-01-02T09:00:00Z'
 const INK = 'text-[rgb(11_19_18)]'
 const LOOK: Record<Turn, { pose: GamaPose; tone: Pastel; say: string }> = {
   talking: { pose: 'talk', tone: 'mint', say: '' },
@@ -119,7 +117,7 @@ export function TalkToGama({ set, onCards }: { set: StudySet; onCards: () => voi
           <Gama pose={talk.problem && !ended ? 'oops' : ended ? 'cheer' : 'hello'} className="h-full w-auto" />
         </div>
         <h2 className={cn('mt-5 text-[32px] leading-[1.1] tracking-tight text-rh-ink', displayFont)}>{ended ? `You talked for ${spoke} ${spoke === 1 ? 'minute' : 'minutes'}` : 'Talk it through with Gama'}</h2>
-        {!ended && <NewTag since={TALK_SINCE} className="mt-2" />}
+        {!ended && <NewTag since={GAMA_SINCE} className="mt-2" />}
         {talk.problem ? (
           <p role="alert" className="mt-2 text-[16px] leading-6 text-rh-ink/70">{talk.problem}</p>
         ) : (

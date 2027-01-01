@@ -13,6 +13,8 @@ import { learnPath } from '../platform/learnApi'
 
 /** When this went live (the "New" tag shows for 72 hours). Set to the real go-live time on deploy. */
 export const STUDY_SINCE = '2027-01-01T02:45:00Z'
+/** Calls with Gama, the 3D body in study sets and the patients' exercises */
+export const GAMA_SINCE = '2027-01-01T13:00:00Z'
 /** Solve: patients on the 3D body */
 export const CASES_SINCE = '2027-01-01T12:00:00Z'
 
