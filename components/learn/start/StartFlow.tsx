@@ -32,7 +32,7 @@ import {
 import { track } from '@/lib/analytics/posthog'
 import { STUDENT_LEVELS, type LearnerKind } from '@/lib/learn/catalog'
 import { lagosDay } from '@/lib/learn/points'
-import { examDateOk, firstWeek, nextStep, packDraft, startSteps, studyTime, unpackDraft, type LearnGoal, type StartDraft, type StartStep, type WeekRow } from '@/lib/learn/start'
+import { examDateOk, firstWeek, GOAL_LABEL, nextStep, packDraft, startSteps, studyTime, unpackDraft, type LearnGoal, type StartDraft, type StartStep, type WeekRow } from '@/lib/learn/start'
 import { addDays, daysBetween, PLAN_MAX_DAYS } from '@/lib/learn/study'
 import type { Id } from '@/convex/_generated/dataModel'
 import { cn } from '@/lib/utils'
@@ -67,10 +67,10 @@ const WHO: Tile<LearnerKind>[] = [
   { id: 'physio', icon: Stethoscope, tone: 'sky', label: 'Clinician', sub: 'Qualified physiotherapist' },
 ]
 const GOALS: Tile<LearnGoal>[] = [
-  { id: 'exam', icon: ClipboardCheck, tone: 'peach', label: 'Pass an exam' },
-  { id: 'lectures', icon: BookOpen, tone: 'sky', label: 'Understand my lectures' },
-  { id: 'patients', icon: Stethoscope, tone: 'mint', label: 'Practise on patients' },
-  { id: 'certificate', icon: Award, tone: 'butter', label: 'Earn a certificate' },
+  { id: 'exam', icon: ClipboardCheck, tone: 'peach', label: GOAL_LABEL.exam },
+  { id: 'lectures', icon: BookOpen, tone: 'sky', label: GOAL_LABEL.lectures },
+  { id: 'patients', icon: Stethoscope, tone: 'mint', label: GOAL_LABEL.patients },
+  { id: 'certificate', icon: Award, tone: 'butter', label: GOAL_LABEL.certificate },
 ]
 const SOON = [
   { label: 'In a week', days: 7 },

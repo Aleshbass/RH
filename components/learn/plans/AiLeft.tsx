@@ -12,7 +12,7 @@ import { PLANS_PATH, PLANS_SINCE, type PlanState } from './plansApi'
 export const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' })
 
 /** The 1st of next month in Lagos, when free AI starts again. */
-const nextMonth = () => {
+export const nextMonth = () => {
   const lagos = new Date(Date.now() + 3_600_000)
   return Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth() + 1, 1)
 }

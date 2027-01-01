@@ -8,6 +8,7 @@ import { addDays, daysBetween, isDay, PLAN_MAX_DAYS, PLAN_MINUTES } from './stud
 
 export const LEARN_GOALS = ['exam', 'lectures', 'patients', 'certificate'] as const
 export type LearnGoal = (typeof LEARN_GOALS)[number]
+export const GOAL_LABEL: Record<LearnGoal, string> = { exam: 'Pass an exam', lectures: 'Understand my lectures', patients: 'Practise on patients', certificate: 'Earn a certificate' }
 
 export type StartDraft = {
   who?: LearnerKind

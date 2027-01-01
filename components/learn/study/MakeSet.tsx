@@ -280,7 +280,10 @@ function Recorder({ heard, setHeard, recording, setRecording }: { heard: string;
   useEffect(() => {
     if (recording && seconds >= OWN_SET.recordMinutes * 60) void stop()
   }, [recording, seconds, stop])
-  useEffect(() => foot.current?.scrollIntoView({ block: 'nearest' }), [heard])
+  // In braces: newer browsers return a promise from this, which React would try to run as a clean-up
+  useEffect(() => {
+    foot.current?.scrollIntoView({ block: 'nearest' })
+  }, [heard])
 
   const start = async () => {
     setNote(null)

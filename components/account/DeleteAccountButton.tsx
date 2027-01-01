@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
  * Deletes the signed-in person's account (POST /api/account/delete) once they type DELETE, then
  * signs them out. Each portal passes its own trigger style and says which records are kept.
  */
-export function DeleteAccountButton({ triggerClassName, kept }: { triggerClassName?: string; kept: string }) {
+export function DeleteAccountButton({ triggerClassName, contentClassName, kept }: { triggerClassName?: string; contentClassName?: string; kept: string }) {
   const { signOut } = useClerk()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
@@ -60,7 +60,7 @@ export function DeleteAccountButton({ triggerClassName, kept }: { triggerClassNa
           Delete account
         </button>
       </AlertDialogTrigger>
-      <AlertDialogContent>
+      <AlertDialogContent className={contentClassName}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete your account?</AlertDialogTitle>
           <AlertDialogDescription>

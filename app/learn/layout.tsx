@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Viewport } from 'next'
 import { LearnShell } from '@/components/learn/platform/LearnChrome'
 import { PlanGate } from '@/components/learn/plans/PlanGate'
+import { SettingsWindow } from '@/components/learn/settings/SettingsWindow'
 import { LearnThemeRoot } from '@/components/learn/platform/theme'
 import { LEARN_THEME_SCRIPT } from '@/lib/learn/themeScript'
 
@@ -20,6 +21,7 @@ export default function LearnLayout({ children }: { children: ReactNode }) {
       <LearnThemeRoot />
       <LearnShell>{children}</LearnShell>
       <PlanGate />
+      <SettingsWindow />
     </>
   )
 }

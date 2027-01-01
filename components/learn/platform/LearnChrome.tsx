@@ -33,6 +33,7 @@ import {
   Radio,
   Repeat,
   Search,
+  Settings,
   Stethoscope,
   TrendingUp,
   UserCog,
@@ -53,7 +54,9 @@ import {
   type SignedInLearner,
 } from './learnApi'
 import { COMMUNITY_PATH, PORTFOLIO_PATH, SPACES_PATH, spacesApi } from '../social/socialApi'
+import { NewTag } from '@/components/common/NewTag'
 import { REVISE_PATH } from '../exams/examApi'
+import { openSettings, SETTINGS_SINCE } from '../settings/settingsApi'
 import { ANATOMY_PATH, STUDY_PATH } from '../study/studyApi'
 import { isAt, LearnTabs, PLACES, useHasTabs } from './LearnTabs'
 import { simApi, SIMULATIONS_PATH } from '../sims/simApi'
@@ -402,9 +405,8 @@ function accountLinks(identity: SignedInLearner, learnAdmin = false, platformAdm
   // (super admins start at Groups: courses and certificates are for platform admins only)
   if (learnAdmin) links.push({ href: mainSiteUrl(platformAdmin ? '/dashboard/admin/learn' : '/dashboard/admin/learn/groups'), label: 'Learn admin', icon: LayoutDashboard, external: true })
   if (identity.hasDashboard) links.push({ href: mainSiteUrl('/dashboard'), label: 'My Rehabify dashboard', icon: LayoutDashboard, external: true })
-  if (identity.needsWelcome || identity.profile) {
-    links.push({ href: WELCOME_PATH, label: identity.profile ? 'Edit learner details' : 'Tell us about you', icon: UserCog })
-  }
+  // Changing it later is in Settings
+  if (!identity.profile && identity.needsWelcome) links.push({ href: WELCOME_PATH, label: 'Tell us about you', icon: UserCog })
   if (identity.canJoinAsClinician && identity.profile?.kind !== 'other') {
     links.push({
       href: mainSiteUrl('/role-selection?as=physiotherapist'),
@@ -458,6 +460,16 @@ function AccountMenu({ identity }: { identity: SignedInLearner }) {
                 {link.external && <ArrowUpRight className="h-3.5 w-3.5 text-rh-ink/40" />}
               </Link>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                openSettings()
+              }}
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-rh-ink transition hover:bg-rh-cream"
+            >
+              <Settings className="h-4 w-4 text-rh-ink/60" /> <span className="flex-1">Settings</span> <NewTag since={SETTINGS_SINCE} />
+            </button>
             <button
               type="button"
               onClick={() => signOut({ redirectUrl: learnPath() })}
@@ -735,6 +747,16 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 
               {identity?.signedIn && (
                 <motion.div variants={section}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose()
+                      openSettings()
+                    }}
+                    className="mt-2 flex w-full items-center gap-3 rounded-xl px-1 py-3 text-left text-[15px] text-rh-ink active:bg-rh-cream"
+                  >
+                    <Settings className="h-4 w-4 text-rh-ink/55" /> <span className="flex-1">Settings</span> <NewTag since={SETTINGS_SINCE} />
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
