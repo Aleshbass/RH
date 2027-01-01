@@ -5,7 +5,7 @@ import type { QueryResult } from '@/lib/convexUntyped'
 import type { LearnGoal } from '@/lib/learn/start'
 
 /** When settings went live (the "New" tag shows for 72 hours) */
-export const SETTINGS_SINCE = '2027-01-02T00:00:00Z'
+export const SETTINGS_SINCE = '2027-01-01T20:00:00Z'
 
 export const SECTIONS = ['account', 'preferences', 'plan', 'usage', 'notes', 'data'] as const
 export type Section = (typeof SECTIONS)[number]
