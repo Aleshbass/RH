@@ -49,6 +49,8 @@ export type JsonRequest = {
   maxOutputTokens?: number;
   /** A public https image for the model to look at (blog alt text). OpenAI only; Gemini gets the text alone. */
   imageUrl?: string;
+  /** Files for the model to read: PDFs and photos (a learner's notes) */
+  attachments?: { name: string; type: string; base64: string }[];
   /** Another provider and model than the default (the Learn simulated patient has its own, simLlmConfig) */
   config?: { provider: LlmProvider; model: string };
   /** OpenAI reasoning effort for this call (else LLM_REASONING_EFFORT, else "low") */
@@ -121,7 +123,16 @@ async function callOpenAi(model: string, req: JsonRequest, spent: Spent): Promis
         { role: "system", content: req.system },
         {
           role: "user",
-          content: req.imageUrl
+          content: req.attachments?.length
+            ? [
+                { type: "text", text: req.user },
+                ...req.attachments.map((f) =>
+                  f.type === "application/pdf"
+                    ? { type: "file", file: { filename: f.name.toLowerCase().endsWith(".pdf") ? f.name : `${f.name}.pdf`, file_data: `data:application/pdf;base64,${f.base64}` } }
+                    : { type: "image_url", image_url: { url: `data:${f.type};base64,${f.base64}`, detail: "high" } }
+                ),
+              ]
+            : req.imageUrl
             ? [
                 { type: "text", text: req.user },
                 { type: "image_url", image_url: { url: req.imageUrl, detail: "low" } },
@@ -168,7 +179,7 @@ async function callGemini(model: string, req: JsonRequest, spent: Spent): Promis
     headers: { "x-goog-api-key": key },
     body: {
       systemInstruction: { parts: [{ text: req.system }] },
-      contents: [{ role: "user", parts: [{ text: req.user }] }],
+      contents: [{ role: "user", parts: [{ text: req.user }, ...(req.attachments ?? []).map((f) => ({ inlineData: { mimeType: f.type, data: f.base64 } }))] }],
       generationConfig: { responseMimeType: "application/json", maxOutputTokens: req.maxOutputTokens ?? 16_000 },
     },
   });

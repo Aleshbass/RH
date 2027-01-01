@@ -19,6 +19,7 @@
     "test:sim": "node --test \"tests/learn-simulation/*.test.mjs\"",
     "test:exams": "node --test \"tests/learn-exams/*.test.mjs\"",
     "test:player": "node --test \"tests/learn-player/*.test.mjs\"",
+    "test:study": "node --test \"tests/learn-study/*.test.mjs\"",
     "test:api": "node --test \"tests/partner-api/*.test.mjs\"",
     "test:money": "tsx scripts/money.test.ts && tsx scripts/rehabify-pricing.test.ts",
     "test:unit": "tsx scripts/email-richtext.test.ts && tsx scripts/email-campaigns.test.ts && tsx scripts/search-filters.test.ts && tsx scripts/self-guided.test.ts && tsx scripts/wellbeing.test.ts && tsx scripts/invoice-math.test.ts && tsx scripts/care-clip-delivery.test.ts && tsx scripts/care-hmo-ops.test.ts",

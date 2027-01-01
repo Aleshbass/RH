@@ -49,6 +49,8 @@ jobs:
         run: pnpm test:money
       - name: Other unit checks (search filters)
         run: pnpm test:unit
+      - name: Learn study plan, flashcards and anatomy list
+        run: pnpm test:study
       - name: Convex function tests (Rehabify Care access rules, IDs, events)
         run: pnpm test:convex
 

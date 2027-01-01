@@ -14,6 +14,7 @@ import { learnPointsTables } from "./schema/learnPoints";
 import { learnExamTables } from "./schema/learnExams";
 import { learnSchoolTables } from "./schema/learnSchools";
 import { learnPlayerTables } from "./schema/learnPlayer";
+import { learnStudyTables } from "./schema/learnStudy";
 import { visitSafetyTables } from "./schema/visitSafety";
 import { presenceTables } from "./schema/presence";
 import { joySyncTables } from "./schema/joySync";
@@ -5006,6 +5007,8 @@ export default defineSchema({
   ...learnExamTables,
   ...learnSchoolTables,
   ...learnPlayerTables,
+  // Learn flashcards, exam plan, audio recaps and 3D anatomy (Dec 2026)
+  ...learnStudyTables,
   ...visitSafetyTables,
   // Who is on the platform right now (schema/presence.ts)
   ...presenceTables,

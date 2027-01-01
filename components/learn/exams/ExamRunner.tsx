@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { displayFont, pillInk, pillLime, pillOutline } from '../shared'
 import { Sheet, Skeleton } from '../social/ui'
 import { learnPath, MY_LEARNING_PATH } from '../platform/learnApi'
+import { STUDY_PATH } from '@/components/learn/study/studyApi'
 import { examApi, examPath, lessonPath, REVISE_PATH, type AttemptId, type AttemptItem, type AttemptView } from './examApi'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
@@ -407,6 +408,7 @@ function Result({ view }: { view: AttemptView }) {
   const pct = view.scorePct ?? 0
   const passed = Boolean(view.passed)
   const revision = view.kind === 'revision'
+  const mock = view.kind === 'mock'
   const wrong = view.items.filter((i) => !i.correct).length
 
   const retake = async () => {
@@ -442,13 +444,15 @@ function Result({ view }: { view: AttemptView }) {
         <ScoreRing pct={pct} passed={passed || revision} />
         <div className="min-w-0 flex-1">
           <h1 className={cn('text-[30px] leading-tight tracking-tight text-rh-ink sm:text-[36px]', displayFont)}>
-            {revision ? 'Revision done' : passed ? 'You passed' : 'Not this time'}
+            {revision ? 'Revision done' : mock ? 'Mock exam done' : passed ? 'You passed' : 'Not this time'}
           </h1>
           <p className="mt-2 text-[15px] leading-6 text-rh-ink/65">
             {revision
               ? wrong
                 ? `${wrong} to see again soon. The rest move further out.`
                 : 'All right. These come back less often now.'
+              : mock
+                ? `${passed ? `Above the ${view.passMark}% mark.` : `Below the ${view.passMark}% mark for now.`}${wrong ? ' What you missed comes back in your revision.' : ''}`
               : passed
                 ? view.kind === 'final'
                   ? 'Well done. Claim your certificate on the course page.'
@@ -467,6 +471,11 @@ function Result({ view }: { view: AttemptView }) {
                 className={cn(passed ? pillLime : pillInk, 'h-11 px-5')}
               >
                 {view.kind === 'lesson' ? 'Back to the lesson' : 'Back to the course'}
+              </Link>
+            )}
+            {mock && (
+              <Link href={STUDY_PATH} className={cn(pillInk, 'h-11 px-5')}>
+                Back to my plan
               </Link>
             )}
             {revision && (

@@ -26,8 +26,11 @@ export class PushToTalk {
   private samples = 0
   private timer = 0
 
-  /** Starts listening. `onLevel` gets the loudness (0–1) about ten times a second. */
-  async start(onLevel?: (rms: number) => void, onLimit?: () => void) {
+  /**
+   * Starts listening. `onLevel` gets the loudness (0–1) about ten times a second. `maxSeconds` 0 keeps
+   * going until stopped; call `take` along the way for a long recording.
+   */
+  async start(onLevel?: (rms: number) => void, onLimit?: () => void, maxSeconds = MAX_SECONDS) {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     })
@@ -45,7 +48,21 @@ export class PushToTalk {
     this.source = context.createMediaStreamSource(this.stream)
     this.source.connect(node)
     if (context.state === 'suspended') await context.resume()
-    this.timer = window.setTimeout(() => onLimit?.(), MAX_SECONDS * 1000)
+    if (maxSeconds > 0) this.timer = window.setTimeout(() => onLimit?.(), maxSeconds * 1000)
+  }
+
+  /** Hands over what's been recorded so far and carries on. Null if there's too little to hold words. */
+  take(): ArrayBuffer | null {
+    if (this.samples < 16000 * MIN_SECONDS) return null
+    const blocks = this.blocks
+    this.blocks = []
+    this.samples = 0
+    return encodeWav(blocks)
+  }
+
+  /** Seconds waiting in the current stretch. */
+  get seconds() {
+    return this.samples / 16000
   }
 
   /** Stops and returns the recording, or null if it was too short to hold words. */

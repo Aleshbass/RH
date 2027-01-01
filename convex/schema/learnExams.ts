@@ -47,7 +47,7 @@ export const learnExamTables = {
   // One sitting: a lesson check, a final exam, a revision round or an exam pack.
   learnQuizAttempts: defineTable({
     userId: v.id("users"),
-    kind: v.union(v.literal("lesson"), v.literal("final"), v.literal("revision"), v.literal("pack")),
+    kind: v.union(v.literal("lesson"), v.literal("final"), v.literal("revision"), v.literal("pack"), v.literal("mock")),
     courseId: v.optional(v.id("learnVideoCourses")),
     lessonId: v.optional(v.id("learnVideoLessons")),
     packId: v.optional(v.id("learnExamPacks")),

@@ -59,6 +59,7 @@ import {
 import { Callout, errorMessage, LoadingBlock, textareaClass } from '@/components/admin/partners/shared'
 import { AdminDrawer, Field } from '@/components/admin/learn/drawer'
 import { ExamBuilder } from '@/components/admin/learn/ExamBuilder'
+import { StudyBuilder } from '@/components/admin/learn/StudyBuilder'
 import { LessonChaptersField, LessonRatingsDialog, RatingChip, useCourseRatings } from '@/components/admin/learn/LessonPlayerAdmin'
 import {
   formatBytes,
@@ -1235,6 +1236,8 @@ function CourseManager({ course, onBack }: { course: AdminVideoCourse; onBack: (
       </Panel>
 
       <ExamBuilder courseId={course.id} />
+
+      <StudyBuilder courseId={course.id} />
 
       <CourseForm key={course.id} course={course} onSaved={() => {}} />
 

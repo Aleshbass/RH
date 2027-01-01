@@ -488,6 +488,10 @@ html.learn-dark .learn-fixed-dark {
   --color-white: #ffffff;
   --color-black: #000000;
 }
+/* White cards in the study screens sit a step above the page in dark mode, so they read as tappable */
+html.learn-dark .learn-raise:not(.learn-fixed-dark *, .bg-rh-ink *) {
+  background-color: #1f2a28;
+}
 /* Lime always pairs with dark ink text (light text on lime would be hard to read) */
 html.learn-dark .bg-rh-lime {
   --color-rh-ink: #0b1312;

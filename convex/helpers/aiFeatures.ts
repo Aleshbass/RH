@@ -28,6 +28,8 @@ export const AI_FEATURES = {
   learn_tutor: { label: "Learn: lesson tutor", area: "learn" },
   learn_marking: { label: "Learn: exam marking", area: "learn" },
   learn_authoring: { label: "Learn: questions and chapters", area: "learn" },
+  learn_recaps: { label: "Learn: audio recaps and raised hands", area: "learn" },
+  learn_sets: { label: "Learn: students' own study sets", area: "learn" },
   learn_transcripts: { label: "Learn: lesson transcripts", area: "learn" },
   scribe_notes: { label: "Scribe: writing notes", area: "scribe" },
   scribe_listen: { label: "Scribe: listening", area: "scribe" },

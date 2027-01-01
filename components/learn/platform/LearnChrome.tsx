@@ -15,6 +15,7 @@ import { useClerk, useUser } from '@clerk/nextjs'
 import { useQuery } from 'convex/react'
 import { learnAdminMeRef } from '@/lib/learnAdminsApi'
 import {
+  CalendarDays,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -52,6 +53,7 @@ import {
 } from './learnApi'
 import { COMMUNITY_PATH, PORTFOLIO_PATH, SPACES_PATH, spacesApi } from '../social/socialApi'
 import { REVISE_PATH } from '../exams/examApi'
+import { STUDY_PATH } from '../study/studyApi'
 import { simApi, SIMULATIONS_PATH } from '../sims/simApi'
 import { LEADERBOARD_PATH, PROGRESS_PATH } from '../points/pointsApi'
 import { PointsPill } from '../points/PointsPill'
@@ -62,8 +64,8 @@ import { ChristmasHat } from '@/components/brand/ChristmasHat'
 
 const SUPPORT_EMAIL = 'support@physioaroundme.com'
 
-/** Learn pages that draw their own top bar (the MSK course app, one-tap links, certificate checks). */
-const OWN_TOP_BAR = /^\/(?:learn\/)?(?:course|start|verify)(?:\/|$)/
+/** Learn pages that draw their own top bar (the MSK course app, flashcards, the 3D leg, one-tap links, certificate checks). */
+const OWN_TOP_BAR = /^\/(?:learn\/)?(?:course|start|verify|anatomy|study\/(?:cards|practice|new|set))(?:\/|$)/
 // A Space fills the screen: no footer to scroll past (owner 2026-11-16)
 const NO_FOOTER = /^\/(?:learn\/)?spaces\/[^/]+\/?$/
 
@@ -387,6 +389,8 @@ function accountLinks(identity: SignedInLearner, learnAdmin = false, platformAdm
     { href: MY_LEARNING_PATH, label: 'My learning', icon: BookOpen },
     { href: PROGRESS_PATH, label: 'My progress', icon: TrendingUp },
     { href: LEADERBOARD_PATH, label: 'Leaderboard', icon: Crown },
+    // The exam plan, flashcards and 3D anatomy
+    { href: STUDY_PATH, label: 'Study plan', icon: CalendarDays },
     // Dec 2026: revision of missed questions, and the learning portfolio
     { href: REVISE_PATH, label: 'Revision', icon: Repeat },
     { href: PORTFOLIO_PATH, label: 'My portfolio', icon: Bookmark },

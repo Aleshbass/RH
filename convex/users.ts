@@ -2,7 +2,7 @@
 import { query as spaceQuery } from "./helpers/spaceServer";
 import { insertNotification } from "./helpers/pushNotify";
 import { ConvexError, v } from "convex/values";
-import { paginationOptsValidator } from "convex/server";
+import { makeFunctionReference, paginationOptsValidator } from "convex/server";
 import { internalMutation, mutation, query, action, internalAction, QueryCtx, MutationCtx, internalQuery } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { api, internal } from "./_generated/api";
@@ -1053,6 +1053,9 @@ const OPEN_LOAN_STATUSES = ["initiated", "pending", "approved", "offer_accepted"
 /** Also used for an admin-handled deletion request (dataRequests.ts). */
 export async function erasePersonalData(ctx: MutationCtx, user: Doc<"users">, reason: string) {
   if (user.deletedAt) return;
+
+  // Their own study notes in Learn (learnSets.ts)
+  await ctx.scheduler.runAfter(0, makeFunctionReference<"mutation", { userId: Id<"users"> }, null>("learnSets:eraseFor"), { userId: user._id });
 
   // Health and contact details the patient gave us, and the files they uploaded
   const patientProfile = await ctx.db

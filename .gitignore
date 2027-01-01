@@ -72,3 +72,6 @@ __pycache__/
 public/sw.js
 public/sw.js.map
 public/swe-worker-*.js
+
+# Z-Anatomy pack for the 3D leg: licence not settled, so never in the repository (lib/learn/anatomy.ts)
+public/models/anatomy/leg-extra*.glb

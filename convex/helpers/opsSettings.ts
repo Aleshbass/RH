@@ -24,6 +24,8 @@ export const OPS_KEYS = {
   careDisabled: "care_disabled",
   /** Escape hatch: true lets HMO staff change member data without two-step sign-in (helpers/careOrg.ts) */
   careHmo2faOff: "care_hmo_2fa_off",
+  /** Learn 3D anatomy shown to students (learnStudy.ts); off until the clinical lead has checked it */
+  learnAnatomyLive: "learn_anatomy_live",
 } as const;
 
 export async function getOpsSetting<T>(ctx: QueryCtx, key: string, fallback: T): Promise<T> {

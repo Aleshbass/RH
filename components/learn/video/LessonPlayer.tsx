@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Loader2, Play, RotateCcw, RotateCw } from '@/components/icons'
 import { examApi, examPath } from '../exams/examApi'
 import { TutorPanel } from '../exams/TutorPanel'
+import { LessonStudyPanel } from '../study/LessonStudyPanel'
 import { errorMessage } from '@/components/partners/portal/shared'
 import type { Id } from '@/convex/_generated/dataModel'
 import { buildCues, cueAt, keyAction, nextRate, type PlayerAction } from '@/lib/learn/player'
@@ -1161,8 +1162,12 @@ export function LessonPlayer({
             onStartCheck={() => void onStartCheck()}
             extras={extras}
           />
-          <TranscriptPanel key={`text-${lessonId}`} extras={extras} getTime={getTime} onSeek={(sec) => controls.current?.seek(sec, { scroll: false })} />
-          <TutorPanel key={`tutor-${lessonId}`} lessonId={lessonId} onSeek={(sec) => controls.current?.seek(sec)} getTime={getTime} />
+          <LessonStudyPanel
+            key={`study-${lessonId}`}
+            lessonId={lessonId}
+            words={extras?.transcript || extras?.chapters?.length ? <TranscriptPanel extras={extras} getTime={getTime} onSeek={(sec) => controls.current?.seek(sec, { scroll: false })} /> : null}
+            tutor={<TutorPanel lessonId={lessonId} onSeek={(sec) => controls.current?.seek(sec)} getTime={getTime} />}
+          />
         </div>
 
         <aside className="min-w-0 rounded-[1.75rem] bg-white p-4 shadow-soft lg:sticky lg:top-28">

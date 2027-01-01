@@ -381,7 +381,9 @@ export const attemptView = query({
             ? `Final exam: ${course?.title ?? "course"}`
             : attempt.kind === "pack"
               ? (pack?.title ?? "Exam")
-              : "Revision",
+              : attempt.kind === "mock"
+                ? "Mock exam"
+                : "Revision",
       courseId: attempt.courseId ?? null,
       courseTitle: course?.title ?? null,
       lessonId: attempt.lessonId ?? null,
@@ -563,7 +565,7 @@ export async function recordSimSkills(ctx: MutationCtx, userId: Id<"users">, sco
 }
 
 /** Wrong answers come back for revision; revision answers move the question between boxes. */
-async function updateRevision(ctx: MutationCtx, attempt: Attempt, q: Question, correct: boolean, now: number) {
+async function updateRevision(ctx: MutationCtx, attempt: Pick<Attempt, "userId" | "kind">, q: Question, correct: boolean, now: number) {
   if (q.kind !== "mcq") return; // written answers aren't revised one-tap
   const row = await ctx.db
     .query("learnReviewItems")
@@ -590,6 +592,12 @@ async function updateRevision(ctx: MutationCtx, attempt: Attempt, q: Question, c
       retired: false,
       updatedAt: now,
     });
+}
+
+/** One practice answer (learnStudy.answerPractice): counts towards the skill, and a miss joins revision. */
+export async function recordPracticeAnswer(ctx: MutationCtx, userId: Id<"users">, q: Question, correct: boolean) {
+  await bumpSkill(ctx, userId, q.skill, correct);
+  await updateRevision(ctx, { userId, kind: "lesson" }, q, correct, Date.now());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
