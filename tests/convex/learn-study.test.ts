@@ -260,4 +260,16 @@ describe("3D anatomy", () => {
     expect(got.denied).toEqual(clipIds.slice(1));
     await expect(ask(as("other"), "acl-tear")).rejects.toThrow("plan");
   });
+
+  it("opens parts from the CLI, patients only where the part is open", async () => {
+    await world();
+    const open = makeFunctionReference<"mutation", any, any>("learnStudy:setOpenAreas");
+    await expect(t.mutation(open as any, { areas: ["leg"], cases: ["arm"] })).rejects.toThrow("open too");
+    await expect(t.mutation(open as any, { areas: ["nose"], cases: [] })).rejects.toThrow("isn't in the model");
+    const all = ["head", "shoulder", "arm", "spine", "leg"];
+    const done = await t.mutation(open as any, { areas: all, cases: all });
+    expect(done.before).toEqual({ areas: [], cases: [] });
+    const seen = await as("student").query(q("anatomyState"), {});
+    expect([[...seen.areas].sort(), [...seen.cases].sort(), seen.team]).toEqual([[...all].sort(), [...all].sort(), false]);
+  });
 });

@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useQuery } from 'convex/react'
 import { X } from '@/components/icons'
-import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, inRegion, STRUCTURES, structureById, type AnatomyArea, type Structure } from '@/lib/learn/anatomy'
+import { ANATOMY_AREAS, CHECKED_AREAS, CHECKING, ANATOMY_CREDIT, areasOf, inRegion, STRUCTURES, structureById, type AnatomyArea, type Structure } from '@/lib/learn/anatomy'
 import { bodyParts, inAreas } from '@/lib/learn/talk'
 import { NewTag } from '@/components/common/NewTag'
 import { cn } from '@/lib/utils'
@@ -107,6 +107,7 @@ export function SeeInBody({ text, className }: { text: string; className?: strin
         <>
           <BodyPeek id={part.id} areas={areas} onClose={() => setOpen(null)} className="mt-3 h-80" />
           <p className="mt-3 text-[15px] leading-6 text-rh-ink/70">{part.clinic}</p>
+          {!areasOf(part).some((a) => CHECKED_AREAS.includes(a)) && <p className="mt-1 text-sm leading-5 text-rh-ink/50">{CHECKING}</p>}
         </>
       )}
     </section>

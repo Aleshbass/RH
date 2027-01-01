@@ -1256,6 +1256,22 @@ export const adminSetAnatomyLive = mutation({
   },
 });
 
+/**
+ * From the CLI, on the owner's word: which body parts and which areas' patients students can see.
+ * npx convex run learnStudy:setOpenAreas '{"areas":["leg"],"cases":["leg"]}' --prod
+ */
+export const setOpenAreas = internalMutation({
+  args: { areas: v.array(v.string()), cases: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const before = { areas: await liveAreas(ctx), cases: await liveCases(ctx) };
+    if ([...args.areas, ...args.cases].some((a) => !isArea(a))) throw new ConvexError("That area isn't in the model.");
+    if (args.cases.some((a) => !args.areas.includes(a))) throw new ConvexError("An area's patients need the area open too.");
+    await setOpsSetting(ctx, OPS_KEYS.learnAnatomyLive, args.areas);
+    await setOpsSetting(ctx, OPS_KEYS.learnCasesLive, args.cases);
+    return { before, now: { areas: await liveAreas(ctx), cases: await liveCases(ctx) } };
+  },
+});
+
 /** Shows an area's Solve patients to students, or hides them (checked apart from the structures). */
 export const adminSetCasesLive = mutation({
   args: { live: v.boolean(), area: v.string() },

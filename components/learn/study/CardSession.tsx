@@ -9,7 +9,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Bone, Check, Play, ShieldCheck } from '@/components/icons'
 import type { Id } from '@/convex/_generated/dataModel'
-import { ANATOMY_AREAS, areaOfRegion, EXTRA_ON, inRegion, STRUCTURES, structureCard } from '@/lib/learn/anatomy'
+import { ANATOMY_AREAS, areaOfRegion, CHECKED_AREAS, EXTRA_ON, inRegion, STRUCTURES, structureCard } from '@/lib/learn/anatomy'
 import { formatStamp } from '@/lib/learn/exams'
 import { skillLabel } from '@/lib/learn/skills'
 import type { Mastery } from '@/lib/learn/study'
@@ -124,7 +124,7 @@ function AreaSession({ area }: { area: (typeof ANATOMY_AREAS)[number]['regions']
         <FlipDeck
           key={round}
           cards={cards}
-          badge={live ? undefined : <span>Team preview, not checked yet</span>}
+          badge={!live ? <span>Team preview, not checked yet</span> : CHECKED_AREAS.includes(model) ? undefined : <span>A physio is still checking this</span>}
           below={(c) => (
             <Link href={`${ANATOMY_PATH}?show=${c.id}`} className={chip}>
               <Bone className="h-3 w-3" /> See it in 3D

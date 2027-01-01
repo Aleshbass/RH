@@ -16,7 +16,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Info, Layers, MessageCircle, RotateCcw, Search, X } from '@/components/icons'
 import { offerPlans, studyError as errorMessage } from '../plans/plansApi'
-import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, EXTRA_ON, inRegion, isArea, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyArea, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
+import { ANATOMY_AREAS, ANATOMY_CREDIT, areasOf, CHECKED_AREAS, EXTRA_ON, inRegion, isArea, makeRound, searchStructures, shownAt, structureById, STRUCTURES, type AnatomyArea, type AnatomyRegion, type Round, type Structure } from '@/lib/learn/anatomy'
 import { caseById, caseKey, casesIn, casesOf, isFreeCase, type BodyCase } from '@/lib/learn/bodyCases'
 import { journeyById, type Journey } from '@/lib/learn/journey'
 import { MASTERY } from '@/lib/learn/study'
@@ -311,6 +311,7 @@ function Explorer({ area, show: first, patient, tour: wantedTour, state }: { are
             </button>
           </div>
           {!live && <p className="mx-auto mt-2 w-fit rounded-full bg-[rgb(11_19_18)]/85 px-3 py-1 text-center text-xs text-amber-200">Team preview. Students can’t see this until it’s checked.</p>}
+          {live && !CHECKED_AREAS.includes(area) && <p className="mx-auto mt-2 w-fit rounded-full bg-[rgb(11_19_18)]/85 px-3 py-1 text-center text-xs text-[#fff]/75">A physio is still checking this</p>}
           {live && mode === 'solve' && !state.cases?.includes(area) && <p className="mx-auto mt-2 w-fit rounded-full bg-[rgb(11_19_18)]/85 px-3 py-1 text-center text-xs text-amber-200">Team preview. Students can’t see these patients until they’re checked.</p>}
         </div>
 
