@@ -7,12 +7,14 @@ import { useMutation, useQuery } from 'convex/react'
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Activity, BellRing, Check, Clock, Loader2, MapPin, MessageCircle, Play, Volume2 } from '@/components/icons'
+import { BellRing, Bone, Check, Loader2, MapPin, MessageCircle, Play } from '@/components/icons'
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { CaseOfWeekCard } from '../schools/CaseOfWeekCard'
 import { JourneyCard } from '../journey/JourneyPage'
 import { displayFont, pillLime } from '../shared'
+import { LinkRow } from '../platform/LinkRow'
+import { ANATOMY_PATH } from '../study/studyApi'
 import { JoinPrompt } from '../social/ui'
 import { DISCLAIMER, errorText, modeLabel, simApi, simPath, SIMULATIONS_PATH, simTrack, SPECIALTY_LABEL, type SimCaseCard } from './simApi'
 import { Difficulty, SceneArt } from './SimPlayer'
@@ -117,24 +119,14 @@ export function SimLobby() {
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
       <div className="max-w-2xl">
-        <h1 className={cn('text-[36px] leading-tight tracking-tight text-rh-ink sm:text-[48px]', displayFont)}>Simulations</h1>
+        <h1 className={cn('text-[36px] leading-tight tracking-tight text-rh-ink sm:text-[48px]', displayFont)}>Patients</h1>
         <p className="mt-2 text-[16px] leading-7 text-rh-ink/60">
-          Real cases with the clock running. Decide what you’d do, watch the patient respond, then see how an expert would handle it.
+          Ask, examine and decide. Then see how an expert would handle it.
         </p>
-        <ul className="mt-5 flex flex-wrap gap-2 text-sm text-rh-ink/70">
-          {[
-            { icon: Clock, text: 'Timed triage and full cases' },
-            { icon: Volume2, text: 'Voice-acted Nigerian patients' },
-            { icon: Activity, text: 'Live bedside monitor' },
-          ].map((item) => (
-            <li key={item.text} className="flex items-center gap-1.5 rounded-full border border-rh-ink/[0.08] px-3 py-1.5">
-              <item.icon className="h-3.5 w-3.5" /> {item.text}
-            </li>
-          ))}
-        </ul>
       </div>
 
       <JourneyCard id="ankle-sprain" className="mt-8 max-w-4xl" />
+      <LinkRow href={ANATOMY_PATH} icon={Bone} title="Shorter patients, on the 3D body" sub="Find the sore part, test it, plan the care" className="mt-3 max-w-4xl" />
       <CaseOfWeekCard className="mt-8" />
 
       <div className="mt-10">

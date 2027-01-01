@@ -157,7 +157,7 @@ function SpaceBackground({ session, onEnded }: { session: ActiveSpaceSession; on
       {isMute ? <LoudAudio participants={remote} /> : <ParticipantsAudio participants={remote} />}
 
       {!onPage && (
-        <div className="learn-fixed-dark fixed bottom-[max(12px,env(safe-area-inset-bottom))] right-3 z-[70] w-[min(360px,calc(100vw-24px))] rounded-[22px] bg-rh-ink p-2.5 pl-3 text-white shadow-[0_18px_50px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/10">
+        <div className="learn-fixed-dark fixed bottom-[calc(var(--learn-tabs,0px)+max(12px,env(safe-area-inset-bottom)))] right-3 z-[70] w-[min(360px,calc(100vw-24px))] rounded-[22px] bg-rh-ink p-2.5 pl-3 text-white shadow-[0_18px_50px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/10">
           <div className="flex items-center gap-2.5">
             <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rh-lime text-[#0b1312]">
               <Radio className="h-4 w-4" />

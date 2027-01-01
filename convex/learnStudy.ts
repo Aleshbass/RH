@@ -483,6 +483,8 @@ export const studyHome = query({
       due,
       /** How long they said they have each day (the first steps) */
       usualMinutes: profile?.minutesPerDay ?? null,
+      /** What they came for (the first steps): picks the first thing Home asks of them */
+      goal: profile?.goal ?? null,
       courses,
       weak,
       lastMock: lastMock?.status === "marked" ? { id: lastMock._id, pct: lastMock.scorePct ?? 0 } : null,

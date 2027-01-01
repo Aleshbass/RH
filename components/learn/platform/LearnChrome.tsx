@@ -17,6 +17,7 @@ import { learnAdminMeRef } from '@/lib/learnAdminsApi'
 import {
   ArrowRight,
   ArrowUpRight,
+  Bone,
   BookOpen,
   Bookmark,
   ChevronDown,
@@ -53,7 +54,8 @@ import {
 } from './learnApi'
 import { COMMUNITY_PATH, PORTFOLIO_PATH, SPACES_PATH, spacesApi } from '../social/socialApi'
 import { REVISE_PATH } from '../exams/examApi'
-import { STUDY_PATH } from '../study/studyApi'
+import { ANATOMY_PATH, STUDY_PATH } from '../study/studyApi'
+import { isAt, LearnTabs, PLACES, useHasTabs } from './LearnTabs'
 import { simApi, SIMULATIONS_PATH } from '../sims/simApi'
 import { LEADERBOARD_PATH, PROGRESS_PATH } from '../points/pointsApi'
 import { PointsPill } from '../points/PointsPill'
@@ -490,9 +492,6 @@ function AuthArea() {
     <div className="flex items-center gap-1 sm:gap-2">
       <PointsPill />
       <BadgeUnlock />
-      <Link href={MY_LEARNING_PATH} className="hidden h-10 items-center rounded-full px-4 text-sm font-semibold text-rh-ink hover:bg-rh-ink/[0.05] md:inline-flex">
-        My learning
-      </Link>
       <AccountMenu identity={identity} />
     </div>
   )
@@ -573,7 +572,10 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   }
 
   const adminMe = useQuery(learnAdminMeRef, identity?.signedIn ? {} : 'skip')
-  const shortcuts: Shortcut[] = [
+  const member = Boolean(identity?.signedIn)
+  // Members have the main places in the bar below (LearnTabs), so the menu holds the rest
+  const shortcuts: Shortcut[] = (
+    [
     { href: STUDY_PATH, label: 'Study', sub: 'Cards, quizzes, podcasts', icon: Layers },
     { href: learnPath('/courses'), label: 'Courses', sub: 'Browse everything', icon: GraduationCap },
     { href: COMMUNITY_PATH, label: 'Community', sub: 'Ask and discuss', icon: MessageCircle },
@@ -584,7 +586,9 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
     { href: LEADERBOARD_PATH, label: 'Leaderboard', sub: 'This month’s top learners', icon: Crown },
     { href: learnPath('/plans'), label: 'Plans', sub: 'More AI study time', icon: CreditCard },
     ...(identity?.signedIn ? [{ href: PROGRESS_PATH, label: 'My progress', sub: 'Points, badges, streak', icon: TrendingUp }] : []),
-  ]
+      ...(member ? [{ href: ANATOMY_PATH, label: '3D body', sub: 'Turn it, peel it', icon: Bone }] : []),
+    ] as Shortcut[]
+  ).filter((s) => !member || !PLACES.some((p) => p.href === s.href))
   const account = identity?.signedIn
     ? accountLinks(identity, Boolean(adminMe?.learnAdmin), Boolean(adminMe?.platformAdmin)).filter((link) => link.href !== MY_LEARNING_PATH && link.href !== STUDY_PATH && link.href !== PROGRESS_PATH && link.href !== LEADERBOARD_PATH)
     : []
@@ -650,7 +654,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                 ))}
               </motion.div>
 
-              {simsAvailable && (
+              {simsAvailable && !member && (
                 <motion.div variants={section} className="mt-2.5">
                   <Link
                     href={SIMULATIONS_PATH}
@@ -665,7 +669,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                       <HeartPulse className="h-[18px] w-[18px]" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[16px] font-semibold leading-tight">Simulations</span>
+                      <span className="block text-[16px] font-semibold leading-tight">Patients</span>
                       <span className={cn('mt-0.5 block text-xs', isActive(SIMULATIONS_PATH) ? 'text-white/60' : 'text-rh-ink/55')}>Practise real cases against the clock</span>
                     </span>
                     <ArrowRight className="h-4 w-4 shrink-0 opacity-50" />
@@ -741,6 +745,12 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                   >
                     <LogOut className="h-4 w-4" /> Sign out
                   </button>
+                  {/* The footer's links, which phones don't show members */}
+                  <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-rh-ink/[0.07] px-1 pt-3 text-sm text-rh-ink/55">
+                    <a href={`mailto:${SUPPORT_EMAIL}`} className="py-2">Help</a>
+                    <Link href={mainSiteUrl('/privacy-policy')} className="py-2">Privacy</Link>
+                    <Link href={mainSiteUrl('/terms-and-conditions')} className="py-2">Terms</Link>
+                  </p>
                 </motion.div>
               )}
 
@@ -789,7 +799,7 @@ function LiveDot() {
 
 function NavLink({ href, children }: { href: string; children: ReactNode }) {
   const pathname = usePathname() ?? ''
-  const active = pathname === href || pathname.startsWith(`${href}/`) || pathname === `/learn${href}` || pathname.startsWith(`/learn${href}/`)
+  const active = isAt(pathname, href)
   return (
     <Link
       href={href}
@@ -805,6 +815,7 @@ function NavLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 export function LearnHeader() {
+  const identity = useLearnerIdentity()
   const spaceLive = useSpaceLive()
   const simsAvailable = useSimsAvailable()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -817,9 +828,10 @@ export function LearnHeader() {
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 max-[379px]:px-3 sm:gap-3 sm:px-6">
         <Logo />
         <nav className="ml-3 hidden items-center lg:flex" aria-label="Learn">
+          {identity?.signedIn && <NavLink href={learnPath()}>Home</NavLink>}
           <NavLink href={STUDY_PATH}>Study</NavLink>
+          {simsAvailable && <NavLink href={SIMULATIONS_PATH}>Patients</NavLink>}
           <ExploreMenu />
-          {simsAvailable && <NavLink href={SIMULATIONS_PATH}>Simulations</NavLink>}
           <NavLink href={COMMUNITY_PATH}>Community</NavLink>
           <NavLink href={SPACES_PATH}>
             Spaces {spaceLive && <LiveDot />}
@@ -927,6 +939,21 @@ export function LearnFooter() {
   )
 }
 
+/** Members on a phone get the bar of places; the big footer stays for visitors and computers. */
+function FooterAndTabs({ footer }: { footer: boolean }) {
+  const tabs = useHasTabs()
+  return (
+    <>
+      {footer && (
+        <div className={cn(tabs && 'max-lg:hidden')}>
+          <LearnFooter />
+        </div>
+      )}
+      <LearnTabs />
+    </>
+  )
+}
+
 /** app/learn/layout.tsx: header and footer around every Learn page except those with their own top bar. */
 export function LearnShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || ''
@@ -939,7 +966,7 @@ export function LearnShell({ children }: { children: ReactNode }) {
           <LearnHeader />
           <InviteCapture />
           <div className="flex-1">{children}</div>
-          {!NO_FOOTER.test(pathname) && <LearnFooter />}
+          <FooterAndTabs footer={!NO_FOOTER.test(pathname)} />
         </div>
       </LearnerIdentityProvider>
     </ActiveSpaceProvider>

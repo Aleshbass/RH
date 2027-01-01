@@ -1,82 +1,184 @@
 'use client'
 
 /**
- * Learn home for signed-in members (Mary 2026-11-17): an e-learning COMMUNITY, so the community
- * comes first, side by side with courses (50/50). No hero pictures. Live Spaces, your group, the
- * group leaderboard and how it works sit right below, not at the bottom of a long page.
+ * Learn home for signed-in members (owner, 1 Jan 2027: the order after signing in was confusing).
+ * One next step first, chosen from what they've done and what they came for; then their notes, a
+ * patient to treat, their courses and the community. Notes live on Study, cases on Patients: this page
+ * only ever shows the next one. (Mary's community-first home, 17 Nov 2026, is now Community's own tab.)
  */
 
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
-import {
-  ArrowRight,
-  BadgeCheck,
-  BookOpen,
-  Crown,
-  GraduationCap,
-  MessageCircle,
-  MessageSquare,
-  Mic,
-  Plus,
-  Radio,
-  Search,
-  Users,
-} from '@/components/icons'
-import { COURSE_CATEGORIES } from '@/lib/learn/catalog'
+import { ArrowRight, CalendarDays, Crown, Flame, GraduationCap, HeartPulse, Layers, MessageSquare, Radio, Stethoscope, Users } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { groupTone, joinableGroupsRef } from '@/lib/learnAdminsApi'
-import { displayFont, pillInk, pillOutline, usePublicCohort, type PublicCohort } from '../shared'
+import { Gama, type GamaPose } from '../gama/Gama'
+import { journeyById, journeySteps } from '@/lib/learn/journey'
+import { journeyApi, journeyPath } from '../journey/journeyApi'
+import { displayFont, usePublicCohort, type PublicCohort } from '../shared'
 import { CoverImage, useCatalog, type CatalogItem } from './catalog'
-import { TagBadge, useLearnerIdentity } from './identity'
-import { learnPath, MY_LEARNING_PATH, WELCOME_PATH } from './learnApi'
-import { COMMUNITY_PATH, communityApi, postPath, relativeTime, roomPath, SPACES_PATH, spacePath, spacesApi, type PostSummary } from '../social/socialApi'
+import { useLearnerIdentity } from './identity'
+import { learnPath, START_PATH } from './learnApi'
+import { LinkRow } from './LinkRow'
+import { COMMUNITY_PATH, communityApi, postPath, relativeTime, roomPath, spacePath, spacesApi, type PostSummary } from '../social/socialApi'
 import { Avatar, Skeleton, SpaceAvatar } from '../social/ui'
 import { GroupChip, GroupPicker, useNeedsGroup } from '../social/GroupPicker'
 import { GroupAvatar } from '../social/GroupAvatar'
-import { PostComposer } from '../social/Community'
 import { LoveCount } from '../social/Love'
-import { GroupStandings } from '../points/Leaderboard'
-import { LEADERBOARD_PATH } from '../points/pointsApi'
-import { StudyToday } from '../study/StudyBand'
-import { SimsHomeBand } from '../sims/SimsHomeBand'
-import { CaseOfWeekCard } from '../schools/CaseOfWeekCard'
+import { FirstLecture, SetsRow } from '../study/MySets'
+import { PlanCard, PlanSheet } from '../study/PlanCard'
+import { PASTEL, type Pastel } from '../study/play'
+import { ANATOMY_PATH, cardsPath, setPath, setsApi, STUDY_PATH, studyApi, type MySet, type StudyHome as Home } from '../study/studyApi'
+import { SIMULATIONS_PATH } from '../sims/simApi'
+import { schoolApi } from '../schools/schoolApi'
 import { MyPacks } from '../schools/MyPacks'
 
-const POPULAR = ['msk', 'spine', 'sports', 'neuro', 'students'] as const
+const INK = 'text-[rgb(11_19_18)]'
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
 function greeting(now = new Date()) {
   const h = now.getHours()
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cn('flex min-w-0 flex-col rounded-[2rem] border border-rh-ink/[0.07] bg-white p-5 sm:p-7', className)}>{children}</section>
-}
 
-function CardHead({ icon: Icon, title, sub, href, linkLabel }: { icon: ComponentType<{ className?: string }>; title: string; sub?: string; href?: string; linkLabel?: string }) {
+function Section({ title, href, link = 'See all', children }: { title: string; href?: string; link?: string; children: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rh-ink text-rh-lime">
-          <Icon className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <h2 className={cn('text-[24px] leading-tight tracking-tight text-rh-ink', displayFont)}>{title}</h2>
-          {sub && <p className="truncate text-sm text-rh-ink/55">{sub}</p>}
-        </div>
+    <section className="mt-10">
+      <div className="mb-4 flex items-end justify-between gap-4">
+        <h2 className={cn('text-[26px] leading-8 tracking-tight text-rh-ink', displayFont)}>{title}</h2>
+        {href && (
+          <Link href={href} className="-my-2 inline-flex h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-rh-ink/70 hover:text-rh-ink">
+            {link} <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        )}
       </div>
-      {href && (
-        <Link href={href} className="inline-flex shrink-0 items-center gap-1 pt-2 text-sm font-semibold text-rh-ink/70 transition hover:text-rh-ink">
-          {linkLabel ?? 'See all'} <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
-      )}
-    </div>
+      {children}
+    </section>
   )
 }
 
-// ── Live Space strip ──────────────────────────────────────────────────────────
+// ── The next step ─────────────────────────────────────────────────────────────
+
+/** One card, one button, with Gama saying what it is. */
+function NextStep({ title, sub, button, href, tone = 'mint', pose = 'point' }: { title: string; sub: string; button: string; href: string; tone?: Pastel; pose?: GamaPose }) {
+  return (
+    <section className={cn('overflow-hidden rounded-[2.25rem] px-5 pb-5 pt-4 sm:px-8 sm:pb-8', PASTEL[tone])}>
+      <div className="flex items-end justify-between gap-2">
+        <div className="min-w-0 pb-4">
+          <h2 className={cn('text-balance text-[32px] leading-[1.05] tracking-tight [overflow-wrap:anywhere] sm:text-[44px]', displayFont)}>{title}</h2>
+          <p className="mt-2 text-[16px] leading-6 opacity-75">{sub}</p>
+        </div>
+        <Gama pose={pose} className="h-32 w-auto shrink-0 sm:h-44" />
+      </div>
+      <Link href={href} className={cn('flex h-14 items-center justify-center gap-2 rounded-full bg-[#00cd0f] px-5 text-base font-semibold transition active:scale-[0.98]', INK)}>
+        {button} <ArrowRight className="h-4 w-4 shrink-0" />
+      </Link>
+    </section>
+  )
+}
+
+function Now({ home, sets, hasCourse, asked, onDate }: { home: Home; sets: MySet[]; hasCourse: boolean; asked: boolean; onDate: () => void }) {
+  if (asked) return <NextStep title="Hi, I’m Gama" sub="Two quick questions, so this page fits you." button="Set up my Learn" href={START_PATH} pose="hello" />
+  if (home.plan) return <PlanCard plan={home.plan} home={home} onEdit={onDate} />
+  const due = sets.find((s) => s.due > 0)
+  if (due) return <NextStep title={`${plural(due.due, 'card')} to go over`} sub={due.title} button="Carry on" href={setPath(due.id, 'cards')} pose="study" />
+  if (home.due > 0) return <NextStep title={`${plural(home.due, 'card')} to go over`} sub="From your courses" button="Carry on" href={cardsPath()} pose="study" />
+  if (sets[0]) return <NextStep title={sets[0].making ? 'Your set is nearly ready' : 'Test yourself'} sub={sets[0].title} button={sets[0].making ? 'Open it' : 'Start the quiz'} href={setPath(sets[0].id, sets[0].making ? 'cards' : 'test')} tone="sky" />
+  // Nothing of their own yet: what they said they came for
+  if (home.goal === 'patients') return <NextStep title="Meet your first patient" sub="Ask, examine, decide. Then see how an expert does it." button="Choose a patient" href={SIMULATIONS_PATH} tone="sky" pose="hello" />
+  if (home.goal === 'certificate' && !hasCourse) return <NextStep title="Pick your first course" sub="Finish it and you get a certificate anyone can check." button="See the courses" href={learnPath('/courses')} tone="butter" pose="cheer" />
+  return <FirstLecture />
+}
+
+// ── Treat a patient ───────────────────────────────────────────────────────────
+
+function CaseOfWeekRow() {
+  const week = useQuery(schoolApi.caseOfWeek, {})
+  if (!week) return null
+  return <LinkRow href={learnPath(`/simulations/${week.slug}`)} icon={HeartPulse} title={week.title} sub={week.board.me ? `Case of the week. You got ${week.board.me.score}%` : 'Case of the week'} className="mt-2.5" />
+}
+
+/** Two doors side by side: a patient to follow, and the body. */
+function Door({ href, image, title, sub, done }: { href: string; image: ReactNode; title: string; sub: string; done?: { n: number; of: number } }) {
+  return (
+    <Link href={href} className="group flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.75rem] learn-fixed-dark bg-[#0b1312] text-[#fff] transition active:scale-[0.98]">
+      <span className="relative block h-32 overflow-hidden sm:h-44">{image}</span>
+      <span className="flex flex-1 flex-col p-4">
+        <span className={cn('block text-[20px] leading-6 tracking-tight sm:text-[24px] sm:leading-7', displayFont)}>{title}</span>
+        <span className="mt-1 block text-sm leading-5 text-[#fff]/65">{sub}</span>
+        {done && (
+          <span className="mt-auto flex w-full gap-1 pt-3" role="img" aria-label={`${done.n} of ${done.of} steps done`}>
+            {Array.from({ length: done.of }, (_, i) => (
+              <span key={i} className={cn('h-1.5 flex-1 rounded-full', i < done.n ? 'bg-[#00cd0f]' : 'bg-[#fff]/20')} />
+            ))}
+          </span>
+        )}
+      </span>
+    </Link>
+  )
+}
+
+function Patients({ anatomy }: { anatomy: boolean }) {
+  const j = journeyById('ankle-sprain')
+  const view = useQuery(journeyApi.get, j ? { id: j.id } : 'skip')
+  const steps = view ? journeySteps({ toured: view.toured, solved: view.solved, stage: view.stage, followed: Boolean(view.follow?.done) }) : null
+  return (
+    <Section title="Treat a patient" href={SIMULATIONS_PATH}>
+      <div className="flex gap-2.5">
+        {anatomy && j && steps && (
+          <Door
+            href={journeyPath(j.id)}
+            image={<Image src={j.cover} alt={j.coverAlt} fill sizes="(min-width: 1024px) 320px, 50vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+            title={j.title}
+            sub={steps.every((s) => s.done) ? 'See how you did' : steps.some((s) => s.done) ? 'Carry on' : 'Five short steps'}
+            done={{ n: steps.filter((s) => s.done).length, of: steps.length }}
+          />
+        )}
+        {anatomy && (
+          <Door
+            href={ANATOMY_PATH}
+            image={<Image src="/learn/body/all.webp" alt="" width={640} height={1600} className="absolute left-1/2 top-3 h-[300%] w-auto max-w-none -translate-x-1/2" />}
+            title="The body, in 3D"
+            sub="Learn the parts, then find what’s wrong"
+          />
+        )}
+      </div>
+      <CaseOfWeekRow />
+      <LinkRow href={SIMULATIONS_PATH} icon={Stethoscope} title="Talk to a patient" sub="Ask, examine, decide" className="mt-2.5" />
+    </Section>
+  )
+}
+
+// ── Courses ───────────────────────────────────────────────────────────────────
+
+function CompactCourse({ item }: { item: CatalogItem }) {
+  return (
+    <Link href={item.href} className="group flex gap-3 rounded-2xl p-2 transition hover:bg-rh-cream/70">
+      <span className="relative aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl bg-rh-cream sm:w-28">
+        <CoverImage cover={item.cover} sizes="112px" className="transition duration-500 group-hover:scale-[1.04]" />
+        {item.isLive && (
+          <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-rh-lime px-1.5 py-0.5 text-[10px] font-bold text-[#0a0a0a]">
+            <Radio className="h-2.5 w-2.5" /> Live
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1 py-0.5">
+        <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-rh-ink">{item.title}</span>
+        <span className="mt-1 block truncate text-xs text-rh-ink/55">{[item.instructor?.name, item.lengthLabel].filter(Boolean).join(' · ') || item.facts[0]}</span>
+        <span className="mt-1.5 inline-flex text-xs font-semibold text-rh-ink">
+          {item.isEnrolled ? 'Continue' : item.badge?.label ?? item.price}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+
+// ── Community ─────────────────────────────────────────────────────────────────
 
 function LiveSpaceStrip() {
   const spaces = useQuery(spacesApi.list, {})
@@ -104,8 +206,6 @@ function LiveSpaceStrip() {
     </Link>
   )
 }
-
-// ── Community column ──────────────────────────────────────────────────────────
 
 function CompactPost({ post, index }: { post: PostSummary; index: number }) {
   const reduce = useReducedMotion()
@@ -184,174 +284,33 @@ function MyGroupCard() {
   )
 }
 
-function CommunityColumn() {
+
+function CommunityPeek() {
   const data = useQuery(communityApi.home, {})
-  const [composing, setComposing] = useState(false)
-  const posts = data?.latest.slice(0, 5)
+  const posts = data?.latest.slice(0, 3)
   return (
-    <Card>
-      <CardHead icon={MessageCircle} title="Community" sub="Questions, cases and help from peers" href={COMMUNITY_PATH} linkLabel="Open" />
-      <div className="mt-5 flex gap-2">
-        <button type="button" onClick={() => setComposing(true)} disabled={!data?.member} className={cn(pillInk, 'h-11 flex-1 sm:flex-none sm:px-5')}>
-          <Plus className="h-4 w-4" /> Start a post
-        </button>
-        <Link href={SPACES_PATH} className={cn(pillOutline, 'h-11 px-5')}>
-          <Mic className="h-4 w-4" /> Spaces
-        </Link>
-      </div>
-      <div className="mt-4 flex-1">
-        {data === undefined ? (
-          <div className="space-y-2">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-20 rounded-2xl" />
-            ))}
-          </div>
-        ) : !posts?.length ? (
-          <div className="rounded-2xl bg-rh-cream/70 px-5 py-8 text-center">
-            <p className="font-semibold text-rh-ink">Be the first to start a conversation</p>
-            <p className="mx-auto mt-1 max-w-xs text-sm text-rh-ink/60">Ask a question or share something you learned this week.</p>
-          </div>
-        ) : (
-          <ul className="-mx-2 divide-y divide-rh-ink/[0.05] sm:-mx-3">
-            {posts.map((post, i) => (
-              <CompactPost key={post.id} post={post} index={i} />
-            ))}
-          </ul>
-        )}
-      </div>
-      <MyGroupCard />
-      {data?.member && <PostComposer open={composing} onClose={() => setComposing(false)} rooms={data.rooms} />}
-    </Card>
-  )
-}
-
-// ── Courses column ────────────────────────────────────────────────────────────
-
-function CompactCourse({ item }: { item: CatalogItem }) {
-  return (
-    <Link href={item.href} className="group flex gap-3 rounded-2xl p-2 transition hover:bg-rh-cream/70">
-      <span className="relative aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl bg-rh-cream sm:w-28">
-        <CoverImage cover={item.cover} sizes="112px" className="transition duration-500 group-hover:scale-[1.04]" />
-        {item.isLive && (
-          <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-rh-lime px-1.5 py-0.5 text-[10px] font-bold text-[#0a0a0a]">
-            <Radio className="h-2.5 w-2.5" /> Live
-          </span>
-        )}
-      </span>
-      <span className="min-w-0 flex-1 py-0.5">
-        <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-rh-ink">{item.title}</span>
-        <span className="mt-1 block truncate text-xs text-rh-ink/55">{[item.instructor?.name, item.lengthLabel].filter(Boolean).join(' · ') || item.facts[0]}</span>
-        <span className="mt-1.5 inline-flex text-xs font-semibold text-rh-ink">
-          {item.isEnrolled ? 'Continue' : item.badge?.label ?? item.price}
-        </span>
-      </span>
-    </Link>
-  )
-}
-
-function CoursesColumn({ cohort }: { cohort: PublicCohort | null | undefined }) {
-  const items = useCatalog(cohort)
-  const enrolled = items?.filter((i) => i.isEnrolled) ?? []
-  const shown = [...enrolled, ...(items ?? []).filter((i) => !i.isEnrolled)].slice(0, 4)
-  return (
-    <Card>
-      <CardHead icon={BookOpen} title="Courses" sub="Video courses and live programs" href={learnPath('/courses')} linkLabel="All courses" />
-      <form action={learnPath('/courses')} role="search" className="relative mt-5">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-rh-ink/40" />
-        <label htmlFor="dash-course-search" className="sr-only">
-          Search courses
-        </label>
-        <input
-          id="dash-course-search"
-          name="q"
-          type="search"
-          placeholder="Search courses"
-          className="h-11 w-full rounded-full border border-rh-ink/10 bg-white pl-11 pr-4 text-[15px] text-rh-ink placeholder:text-rh-ink/40 focus:border-rh-ink focus:outline-none focus:ring-4 focus:ring-rh-ink/[0.07]"
-        />
-      </form>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {POPULAR.map((id) => {
-          const c = COURSE_CATEGORIES.find((x) => x.id === id)
-          if (!c) return null
-          return (
-            <Link
-              key={id}
-              href={`${learnPath('/courses')}?category=${id}`}
-              className="rounded-full border border-rh-ink/10 px-3 py-1.5 text-xs font-semibold text-rh-ink transition hover:border-rh-ink/30 hover:bg-rh-cream"
-            >
-              {c.short}
-            </Link>
-          )
-        })}
-      </div>
-      <div className="mt-4 flex-1">
-        {items === undefined ? (
-          <div className="space-y-2">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-24 rounded-2xl" />
-            ))}
-          </div>
-        ) : shown.length === 0 ? (
-          <div className="rounded-2xl bg-rh-cream/70 px-5 py-8 text-center text-sm text-rh-ink/60">New courses are on the way.</div>
-        ) : (
-          <div className="-mx-2 grid gap-1">
-            {shown.map((item) => (
-              <CompactCourse key={item.key} item={item} />
-            ))}
-          </div>
-        )}
-      </div>
-      {enrolled.length > 0 && (
-        <Link href={MY_LEARNING_PATH} className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-rh-ink hover:underline">
-          My learning <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+    <div className="rounded-[1.75rem] learn-raise bg-white p-4 shadow-soft">
+      {data === undefined ? (
+        <Skeleton className="h-36 rounded-2xl" />
+      ) : posts?.length ? (
+        <ul className="divide-y divide-rh-ink/[0.06]">
+          {posts.map((p, i) => (
+            <CompactPost key={p.id} post={p} index={i} />
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 py-5 text-[15px] leading-6 text-rh-ink/60">Ask a question or share something you learnt this week.</p>
       )}
-    </Card>
-  )
-}
-
-// ── Below the fold ────────────────────────────────────────────────────────────
-
-const STEPS: { icon: ComponentType<{ className?: string }>; title: string; body: string }[] = [
-  { icon: Users, title: 'Join your group', body: 'A small group with a champion to guide you.' },
-  { icon: MessageCircle, title: 'Ask and help', body: 'Questions, cases and @mentions in the community.' },
-  { icon: Mic, title: 'Listen live', body: 'Spaces with Rehabify physios. Raise your hand.' },
-  { icon: BadgeCheck, title: 'Learn and certify', body: 'Courses, live cases and checkable certificates.' },
-]
-
-function HowItWorksCompact() {
-  return (
-    <Card>
-      <CardHead icon={GraduationCap} title="How it works" />
-      <ol className="mt-5 grid gap-3 sm:grid-cols-2">
-        {STEPS.map((s, i) => (
-          <li key={s.title} className="flex gap-3 rounded-2xl bg-rh-cream/60 p-4">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-rh-ink">
-              <s.icon className="h-4 w-4" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-rh-ink">
-                <span className="mr-1.5 tabular-nums text-rh-ink/35">{i + 1}</span>
-                {s.title}
-              </span>
-              <span className="mt-0.5 block text-[13px] leading-5 text-rh-ink/60">{s.body}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Card>
+      <MyGroupCard />
+    </div>
   )
 }
 
 function DashboardSkeleton() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12" aria-busy>
-      <Skeleton className="h-12 w-72 rounded-full" />
-      <Skeleton className="mt-4 h-7 w-40 rounded-full" />
-      <div className="mt-8 grid gap-5 lg:grid-cols-2">
-        <Skeleton className="h-[28rem] rounded-[2rem]" />
-        <Skeleton className="h-[28rem] rounded-[2rem]" />
-      </div>
+    <main className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6 sm:pt-12" aria-busy>
+      <Skeleton className="h-11 w-64 rounded-full" />
+      <Skeleton className="mt-5 h-72 rounded-[2.25rem] lg:w-[60%]" />
     </main>
   )
 }
@@ -359,81 +318,67 @@ function DashboardSkeleton() {
 export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort | null }) {
   const identity = useLearnerIdentity()
   const cohort = usePublicCohort(initialCohort)
+  const home = useQuery(studyApi.home, {})
+  const sets = useQuery(setsApi.mine, {})
+  const courses = useCatalog(cohort)
   const needsGroup = useNeedsGroup()
-  const groups = useQuery(joinableGroupsRef, {})
   const reduce = useReducedMotion()
-  if (identity === undefined) return <DashboardSkeleton />
+  const [editing, setEditing] = useState(false)
+  if (identity === undefined || !home || !sets || courses === undefined) return <DashboardSkeleton />
   if (!identity.signedIn) return null
-  const mine = groups?.myGroup ? groups.groups.find((g) => g.id === groups.myGroup!.id) : null
+  const mine = courses.filter((c) => c.isEnrolled)
+  const asked = Boolean(identity.needsWelcome)
   return (
-    <>
-    <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
-      <motion.div
-        initial={reduce ? false : { opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
-      >
-        <div className="min-w-0">
-          <h1 className={cn('text-[34px] leading-[1.05] tracking-tight text-rh-ink sm:text-[46px]', displayFont)}>
-            {greeting()}
-            {identity.firstName ? `, ${identity.firstName}` : ''}
-          </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <TagBadge tag={identity.tag} />
-            {mine && <GroupChip group={{ name: mine.name, color: mine.color, lead: groups?.myGroup?.role === 'lead' }} className="px-2.5 py-1 text-xs" />}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href={MY_LEARNING_PATH} className={cn(pillOutline, 'h-11 px-5')}>
-            Continue learning
-          </Link>
-          <Link href={LEADERBOARD_PATH} className={cn(pillOutline, 'h-11 px-5')}>
-            <Crown className="h-4 w-4" /> Leaderboard
-          </Link>
-        </div>
-      </motion.div>
-
-      {identity.needsWelcome && (
-        <Link
-          href={WELCOME_PATH}
-          className="mt-6 flex items-center justify-between gap-4 rounded-[1.5rem] bg-rh-jasmine/60 px-5 py-4 transition hover:bg-rh-jasmine/80"
-        >
-          <span className="min-w-0">
-            <span className="block font-semibold text-rh-ink">Are you a physio student or a physiotherapist?</span>
-            <span className="block text-sm text-rh-ink/65">Tell us once, then pick your group.</span>
+    <main className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6 sm:pt-12">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className={cn('min-w-0 text-[30px] leading-[1.1] tracking-tight text-rh-ink [overflow-wrap:anywhere] sm:text-[44px]', displayFont)}>
+          {greeting()}
+          {identity.firstName ? `, ${identity.firstName}` : ''}
+        </h1>
+        {home.streak > 1 && (
+          <span className={cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold', PASTEL.butter)}>
+            <Flame className="h-4 w-4 text-orange-600" /> {home.streak} <span className="sr-only">days in a row</span>
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-rh-ink" />
-        </Link>
-      )}
-
-      <LiveSpaceStrip />
-
-      <StudyToday className="mt-6" />
-
-      <CaseOfWeekCard className="mt-6" />
-
-      <MyPacks className="mt-6" />
-
-      {needsGroup && <GroupPicker className="mt-6 rounded-[2rem] bg-rh-cream/60 p-5 sm:p-7" />}
-
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
-        <CommunityColumn />
-        <CoursesColumn cohort={cohort} />
+        )}
       </div>
-
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHead icon={Crown} title="Group leaderboard" sub="Which group is taking part the most this month" href={LEADERBOARD_PATH} linkLabel="Full board" />
-          <div className="mt-5">
-            <GroupStandings period="month" limit={5} compact />
-          </div>
-        </Card>
-        <HowItWorksCompact />
+      <div className="lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10">
+        <div className="min-w-0">
+          <LiveSpaceStrip />
+          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="mt-5">
+            <Now home={home} sets={sets} hasCourse={mine.length > 0} asked={asked} onDate={() => setEditing(true)} />
+          </motion.div>
+          {!home.plan && !asked && (sets.length > 0 || home.goal === 'exam') && (
+            <LinkRow onClick={() => setEditing(true)} icon={CalendarDays} title="When is your exam?" sub="Set the date and get a short list each day" className="mt-2.5" />
+          )}
+          <MyPacks className="mt-6" />
+          {sets.length > 0 && (
+            <Section title="Your notes" href={STUDY_PATH}>
+              <SetsRow sets={sets} />
+            </Section>
+          )}
+          {sets.length === 0 && !asked && home.goal && !['exam', 'lectures'].includes(home.goal) && (
+            <LinkRow href={STUDY_PATH} icon={Layers} title="Got lecture notes?" sub="Turn them into flashcards, a test and a podcast" className="mt-2.5" />
+          )}
+          <Patients anatomy={Boolean(home.anatomy)} />
+        </div>
+        <div className="min-w-0">
+          <Section title={mine.length ? 'Your courses' : 'Courses'} href={learnPath(mine.length ? '/courses/my' : '/courses')}>
+            {courses.length === 0 ? (
+              <LinkRow href={learnPath('/courses')} icon={GraduationCap} title="Browse courses" sub="Video courses with certificates" />
+            ) : (
+              <div className="grid gap-1 rounded-[1.75rem] learn-raise bg-white p-3 shadow-soft">
+                {(mine.length ? mine : courses).slice(0, mine.length ? 3 : 2).map((item) => (
+                  <CompactCourse key={item.key} item={item} />
+                ))}
+              </div>
+            )}
+          </Section>
+          <Section title="Community" href={COMMUNITY_PATH} link="Open">
+            {needsGroup ? <GroupPicker className="rounded-[2rem] bg-rh-cream/60 p-5" /> : <CommunityPeek />}
+          </Section>
+        </div>
       </div>
-
+      {editing && <PlanSheet home={home} onClose={() => setEditing(false)} />}
     </main>
-    <SimsHomeBand />
-    </>
   )
 }

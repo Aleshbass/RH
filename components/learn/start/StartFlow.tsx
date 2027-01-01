@@ -44,7 +44,7 @@ import { schoolApi } from '../schools/schoolApi'
 import { displayFont, fieldClass, pillInk, pillLime } from '../shared'
 import { simApi, SIMULATIONS_PATH } from '../sims/simApi'
 import { celebrate, PASTEL, tick, type Pastel } from '../study/play'
-import { STUDY_PATH, studyApi } from '../study/studyApi'
+import { studyApi } from '../study/studyApi'
 import { SchoolPicker } from './SchoolPicker'
 
 const KEY = 'rehabify:learn-start'
@@ -93,7 +93,6 @@ const ROW: Record<WeekRow['kind'], { icon: ComponentType<{ className?: string }>
   course: { icon: PlayCircle, tone: 'sky' },
   exam: { icon: CalendarDays, tone: 'peach' },
 }
-const GOAL_PATH: Record<LearnGoal, string> = { exam: STUDY_PATH, lectures: STUDY_PATH, patients: SIMULATIONS_PATH, certificate: learnPath('/courses') }
 
 const dateText = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options })
 const shortDate = (day: string) => dateText(day, { weekday: 'short', day: 'numeric', month: 'short' })
@@ -315,7 +314,7 @@ export function StartFlow() {
       keep(null)
       celebrate(true)
       track('learn_first_steps_saved', { who: draft.who, goal: draft.goal ?? null })
-      router.replace(next ?? GOAL_PATH[draft.goal ?? 'lectures'])
+      router.replace(next ?? learnPath())
     } catch (err) {
       setError(studyError(err, 'That didn’t save. Check your connection and try again.'))
       setBusy(false)
@@ -334,7 +333,7 @@ export function StartFlow() {
   // Already told us who they are, and nothing to save
   const alreadyIn = cameEmpty && !draft.who && Boolean(person) && !settling && !person?.needsWelcome
   useEffect(() => {
-    if (alreadyIn) router.replace(next ?? STUDY_PATH)
+    if (alreadyIn) router.replace(next ?? learnPath())
   }, [alreadyIn, next, router])
 
   const saving = busy || (cameBack && signedIn && !error && step === 'ready')
@@ -556,7 +555,7 @@ export function StartFlow() {
                 </button>
               <p>
                 Have an account?{' '}
-                <Link href={learnSignInHref(next ?? STUDY_PATH)} className="font-semibold text-rh-ink underline underline-offset-4">
+                <Link href={learnSignInHref(next ?? learnPath())} className="font-semibold text-rh-ink underline underline-offset-4">
                   Sign in
                 </Link>
               </p>

@@ -14,8 +14,9 @@ import { cn } from '@/lib/utils'
 import { examApi, examPath } from '../exams/examApi'
 import { pillLime } from '../shared'
 import { SIMULATIONS_PATH } from '../sims/simApi'
+import { learnPath } from '../platform/learnApi'
 import type { Pastel } from './play'
-import { cardsPath, setPath, STUDY_PATH, studyApi } from './studyApi'
+import { cardsPath, setPath, studyApi } from './studyApi'
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 export const TASK: Record<PlanTask['kind'], { icon: typeof Layers; tone: Pastel; title: (t: PlanTask) => string; sub: (t: PlanTask) => string }> = {
@@ -56,7 +57,7 @@ export function NextUp() {
   const next = nextTask(plan.tasks)
   if (!next) {
     return (
-      <Link href={STUDY_PATH} className={cn(pillLime, 'h-14 text-[15px]')}>
+      <Link href={learnPath()} className={cn(pillLime, 'h-14 text-[15px]')}>
         That’s today done <ArrowRight className="h-4 w-4" />
       </Link>
     )

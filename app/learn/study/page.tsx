@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { StudyHome } from '@/components/learn/study/StudyHome'
 
 export const metadata: Metadata = {
-  title: 'Study plan — Rehabify Learn',
-  description: 'Tell us when your exam is and get a short plan for each day.',
+  title: 'Study',
+  description: 'Your notes, and every way to study them.',
   robots: { index: false, follow: false },
 }
 

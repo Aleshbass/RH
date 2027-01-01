@@ -612,3 +612,8 @@ html.learn-dark .dark-ink-peach { color: #ffb18c; }
 @media (prefers-reduced-motion: reduce) {
   .learn-ink { animation: none; }
 }
+
+/* Learn: a playing Space sits above the phone bar of places (components/learn/platform/LearnTabs.tsx) */
+@media (max-width: 1023px) {
+  html:has(.learn-tabs-room) { --learn-tabs: 4.25rem; }
+}

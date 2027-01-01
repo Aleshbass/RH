@@ -17,7 +17,7 @@ import { FlipDeck, type PlayCard } from './FlipDeck'
 import { celebrate, PASTEL, tick, type Pastel } from './play'
 import { QuizRun } from './QuizRun'
 import { StudyRing } from './ScoreRing'
-import { STUDY_PATH } from './studyApi'
+import { newSetPath } from './studyApi'
 
 const CARDS: PlayCard[] = [
   { id: 'a', front: 'Which ligament usually goes first when the ankle rolls in?', back: 'The anterior talofibular ligament (ATFL), at the front of the outer ankle.', mastery: 'new' },
@@ -68,7 +68,8 @@ const MORE: { icon: ComponentType<{ className?: string }>; tone: Pastel; title: 
 
 type Tab = 'cards' | 'quiz'
 
-export function SampleSet() {
+/** `member`: someone signed in, so it asks for their notes and not for an account. */
+export function SampleSet({ member = false }: { member?: boolean }) {
   const reduce = useReducedMotion()
   const [tab, setTab] = useState<Tab>('cards')
   // Starting again is a fresh deck or quiz
@@ -84,14 +85,14 @@ export function SampleSet() {
     again()
   }
   const join = (
-    <Link href={START_PATH} className={cn(pillLime, 'h-14 w-full text-base')}>
+    <Link href={member ? newSetPath('upload') : START_PATH} className={cn(pillLime, 'h-14 w-full text-base')}>
       Make one from my notes <ArrowRight className="h-4 w-4" />
     </Link>
   )
   return (
     <>
       <h1 className={cn('text-[40px] leading-[1.05] tracking-tight text-rh-ink sm:text-[56px]', displayFont)}>Try a study set</h1>
-      <p className="mt-3 max-w-lg text-base leading-7 text-rh-ink/65">This one comes from a lecture on ankle sprains. Join free and make one from your own notes.</p>
+      <p className="mt-3 max-w-lg text-base leading-7 text-rh-ink/65">This one comes from a lecture on ankle sprains. {member ? 'Yours work the same way.' : 'Join free and make one from your own notes.'}</p>
 
       <section aria-label="Example study set" className="mt-7">
         <div className="flex items-center gap-2">
@@ -179,12 +180,14 @@ export function SampleSet() {
         ))}
       </ul>
       <div className="mt-6 flex flex-wrap gap-2.5">
-        <Link href={START_PATH} className={cn(pillInk, 'h-12 px-6')}>
-          Start studying free <ArrowRight className="h-4 w-4" />
+        <Link href={member ? newSetPath('upload') : START_PATH} className={cn(pillInk, 'h-12 px-6')}>
+          {member ? 'Add my first lecture' : 'Start studying free'} <ArrowRight className="h-4 w-4" />
         </Link>
-        <Link href={learnSignInHref(STUDY_PATH)} className={cn(pillOutline, 'h-12 px-6')}>
-          Sign in
-        </Link>
+        {!member && (
+          <Link href={learnSignInHref()} className={cn(pillOutline, 'h-12 px-6')}>
+            Sign in
+          </Link>
+        )}
       </div>
     </>
   )
