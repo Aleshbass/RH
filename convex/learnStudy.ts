@@ -37,6 +37,7 @@ import {
   MOCK_MINUTES,
   MOCK_SIZE,
   mp3Frames,
+  OWN_SET,
   parseRecap,
   PLAN_MAX_DAYS,
   PLAN_MINUTES,
@@ -249,15 +250,7 @@ export const markCard = mutation({
     else await ctx.db.insert("learnCardProgress", { userId, cardId: card._id, courseId: card.courseId, ...next, lapses: args.knew ? 0 : 1, updatedAt: now });
     if (early) return { mastery: masteryOf(next.box) };
 
-    const day = lagosDay(now);
-    const today = await dayRow(ctx, userId, day);
-    const newCards = (today?.newCards ?? 0) + (row ? 0 : 1);
-    const reviews = (today?.reviews ?? 0) + (row ? 1 : 0);
-    if (today) await ctx.db.patch(today._id, { newCards, reviews });
-    else await ctx.db.insert("learnStudyDays", { userId, day, newCards, reviews });
-    if (newCards + reviews === CARDS_FOR_POINTS) {
-      await awardLearnPoints(ctx, { userId, reason: "revision", key: `cards:${userId}:${day}`, label: "Studied your flashcards" });
-    }
+    await countStudied(ctx, userId, !row);
     return { mastery: masteryOf(next.box) };
   },
 });
@@ -326,6 +319,19 @@ export const answerPractice = mutation({
   },
 });
 
+/** One card studied today: for the plan, the streak and the day's points. */
+export async function countStudied(ctx: MutationCtx, userId: Id<"users">, isNew: boolean) {
+  const day = lagosDay(Date.now());
+  const today = await dayRow(ctx, userId, day);
+  const newCards = (today?.newCards ?? 0) + (isNew ? 1 : 0);
+  const reviews = (today?.reviews ?? 0) + (isNew ? 0 : 1);
+  if (today) await ctx.db.patch(today._id, { newCards, reviews });
+  else await ctx.db.insert("learnStudyDays", { userId, day, newCards, reviews });
+  if (newCards + reviews === CARDS_FOR_POINTS) {
+    await awardLearnPoints(ctx, { userId, reason: "revision", key: `cards:${userId}:${day}`, label: "Studied your flashcards" });
+  }
+}
+
 async function dayRow(ctx: Ctx, userId: Id<"users">, day: string) {
   return await ctx.db
     .query("learnStudyDays")
@@ -355,6 +361,21 @@ async function planState(ctx: Ctx, user: Doc<"users">, plan: Doc<"learnStudyPlan
       else if (row.dueAt <= now) dueCards++;
     }
     questions += (await mockPool(ctx, courseId)).length;
+  }
+  // No course picked: the plan runs on the cards made from their own notes
+  let setId: Id<"learnStudySets"> | null = null;
+  if (plan.courseIds.length === 0) {
+    const sets = await ctx.db
+      .query("learnStudySets")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .take(OWN_SET.keep);
+    for (const set of sets) {
+      const due = set.cards.items.filter((c) => c.dueAt !== undefined && c.dueAt <= now).length;
+      const unseen = set.cards.items.filter((c) => c.dueAt === undefined).length;
+      dueCards += due;
+      unseenCards += unseen;
+      if (!setId && due + unseen > 0) setId = set._id;
+    }
   }
   const dueQuestions = (
     await ctx.db
@@ -402,6 +423,8 @@ async function planState(ctx: Ctx, user: Doc<"users">, plan: Doc<"learnStudyPlan
   return {
     ...state,
     newToday: did?.newCards ?? 0,
+    /** On their own notes: which set to open for the day's cards */
+    setId,
     unseenCards,
     fits: planFits({ unseenCards, daysLeft: state.daysLeft, totalDays: daysBetween(plan.startDay, plan.examDate), minutesPerDay: plan.minutesPerDay }),
   };
@@ -444,6 +467,10 @@ export const studyHome = query({
       ).map((r) => r.day)
     );
     const today = lagosDay(now);
+    const profile = await ctx.db
+      .query("learnProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .first();
     const lastMock = await ctx.db
       .query("learnQuizAttempts")
       .withIndex("by_user_kind", (q) => q.eq("userId", user._id).eq("kind", "mock"))
@@ -454,6 +481,8 @@ export const studyHome = query({
       streak: streakOf(studied, today),
       week: Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((day) => ({ day, done: studied.has(day) })),
       due,
+      /** How long they said they have each day (the first steps) */
+      usualMinutes: profile?.minutesPerDay ?? null,
       courses,
       weak,
       lastMock: lastMock?.status === "marked" ? { id: lastMock._id, pct: lastMock.scorePct ?? 0 } : null,
@@ -479,7 +508,6 @@ export const savePlan = mutation({
     if (days > PLAN_MAX_DAYS) throw new ConvexError("Pick a date within the next year.");
     if (!(PLAN_MINUTES as readonly number[]).includes(args.minutesPerDay)) throw new ConvexError("Pick how long you have each day.");
     const courseIds = [...new Set(args.courseIds)].slice(0, 20);
-    if (courseIds.length === 0) throw new ConvexError("Pick at least one course.");
     for (const id of courseIds) if (!(await studyCourse(ctx, id))) throw new ConvexError("You don't have one of those courses.");
     const existing = await activePlan(ctx, user._id);
     const fields = { title, examDate: args.examDate, minutesPerDay: args.minutesPerDay, courseIds, updatedAt: now };

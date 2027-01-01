@@ -7,6 +7,7 @@
 import { makeFunctionReference } from 'convex/server'
 import type { LearnerIdentity } from '@/convex/learn'
 import type { LearnerKind } from '@/lib/learn/catalog'
+import type { LearnGoal } from '@/lib/learn/start'
 import { LEARN_URL } from '@/lib/site-hosts'
 import { publicAppUrl } from '@/lib/public-app-url'
 
@@ -17,7 +18,7 @@ export const learnPlatformApi = {
   identity: makeFunctionReference<'query', Record<string, never>, LearnerIdentity>('learn:getLearnerIdentity'),
   saveProfile: makeFunctionReference<
     'mutation',
-    { kind: LearnerKind; school?: string; studentLevel?: string; graduationYear?: number; profession?: string },
+    { kind: LearnerKind; school?: string; studentLevel?: string; graduationYear?: number; profession?: string; goal?: LearnGoal; minutesPerDay?: number },
     string
   >('learn:saveLearnerProfile'),
 }
@@ -31,6 +32,9 @@ export const learnPath = (path = '') => (LEARN_URL ? path || '/' : `/learn${path
 
 export const MSK_PROGRAM_PATH = learnPath('/programs/msk-specialist')
 export const WELCOME_PATH = learnPath('/welcome')
+/** The first steps: a few questions, then join to keep the plan. */
+export const START_PATH = learnPath('/start')
+export const startHref = (next?: string) => (next ? `${START_PATH}?next=${encodeURIComponent(next)}` : START_PATH)
 export const MY_LEARNING_PATH = learnPath('/courses/my')
 
 /** Sign-in / sign-up on Learn: back to `returnTo` (or the welcome step for a new account). */

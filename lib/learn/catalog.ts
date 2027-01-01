@@ -50,17 +50,17 @@ export type LearnerKind = (typeof LEARNER_KINDS)[number]
 /** Student year. Physiotherapy in Nigeria is a 5-year degree, then a one-year internship. */
 export const STUDENT_LEVELS = ['100 level', '200 level', '300 level', '400 level', '500 level', 'Internship'] as const
 
-/** Suggestions for the school field; learners can type any school. */
+/** Suggested while a school isn’t on the list yet. The server keeps the short name apart (learnSchools.ts). */
 export const PHYSIO_SCHOOLS = [
-  'University of Lagos',
-  'University of Ibadan',
-  'Obafemi Awolowo University',
-  'University of Nigeria, Nsukka',
-  'University of Benin',
-  'Bayero University Kano',
-  'University of Maiduguri',
-  'Nnamdi Azikiwe University',
-  'University of Medical Sciences, Ondo',
+  'University of Lagos (UNILAG)',
+  'University of Ibadan (UI)',
+  'Obafemi Awolowo University (OAU)',
+  'University of Nigeria, Nsukka (UNN)',
+  'University of Benin (UNIBEN)',
+  'Bayero University Kano (BUK)',
+  'University of Maiduguri (UNIMAID)',
+  'Nnamdi Azikiwe University (UNIZIK)',
+  'University of Medical Sciences, Ondo (UNIMED)',
   'Bowen University',
   'Madonna University',
 ] as const

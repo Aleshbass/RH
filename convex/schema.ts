@@ -7202,6 +7202,9 @@ export default defineSchema({
     city: v.optional(v.string()),
     cityKey: v.optional(v.string()), // "lagos|ng": the city leaderboard key
     country: v.optional(v.string()), // ISO 3166-1 alpha-2
+    // From the first steps (/start): what they came for, and how long they have each day
+    goal: v.optional(v.union(v.literal("exam"), v.literal("lectures"), v.literal("patients"), v.literal("certificate"))),
+    minutesPerDay: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

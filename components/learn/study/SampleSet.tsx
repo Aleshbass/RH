@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { useReducedMotion } from 'framer-motion'
 import { ArrowRight, CalendarDays, FileText, Headphones, HelpCircle, Layers, MessageCircle, Pencil, RotateCcw } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { learnSignInHref, learnSignUpHref } from '../platform/learnApi'
+import { learnSignInHref, START_PATH } from '../platform/learnApi'
 import { displayFont, pillInk, pillLime, pillOutline } from '../shared'
 import { FlipDeck, type PlayCard } from './FlipDeck'
 import { celebrate, PASTEL, tick, type Pastel } from './play'
@@ -81,7 +81,7 @@ export function SampleSet() {
     again()
   }
   const join = (
-    <Link href={learnSignUpHref(STUDY_PATH)} className={cn(pillLime, 'h-14 w-full text-base')}>
+    <Link href={START_PATH} className={cn(pillLime, 'h-14 w-full text-base')}>
       Make one from my notes <ArrowRight className="h-4 w-4" />
     </Link>
   )
@@ -174,7 +174,7 @@ export function SampleSet() {
         ))}
       </ul>
       <div className="mt-6 flex flex-wrap gap-2.5">
-        <Link href={learnSignUpHref(STUDY_PATH)} className={cn(pillInk, 'h-12 px-6')}>
+        <Link href={START_PATH} className={cn(pillInk, 'h-12 px-6')}>
           Start studying free <ArrowRight className="h-4 w-4" />
         </Link>
         <Link href={learnSignInHref(STUDY_PATH)} className={cn(pillOutline, 'h-12 px-6')}>

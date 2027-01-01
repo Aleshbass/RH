@@ -105,6 +105,29 @@ describe("the exam plan", () => {
     expect(await s.mutation(m("startMock"), {})).toBe(id); // the open one again
   });
 
+  it("runs on a student's own notes when no course is picked", async () => {
+    const w = await world();
+    const s = as("student");
+    await s.mutation(m("savePlan"), { title: "Finals", examDate: "2027-01-20", minutesPerDay: 30, courseIds: [] });
+    expect((await s.query(q("studyHome"), {})).plan).toMatchObject({ unseenCards: 0, setId: null });
+    const done = { status: "ready" as const, at: START };
+    const setId = await t.run((ctx) =>
+      ctx.db.insert("learnStudySets", {
+        userId: w.student, title: "Ankle lecture", from: "paste", createdAt: START, updatedAt: START,
+        cards: { ...done, items: [0, 1, 2].map((i) => ({ id: `c${i}`, front: `Q${i}`, back: `A${i}` })) }, quiz: { ...done, items: [] }, notes: done,
+      } as any)
+    );
+    expect((await as("other").query(q("studyHome"), {})).plan).toBeNull();
+    let plan = (await s.query(q("studyHome"), {})).plan;
+    expect(plan).toMatchObject({ unseenCards: 3, setId });
+    const target = plan.tasks.find((x: any) => x.kind === "cards").target;
+    const mark = makeFunctionReference<"mutation", any, any>("learnSets:markCard");
+    for (let i = 0; i < target; i++) await s.mutation(mark, { setId, cardId: `c${i}`, knew: true });
+    const home = await s.query(q("studyHome"), {});
+    expect(home.streak).toBe(1);
+    expect(home.plan.complete).toBe(true);
+  });
+
   it("offers a clinical case only once one is published", async () => {
     const w = await world(4);
     const s = as("student");

@@ -39,6 +39,7 @@ import { verifyPaystackSignature } from "./helpers/paystackSignature";
 import { isJoyLoginEmail } from "../lib/auth/joyLoginEmail";
 import type { HlsPlayback } from "./learnVideo";
 import { isCourseCategory, isCourseLevel, STUDENT_LEVELS, type LearnerTagKind } from "../lib/learn/catalog";
+import { PLAN_MINUTES } from "../lib/learn/study";
 import { awardLearnPoints } from "./helpers/learnPoints";
 import { logCpd } from "./rewards";
 import { lagosMonth } from "../lib/learn/points";
@@ -3928,6 +3929,8 @@ export const saveLearnerProfile = mutation({
     studentLevel: v.optional(v.string()),
     graduationYear: v.optional(v.number()),
     profession: v.optional(v.string()),
+    goal: v.optional(v.union(v.literal("exam"), v.literal("lectures"), v.literal("patients"), v.literal("certificate"))),
+    minutesPerDay: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const viewer = await getViewer(ctx);
@@ -3953,13 +3956,18 @@ export const saveLearnerProfile = mutation({
       fields = { ...fields, profession };
     }
 
+    // Editing details later doesn't send these, so they stay as they were
+    const aims = {
+      ...(args.goal ? { goal: args.goal } : {}),
+      ...((PLAN_MINUTES as readonly number[]).includes(args.minutesPerDay ?? 0) ? { minutesPerDay: args.minutesPerDay } : {}),
+    };
     const now = Date.now();
     const existing = await learnProfileFor(ctx, user._id);
     if (existing) {
-      await ctx.db.patch(existing._id, { kind: args.kind, ...fields, updatedAt: now });
+      await ctx.db.patch(existing._id, { kind: args.kind, ...fields, ...aims, updatedAt: now });
       return existing._id;
     }
-    return await ctx.db.insert("learnProfiles", { userId: user._id, kind: args.kind, ...fields, createdAt: now, updatedAt: now });
+    return await ctx.db.insert("learnProfiles", { userId: user._id, kind: args.kind, ...fields, ...aims, createdAt: now, updatedAt: now });
   },
 });
 

@@ -1,0 +1,123 @@
+/**
+ * Learn's first steps (/start): a few questions before joining, one on each screen. The answers stay
+ * in the browser until there's an account to save them to. Rules only, so they can be tested.
+ */
+
+import { STUDENT_LEVELS, type LearnerKind } from './catalog'
+import { addDays, daysBetween, isDay, PLAN_MAX_DAYS, PLAN_MINUTES } from './study'
+
+export const LEARN_GOALS = ['exam', 'lectures', 'patients', 'certificate'] as const
+export type LearnGoal = (typeof LEARN_GOALS)[number]
+export type StartWho = LearnerKind | 'clinic'
+
+export type StartDraft = {
+  who?: StartWho
+  profession?: string
+  goal?: LearnGoal
+  /** The exam's date, or 'none' when they don't have one yet */
+  exam?: string
+  minutes?: number
+  schoolId?: string
+  school?: string
+  level?: string
+}
+export type StartStep = 'who' | 'clinic' | 'work' | 'goal' | 'exam' | 'minutes' | 'school' | 'ready'
+
+/** The screens this person sees, in order. */
+export function startSteps(d: StartDraft): StartStep[] {
+  if (d.who === 'clinic') return ['who', 'clinic']
+  return [
+    'who',
+    ...(d.who === 'other' ? (['work'] as const) : []),
+    'goal',
+    ...(d.goal === 'exam' ? (['exam'] as const) : []),
+    'minutes',
+    ...(!d.who || d.who === 'student' ? (['school'] as const) : []),
+    'ready',
+  ]
+}
+
+const ANSWERED: Record<StartStep, (d: StartDraft) => boolean> = {
+  who: (d) => Boolean(d.who),
+  clinic: () => false,
+  work: (d) => Boolean(d.profession?.trim()),
+  goal: (d) => Boolean(d.goal),
+  exam: (d) => Boolean(d.exam),
+  minutes: (d) => Boolean(d.minutes),
+  school: (d) => Boolean(d.school?.trim() && d.level),
+  ready: () => false,
+}
+
+/** The first screen still to answer ('ready' when nothing is left). */
+export const nextStep = (d: StartDraft): StartStep => startSteps(d).find((s) => !ANSWERED[s](d)) ?? 'ready'
+
+const KEEP_MS = 7 * 86_400_000
+export const packDraft = (d: StartDraft, now: number) => JSON.stringify({ at: now, d })
+
+/** What was kept in the browser, with anything odd or out of date dropped. */
+export function unpackDraft(raw: string | null, now: number, today: string): StartDraft {
+  try {
+    const { at, d } = JSON.parse(raw ?? '') as { at: number; d: Record<string, unknown> }
+    if (!(now - at >= 0 && now - at < KEEP_MS) || !d || typeof d !== 'object') return {}
+    const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : undefined)
+    const one = <T>(list: readonly T[], v: unknown) => list.find((x) => x === v)
+    const exam = d.exam === 'none' || (typeof d.exam === 'string' && examDateOk(d.exam, today)) ? (d.exam as string) : undefined
+    return {
+      who: one(['student', 'physio', 'other', 'clinic'] as const, d.who),
+      profession: text(d.profession, 80),
+      goal: one(LEARN_GOALS, d.goal),
+      exam,
+      minutes: one(PLAN_MINUTES, d.minutes),
+      schoolId: text(d.schoolId, 64),
+      school: text(d.school, 120),
+      level: one(STUDENT_LEVELS, d.level),
+    }
+  } catch {
+    return {}
+  }
+}
+
+export function examDateOk(day: string, today: string) {
+  if (!isDay(day)) return false
+  const days = daysBetween(today, day)
+  return days >= 1 && days <= PLAN_MAX_DAYS
+}
+
+export type WeekRow = { day: string; kind: 'add' | 'cards' | 'test' | 'podcast' | 'patient' | 'course' | 'exam'; text: string }
+
+/** The first few days, from what they told us. Only things Learn has; `patients` = simulated patients are open. */
+export function firstWeek(d: StartDraft, today: string, patients: boolean): WeekRow[] {
+  const on = (i: number) => addDays(today, i)
+  const patient = (i: number): WeekRow[] => (patients ? [{ day: on(i), kind: 'patient', text: 'Treat a simulated patient' }] : [])
+  if (d.goal === 'certificate')
+    return [
+      { day: on(0), kind: 'course', text: 'Pick a course and watch lesson one' },
+      { day: on(1), kind: 'cards', text: 'Flashcards from the lesson' },
+      { day: on(2), kind: 'course', text: 'The next lesson, then its quiz' },
+      ...patient(3),
+    ]
+  if (d.goal === 'patients' && patients)
+    return [
+      ...patient(0),
+      { day: on(1), kind: 'add', text: 'Add the lecture on that condition' },
+      { day: on(2), kind: 'cards', text: 'Go over its flashcards' },
+      { day: on(3), kind: 'patient', text: 'Treat the next patient' },
+    ]
+  const rows: WeekRow[] = [
+    { day: on(0), kind: 'add', text: 'Add a lecture, get your flashcards' },
+    { day: on(1), kind: 'cards', text: 'Go over the ones you missed' },
+    { day: on(2), kind: 'test', text: 'Test yourself on it' },
+    ...patient(3),
+  ]
+  if (!patients) rows.push({ day: on(3), kind: 'podcast', text: 'Listen to it as a podcast' })
+  const exam = d.goal === 'exam' && d.exam && isDay(d.exam) ? d.exam : null
+  return exam ? [...rows.filter((r) => r.day < exam), { day: exam, kind: 'exam', text: 'Exam day' }] : rows
+}
+
+/** Study time between now and the exam, in plain words ("14 hours"). */
+export function studyTime(days: number, minutes: number) {
+  const total = days * minutes
+  if (total < 60) return `${total} minutes`
+  const hours = Math.round(total / 60)
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`
+}

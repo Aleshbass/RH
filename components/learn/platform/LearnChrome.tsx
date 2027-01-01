@@ -45,7 +45,7 @@ import { ThemeSwitchRow, ThemeToggle } from './theme'
 import {
   learnPath,
   learnSignInHref,
-  learnSignUpHref,
+  START_PATH,
   mainSiteUrl,
   MY_LEARNING_PATH,
   WELCOME_PATH,
@@ -480,7 +480,7 @@ function AuthArea() {
         <Link href={learnSignInHref(pathname || learnPath())} className="hidden h-10 items-center whitespace-nowrap rounded-full px-4 text-sm font-semibold text-rh-ink hover:bg-rh-ink/[0.05] sm:inline-flex">
           Sign in
         </Link>
-        <Link href={learnSignUpHref()} className={cn(pillInk, 'h-10 whitespace-nowrap px-3.5 text-[13px] sm:px-5 sm:text-sm')}>
+        <Link href={START_PATH} className={cn(pillInk, 'h-10 whitespace-nowrap px-3.5 text-[13px] sm:px-5 sm:text-sm')}>
           Join for free
         </Link>
       </div>
@@ -746,7 +746,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 
               {identity && !identity.signedIn && (
                 <motion.div variants={section} className="mt-8 grid gap-2">
-                  <Link href={learnSignUpHref()} onClick={onClose} className={cn(pillInk, 'h-12 w-full')}>
+                  <Link href={START_PATH} onClick={onClose} className={cn(pillInk, 'h-12 w-full')}>
                     Join for free <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link href={learnSignInHref()} onClick={onClose} className="flex h-12 items-center justify-center rounded-full border border-rh-ink/15 text-sm font-semibold text-rh-ink">

@@ -1,24 +1,26 @@
 'use client'
 
 /**
- * /welcome on Learn: where a new account lands after sign-up, and "Edit learner details" later.
+ * /welcome on Learn: "Edit learner details". New accounts go on to the first steps (/start).
  * Rehabify physios, clinic owners and teams are recognised from their account and skip it.
  * Anyone else says once who they are (self-declared, owner 2026-11-12), which sets their tag.
  */
 
-import { useState, type ComponentType, type FormEvent } from 'react'
+import { useEffect, useState, type ComponentType, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, GraduationCap, Loader2, Stethoscope, User } from '@/components/icons'
-import { PHYSIO_SCHOOLS, STUDENT_LEVELS, type LearnerKind } from '@/lib/learn/catalog'
+import { STUDENT_LEVELS, type LearnerKind } from '@/lib/learn/catalog'
 import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, pillInk, pillOutline } from '../shared'
 import { TagBadge, useLearnerIdentity } from './identity'
-import { learnPath, learnPlatformApi, learnSignInHref, learnSignUpHref, mainSiteUrl, WELCOME_PATH, type SignedInLearner } from './learnApi'
+import { learnPath, learnPlatformApi, mainSiteUrl, startHref, WELCOME_PATH, type SignedInLearner } from './learnApi'
 import { GroupPicker, useNeedsGroup } from '../social/GroupPicker'
 import { schoolApi } from '../schools/schoolApi'
+import { SchoolPicker, type PickedSchool } from '../start/SchoolPicker'
+import type { Id } from '@/convex/_generated/dataModel'
 
 type Choice = LearnerKind | 'clinic'
 
@@ -133,8 +135,8 @@ function StudentFields({
   year,
   setYear,
 }: {
-  school: string
-  setSchool: (v: string) => void
+  school: PickedSchool | null
+  setSchool: (v: PickedSchool | null) => void
   level: string
   setLevel: (v: string) => void
   year: string
@@ -145,24 +147,8 @@ function StudentFields({
   return (
     <div className="space-y-5">
       <div>
-        <label htmlFor="learn-school" className="text-sm font-semibold text-rh-ink">
-          School
-        </label>
-        <input
-          id="learn-school"
-          list="learn-schools"
-          value={school}
-          onChange={(e) => setSchool(e.target.value)}
-          placeholder="Start typing your university"
-          className={cn(fieldClass, 'mt-2')}
-          autoComplete="organization"
-          required
-        />
-        <datalist id="learn-schools">
-          {PHYSIO_SCHOOLS.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
+        <p className="mb-2 text-sm font-semibold text-rh-ink">School</p>
+        <SchoolPicker value={school} onPick={setSchool} />
       </div>
       <fieldset>
         <legend className="text-sm font-semibold text-rh-ink">Level</legend>
@@ -206,7 +192,7 @@ function Chooser({ identity, editing, onSaved }: { identity: SignedInLearner; ed
   const setPlace = useMutation(schoolApi.setMyPlace)
   const profile = identity.profile
   const [choice, setChoice] = useState<Choice | null>(editing && profile ? profile.kind : null)
-  const [school, setSchool] = useState(profile?.school ?? '')
+  const [school, setSchool] = useState<PickedSchool | null>(profile?.school ? { name: profile.school } : null)
   const [level, setLevel] = useState(profile?.studentLevel ?? '')
   const [year, setYear] = useState(profile?.graduationYear ? String(profile.graduationYear) : '')
   const [profession, setProfession] = useState(profile?.profession ?? '')
@@ -221,12 +207,12 @@ function Chooser({ identity, editing, onSaved }: { identity: SignedInLearner; ed
     try {
       await save(
         choice === 'student'
-          ? { kind: 'student', school, studentLevel: level, graduationYear: year ? Number(year) : undefined }
+          ? { kind: 'student', school: school?.name, studentLevel: level, graduationYear: year ? Number(year) : undefined }
           : choice === 'other'
             ? { kind: 'other', profession }
             : { kind: 'physio' }
       )
-      if (choice === 'student' && school.trim()) await setPlace({ newSchool: school }).catch(() => {})
+      if (choice === 'student' && school) await setPlace(school.id ? { schoolId: school.id as Id<'learnSchools'> } : { newSchool: school.name }).catch(() => {})
       toast.success('Saved')
       // The identity query updates and this page shows the Done screen
       onSaved()
@@ -297,7 +283,7 @@ function Chooser({ identity, editing, onSaved }: { identity: SignedInLearner; ed
   }
 
   const ready =
-    choice === 'student' ? Boolean(school.trim() && level) : choice === 'other' ? Boolean(profession.trim()) : true
+    choice === 'student' ? Boolean(school && level) : choice === 'other' ? Boolean(profession.trim()) : true
 
   return (
     <Frame>
@@ -348,6 +334,11 @@ export function WelcomeFlow() {
   const identity = useLearnerIdentity()
   const router = useRouter()
   const editing = useSearchParams().get('edit') === '1'
+  const next = useNextPath()
+  const starting = identity !== undefined && (!identity.signedIn || identity.needsWelcome)
+  useEffect(() => {
+    if (starting) router.replace(startHref(next ?? undefined))
+  }, [starting, next, router])
 
   if (identity === undefined) {
     return (
@@ -362,24 +353,9 @@ export function WelcomeFlow() {
     )
   }
 
-  if (!identity.signedIn) {
-    return (
-      <Frame>
-        <div className="rounded-[2rem] bg-rh-cream p-7 text-center sm:p-10">
-          <h1 className={cn('text-[30px] leading-tight tracking-tight text-rh-ink', displayFont)}>Join Rehabify Learn</h1>
-          <p className="mx-auto mt-3 max-w-sm text-[15px] text-rh-ink/60">Create a free account, or sign in with your Rehabify account.</p>
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href={learnSignUpHref(WELCOME_PATH)} className={cn(pillInk, 'h-12 px-7')}>
-              Join for free
-            </Link>
-            <Link href={learnSignInHref(WELCOME_PATH)} className={cn(pillOutline, 'h-12 px-7')}>
-              Sign in
-            </Link>
-          </div>
-        </div>
-      </Frame>
-    )
-  }
+  // New here: the first steps (/start) ask everything, one question at a time
+  if (starting) return null
+  if (!identity.signedIn) return null
 
   // Recognised from their Rehabify account, or already told us (and not editing)
   if (!identity.needsWelcome && !(editing && identity.profile)) return <Done identity={identity} />

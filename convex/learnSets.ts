@@ -17,7 +17,7 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import type { Doc, Id } from "./_generated/dataModel";
 import { callLlmJson, transcribeAudioChunk } from "./helpers/llm";
 import { privateFileUrl } from "./helpers/fileLinks";
-import { anatomyOpen, openCase, answerAloud, checkedTurns, clean, readJson, requireUser, signedIn, speakTurns, turnsFrom, useLimit } from "./learnStudy";
+import { anatomyOpen, openCase, answerAloud, checkedTurns, clean, countStudied, readJson, requireUser, signedIn, speakTurns, turnsFrom, useLimit } from "./learnStudy";
 import { regionLabel, structureById } from "../lib/learn/anatomy";
 import { caseById, caseText } from "../lib/learn/bodyCases";
 import { AI_CREDITS } from "../lib/learn/plans";
@@ -424,6 +424,7 @@ export const markCard = mutation({
     // Knowing a card before it's due doesn't move it up
     if (args.knew && (card.dueAt ?? 0) > now) return { mastery: masteryOf(card.box) };
     const next = reviewCard(card.box ?? null, args.knew, now);
+    await countStudied(ctx, set.userId, card.box === undefined);
     await ctx.db.patch(set._id, { cards: { ...set.cards, items: set.cards.items.map((c) => (c.id === card.id ? { ...c, ...next } : c)) }, updatedAt: now });
     return { mastery: masteryOf(next.box) };
   },

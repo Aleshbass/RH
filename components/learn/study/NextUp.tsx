@@ -15,7 +15,7 @@ import { examApi, examPath } from '../exams/examApi'
 import { pillLime } from '../shared'
 import { SIMULATIONS_PATH } from '../sims/simApi'
 import type { Pastel } from './play'
-import { cardsPath, STUDY_PATH, studyApi } from './studyApi'
+import { cardsPath, setPath, STUDY_PATH, studyApi } from './studyApi'
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 export const TASK: Record<PlanTask['kind'], { icon: typeof Layers; tone: Pastel; title: (t: PlanTask) => string; sub: (t: PlanTask) => string }> = {
@@ -26,13 +26,13 @@ export const TASK: Record<PlanTask['kind'], { icon: typeof Layers; tone: Pastel;
 }
 
 /** Opens a task wherever it lives. */
-export function useOpenTask() {
+export function useOpenTask(setId?: string | null) {
   const router = useRouter()
   const startRevision = useMutation(examApi.startRevision)
   const startMock = useMutation(studyApi.startMock)
   const [busy, setBusy] = useState<PlanTask['kind'] | null>(null)
   const open = async (task: PlanTask) => {
-    if (task.kind === 'cards') return router.push(cardsPath())
+    if (task.kind === 'cards') return router.push(setId ? setPath(setId, 'cards') : cardsPath())
     if (task.kind === 'case') return router.push(SIMULATIONS_PATH)
     setBusy(task.kind)
     try {
@@ -50,8 +50,8 @@ export const nextTask = (tasks: readonly PlanTask[]) => tasks.find((t) => t.done
 /** After finishing something: straight on to the next task, or the day is done. */
 export function NextUp() {
   const home = useQuery(studyApi.home, {})
-  const { open, busy } = useOpenTask()
   const plan = home?.plan
+  const { open, busy } = useOpenTask(plan?.setId)
   if (!plan || plan.daysLeft < 0 || plan.tasks.length === 0) return null
   const next = nextTask(plan.tasks)
   if (!next) {

@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, naira, pillInk, pillLime, pillOutline, usePublicCohort, PROGRAM, type PublicCohort } from '../shared'
 import { CourseCard, CourseCardSkeleton, CoverImage, programItem, useCatalog, type CatalogItem } from './catalog'
 import { useLearnerIdentity } from './identity'
-import { learnPath, learnSignUpHref, MSK_PROGRAM_PATH } from './learnApi'
+import { learnPath, MSK_PROGRAM_PATH, START_PATH } from './learnApi'
 import { LearnTogether } from '../social/LearnTogether'
 import { PlansBand } from '../plans/PlansBand'
 import { PASTEL, type Pastel } from '../study/play'
@@ -77,7 +77,7 @@ function Hero() {
         </h1>
         <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-rh-ink/65">Turn your lecture notes into flashcards, tests and a podcast. Then practise on patients who answer you back.</p>
         <div className="mx-auto mt-7 flex max-w-sm flex-col justify-center gap-2.5 sm:max-w-none sm:flex-row">
-          <Link href={learnSignUpHref(STUDY_PATH)} className={cn(pillLime, 'h-14 px-8 text-base')}>
+          <Link href={START_PATH} className={cn(pillLime, 'h-14 px-8 text-base')}>
             Start studying free <ArrowRight className="h-4 w-4" />
           </Link>
           <Link href={STUDY_PATH} className={cn(pillOutline, 'h-14 px-8 text-base')}>
@@ -141,7 +141,7 @@ function MoreComingTile() {
           {identity?.signedIn ? 'New courses show up here first.' : 'Join free and new courses show up in your account first.'}
         </p>
         {identity && !identity.signedIn && (
-          <Link href={learnSignUpHref()} className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-rh-ink hover:underline">
+          <Link href={START_PATH} className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-rh-ink hover:underline">
             Join for free <ArrowRight className="h-4 w-4" />
           </Link>
         )}
@@ -365,7 +365,7 @@ function FinalCta() {
             <h2 className={cn('text-[32px] leading-[1.08] tracking-tight sm:text-[48px]', displayFont)}>Your next patient will notice.</h2>
             <p className="mt-4 text-lg leading-relaxed text-white/70">Bring one lecture. See what you can do with it tonight.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href={signedIn ? learnPath('/courses') : learnSignUpHref(STUDY_PATH)} className={cn(pillLime, 'h-12 px-7 text-[15px]')}>
+              <Link href={signedIn ? learnPath('/courses') : START_PATH} className={cn(pillLime, 'h-12 px-7 text-[15px]')}>
                 {signedIn ? 'Browse courses' : 'Start studying free'} <ArrowRight className="h-4 w-4" />
               </Link>
               {!signedIn && (

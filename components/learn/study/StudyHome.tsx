@@ -23,7 +23,6 @@ import { examPath } from '../exams/examApi'
 import { JourneyCard } from '../journey/JourneyPage'
 import { AiLeft } from '../plans/AiLeft'
 import { plansApi } from '../plans/plansApi'
-import { learnPath } from '../platform/learnApi'
 import { WAYS } from './MakeSet'
 import { DOT, MasteryRow } from './MasteryRow'
 import { nextTask, TASK, useOpenTask } from './NextUp'
@@ -79,22 +78,17 @@ function NoPlan({ home, onStart }: { home: Home; onStart: () => void }) {
       <p className="mt-2 max-w-md text-[15px] leading-6 text-white/65">
         Pick the date and how long you have each day. You get a short list every day, and if you miss one, the rest adjusts.
       </p>
-      {home.courses.length > 0 ? (
-        <button type="button" onClick={onStart} className={cn(pillLime, 'mt-6 h-12 px-7')}>
-          Set my exam date <ArrowRight className="h-4 w-4" />
-        </button>
-      ) : (
-        <Link href={learnPath('/courses')} className={cn(pillLime, 'mt-6 h-12 px-7')}>
-          Join a course first <ArrowRight className="h-4 w-4" />
-        </Link>
-      )}
+      <button type="button" onClick={onStart} className={cn(pillLime, 'mt-6 h-12 px-7')}>
+        Set my exam date <ArrowRight className="h-4 w-4" />
+      </button>
     </section>
   )
 }
 
 function PlanCard({ plan, home, onEdit }: { plan: StudyPlan; home: Home; onEdit: () => void }) {
   const reduce = useReducedMotion()
-  const { open, busy } = useOpenTask()
+  const { open, busy } = useOpenTask(plan.setId)
+  const own = plan.courseIds.length === 0
   const over = plan.daysLeft < 0
   const next = nextTask(plan.tasks)
   const done = plan.tasks.filter((t) => t.done >= t.target).length
@@ -136,7 +130,16 @@ function PlanCard({ plan, home, onEdit }: { plan: StudyPlan; home: Home; onEdit:
         <>
           <Week home={home} />
           {plan.tasks.length === 0 ? (
-            <p className="mt-5 rounded-3xl bg-white/[0.07] p-5 text-[15px] leading-6 text-white/70">Nothing due today. Watch the next lesson, or go over any set of cards below.</p>
+            <>
+              <p className="mt-5 rounded-3xl bg-white/[0.07] p-5 text-[15px] leading-6 text-white/70">
+                {own ? (plan.unseenCards ? 'Nothing due today. Go over any set below.' : 'Add a lecture, and its cards go into your plan.') : 'Nothing due today. Watch the next lesson, or go over any set of cards below.'}
+              </p>
+              {own && (
+                <Link href={newSetPath('upload')} className={cn(pillLime, 'mt-3 h-14 w-full text-base')}>
+                  Add a lecture <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
+            </>
           ) : (
             <>
               {next ? (
@@ -370,7 +373,7 @@ function PlanSheet({ home, onClose }: { home: Home; onClose: () => void }) {
   const end = useMutation(studyApi.endPlan)
   const [title, setTitle] = useState(plan?.title ?? '')
   const [examDate, setExamDate] = useState(plan?.examDate ?? '')
-  const [minutes, setMinutes] = useState<number>(plan?.minutesPerDay ?? 30)
+  const [minutes, setMinutes] = useState<number>(plan?.minutesPerDay ?? home.usualMinutes ?? 30)
   const [courses, setCourses] = useState<Id<'learnVideoCourses'>[]>(plan?.courseIds ?? (home.courses.length === 1 ? [home.courses[0].id] : []))
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
@@ -384,7 +387,7 @@ function PlanSheet({ home, onClose }: { home: Home; onClose: () => void }) {
       setBusy(false)
     }
   }
-  const ready = title.trim().length > 1 && examDate && courses.length > 0
+  const ready = title.trim().length > 1 && examDate
   const pick = (on: boolean) => cn('min-h-11 rounded-2xl border px-4 text-[15px] font-medium transition', on ? 'border-rh-ink bg-rh-ink text-white' : 'border-rh-ink/15 text-rh-ink hover:border-rh-ink/35')
   return (
     <Sheet
@@ -427,6 +430,9 @@ function PlanSheet({ home, onClose }: { home: Home; onClose: () => void }) {
         <fieldset>
           <legend className="text-sm font-semibold text-rh-ink">What’s it on?</legend>
           <div className="mt-2 space-y-2">
+            <button type="button" aria-pressed={courses.length === 0} onClick={() => setCourses([])} className={cn(pick(courses.length === 0), 'flex w-full items-center justify-between gap-3 py-3 text-left')}>
+              My own notes {courses.length === 0 && <Check className="h-4 w-4" />}
+            </button>
             {home.courses.map((c) => {
               const on = courses.includes(c.id)
               return (

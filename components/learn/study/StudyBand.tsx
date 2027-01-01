@@ -41,7 +41,7 @@ export function StudyBand() {
 /** Members: what today wants, or three ways to start. */
 export function StudyToday({ className }: { className?: string }) {
   const home = useQuery(studyApi.home, {})
-  const { open, busy } = useOpenTask()
+  const { open, busy } = useOpenTask(home?.plan?.setId)
   if (home === null) return null
   if (home === undefined) return <Skeleton className={cn('h-52 rounded-[2rem]', className)} />
   const plan = home.plan && home.plan.daysLeft >= 0 ? home.plan : null

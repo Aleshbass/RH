@@ -15,7 +15,7 @@ import { LEARN_EARN } from '@/lib/learn/points'
 import { cn } from '@/lib/utils'
 import { pillLime } from '../shared'
 import { useLearnerIdentity } from '../platform/identity'
-import { learnSignUpHref, WELCOME_PATH } from '../platform/learnApi'
+import { START_PATH } from '../platform/learnApi'
 import { pointsApi } from './pointsApi'
 
 const KEY = 'rehabify:learn-invite'
@@ -86,7 +86,7 @@ export function InviteCapture() {
         <p className="min-w-0 flex-1 text-[13px] leading-5 text-white/85 sm:text-sm">
           <span className="font-semibold text-white">{from.firstName} invited you.</span> Join free, finish a lesson, and you get {LEARN_EARN.invited.points} points (so do they).
         </p>
-        <Link href={learnSignUpHref(WELCOME_PATH)} className={cn(pillLime, 'h-9 shrink-0 px-4 text-[13px]')}>
+        <Link href={START_PATH} className={cn(pillLime, 'h-9 shrink-0 px-4 text-[13px]')}>
           Join free
         </Link>
         <button type="button" onClick={() => setDismissed(true)} aria-label="Close" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/60 hover:bg-white/10">
