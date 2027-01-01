@@ -11,11 +11,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion'
-import { Bone, CalendarDays, Check, FileText, Headphones, Layers, MessageCircle, Mic, Pause, Pencil, Play, Upload, X } from '@/components/icons'
+import { Bone, CalendarDays, Check, FileText, Headphones, Layers, MessageCircle, Mic, Pause, Pencil, Play, Stethoscope, Upload, X } from '@/components/icons'
 import { ANATOMY_AREAS, ANATOMY_CREDIT } from '@/lib/learn/anatomy'
 import { cn } from '@/lib/utils'
 import { displayFont } from '../shared'
 import { PASTEL, tick, type Pastel } from './play'
+import { simApi } from '../sims/simApi'
 import { studyApi } from './studyApi'
 
 type Scene = { id: string; label: string; icon: ComponentType<{ className?: string }>; tone: Pastel; title: string; sub: string; ms: number; Show: ComponentType }
@@ -161,10 +162,10 @@ function PodcastScene() {
   const reduce = useReducedMotion()
   return (
     <div className="w-full max-w-sm space-y-3">
-      <div className="rounded-3xl bg-[rgb(11_19_18)] p-5 text-white shadow-lift">
+      <div className="rounded-3xl learn-fixed-dark bg-[rgb(11_19_18)] p-5 text-[#fff] shadow-lift">
         <div className="flex items-center justify-between text-sm">
           <span className="font-semibold">Ankle sprains, explained</span>
-          <span className="tabular-nums text-white/55">3 min</span>
+          <span className="tabular-nums opacity-60">3 min</span>
         </div>
         <div className="mt-5 flex h-12 items-center gap-1" aria-hidden>
           {Array.from({ length: 32 }, (_, i) => (
@@ -189,7 +190,7 @@ function TutorScene() {
   const step = useSteps([1.5, 2.8])
   return (
     <div className="w-full max-w-sm space-y-3">
-      <In at={0.3} from="right" className="ml-10 rounded-3xl bg-[rgb(11_19_18)] px-5 py-4 text-base leading-6 text-white">
+      <In at={0.3} from="right" className="ml-10 rounded-3xl learn-fixed-dark bg-[rgb(11_19_18)] px-5 py-4 text-base leading-6 text-[#fff]">
         Why does the ATFL go first and not the CFL?
       </In>
       {step === 1 && (
@@ -241,6 +242,28 @@ function BodyScene() {
   )
 }
 
+function SimScene() {
+  const step = useSteps([4.6])
+  return (
+    <div className="w-full max-w-sm">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-3xl ring-2 ring-[#fff]">
+        <Image src="/sims/ankle-sprain-after-football/v1/scene/couch-2d.webp" alt="" fill sizes="384px" className="object-cover" />
+      </div>
+      <div className="relative -mt-8 space-y-2.5 px-3">
+        <In at={0.5} from="right" className="ml-8 rounded-3xl rounded-br-lg learn-fixed-dark bg-[rgb(11_19_18)] px-5 py-3.5 text-[15px] leading-6 text-[#fff]">
+          Could you put weight on it straight after?
+        </In>
+        <In at={2.2} from="left" className={cn(SHEET, 'mr-6 rounded-bl-lg py-3.5 text-[15px] leading-6')}>
+          <b>Tunde:</b> No, my teammates carried me off. This morning I can take a few steps.
+        </In>
+        <motion.div initial={false} animate={{ opacity: step ? 1 : 0, y: step ? 0 : 16 }} className={cn('flex items-center gap-2.5 rounded-3xl px-5 py-3.5 text-[15px] font-semibold leading-5 ring-2 ring-[#fff]', PASTEL.mint)}>
+          <Check className="h-4 w-4 shrink-0" /> Next: check for a fracture
+        </motion.div>
+      </div>
+    </div>
+  )
+}
+
 function PlanScene() {
   const step = useSteps([1.4, 2.3, 3.2])
   const tasks = ['18 cards', '7 questions you missed', 'Timed mock exam']
@@ -262,19 +285,22 @@ function PlanScene() {
 
 const SCENES: Scene[] = [
   { id: 'upload', label: 'Upload', icon: Upload, tone: 'mint', title: 'Drop in your lecture', sub: 'Slides, a photo of your notes, or a recording of the class.', ms: 6000, Show: UploadScene },
+  { id: 'body', label: '3D body', icon: Bone, tone: 'sky', title: 'Turn the body, peel it back', sub: 'Then find each part, and work out what’s wrong with a patient.', ms: 6500, Show: BodyScene },
+  { id: 'sim', label: 'Simulation', icon: Stethoscope, tone: 'butter', title: 'Meet your first patient', sub: 'Talk to them, examine them and choose their exercises. It’s safe to make mistakes here.', ms: 7500, Show: SimScene },
   { id: 'cards', label: 'Flashcards', icon: Layers, tone: 'sky', title: 'Flip, swipe, remember', sub: 'The ones you miss come back sooner.', ms: 6000, Show: CardsScene },
   { id: 'test', label: 'Written test', icon: Pencil, tone: 'peach', title: 'Write it, get it marked', sub: 'See which points you made and which you left out.', ms: 7000, Show: TestScene },
   { id: 'podcast', label: 'Podcast', icon: Headphones, tone: 'butter', title: 'Your notes as a podcast', sub: 'Put your hand up and ask the hosts.', ms: 7500, Show: PodcastScene },
   { id: 'tutor', label: 'Tutor', icon: MessageCircle, tone: 'lilac', title: 'Stuck? Just ask', sub: 'Ask anything about your own notes.', ms: 6000, Show: TutorScene },
-  { id: 'body', label: '3D body', icon: Bone, tone: 'sky', title: 'Turn the body, peel it back', sub: 'Then find each part yourself.', ms: 6000, Show: BodyScene },
   { id: 'plan', label: 'Exam plan', icon: CalendarDays, tone: 'mint', title: 'Give us your exam date', sub: 'Get one short list a day, up to the exam.', ms: 6000, Show: PlanScene },
 ]
 
 export function StudyShow() {
   const reduce = useReducedMotion()
-  // Only promised once students can open it
-  const body = useQuery(studyApi.anatomy, {})?.open === 'live'
-  const scenes = SCENES.filter((s) => s.id !== 'body' || body)
+  // Nothing is promised as ready before students can open it
+  const body = useQuery(studyApi.anatomy, {})
+  const sims = useQuery(simApi.list, {})
+  const soon: Record<string, boolean> = { body: body !== undefined && body.open !== 'live', sim: sims !== undefined && !sims.cases.some((c) => c.live) }
+  const scenes = SCENES
   const [id, setId] = useState('upload')
   const [auto, setAuto] = useState(true)
   // Tapping the one that's on plays it again
@@ -331,6 +357,7 @@ export function StudyShow() {
       </div>
       <div className={cn('mt-4 grid overflow-hidden rounded-[2.25rem] transition-colors duration-500 lg:grid-cols-[0.8fr_1.2fr]', PASTEL[scene.tone])}>
         <div className="min-h-[10.5rem] p-6 pb-0 sm:p-10 sm:pb-0 lg:self-center lg:pb-10">
+          {soon[scene.id] && <p className="mb-3 w-fit rounded-full bg-[#fff] px-3 py-1 text-sm font-semibold">Coming soon</p>}
           <h3 className={cn('text-balance text-[32px] leading-[1.1] tracking-tight sm:text-[44px]', displayFont)}>{scene.title}</h3>
           <p className="mt-2 max-w-sm text-base leading-6 opacity-70">{scene.sub}</p>
         </div>
