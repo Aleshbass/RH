@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  Bone,
   BookOpen,
   CalendarDays,
   Check,
@@ -23,6 +24,7 @@ import {
   Headphones,
   Layers,
   Loader2,
+  MessageCircle,
   PlayCircle,
   Stethoscope,
   Upload,
@@ -32,6 +34,7 @@ import {
 import { track } from '@/lib/analytics/posthog'
 import { STUDENT_LEVELS, type LearnerKind } from '@/lib/learn/catalog'
 import { lagosDay } from '@/lib/learn/points'
+import { GOALS_FOR } from '@/lib/learn/home'
 import { examDateOk, firstWeek, GOAL_LABEL, nextStep, packDraft, startSteps, studyTime, unpackDraft, type LearnGoal, type StartDraft, type StartStep, type WeekRow } from '@/lib/learn/start'
 import { addDays, daysBetween, PLAN_MAX_DAYS } from '@/lib/learn/study'
 import type { Id } from '@/convex/_generated/dataModel'
@@ -70,7 +73,8 @@ const GOALS: Tile<LearnGoal>[] = [
   { id: 'exam', icon: ClipboardCheck, tone: 'peach', label: GOAL_LABEL.exam },
   { id: 'lectures', icon: BookOpen, tone: 'sky', label: GOAL_LABEL.lectures },
   { id: 'patients', icon: Stethoscope, tone: 'mint', label: GOAL_LABEL.patients },
-  { id: 'certificate', icon: Award, tone: 'butter', label: GOAL_LABEL.certificate },
+  { id: 'course', icon: PlayCircle, tone: 'butter', label: GOAL_LABEL.course, sub: 'With a certificate' },
+  { id: 'msk', icon: Award, tone: 'lilac', label: GOAL_LABEL.msk, sub: 'Live classes and real cases' },
 ]
 const SOON = [
   { label: 'In a week', days: 7 },
@@ -91,6 +95,8 @@ const ROW: Record<WeekRow['kind'], { icon: ComponentType<{ className?: string }>
   podcast: { icon: Headphones, tone: 'mint' },
   patient: { icon: Stethoscope, tone: 'mint' },
   course: { icon: PlayCircle, tone: 'sky' },
+  body: { icon: Bone, tone: 'butter' },
+  ask: { icon: MessageCircle, tone: 'lilac' },
   exam: { icon: CalendarDays, tone: 'peach' },
 }
 
@@ -110,7 +116,7 @@ function keep(draft: StartDraft | null) {
 }
 
 /** A big answer: tap it and the next question comes. */
-function Choice({ label, sub, on, icon: Icon, tone, onClick }: { label: string; sub?: string; on: boolean; icon?: Tile<string>['icon']; tone?: Pastel; onClick: () => void }) {
+function Choice({ label, sub, on, icon: Icon, tone, onClick, className }: { label: string; sub?: string; on: boolean; icon?: Tile<string>['icon']; tone?: Pastel; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
@@ -119,7 +125,8 @@ function Choice({ label, sub, on, icon: Icon, tone, onClick }: { label: string; 
       className={cn(
         'flex rounded-3xl p-4 text-left transition active:scale-[0.97]',
         Icon ? 'min-h-28 flex-col justify-between gap-4 sm:min-h-36 sm:p-5' : 'min-h-[4.5rem] flex-col justify-center gap-0.5 px-5',
-        on ? 'bg-[#00cd0f] text-[rgb(11_19_18)]' : 'learn-raise bg-white text-rh-ink hover:bg-rh-cream'
+        on ? 'bg-[#00cd0f] text-[rgb(11_19_18)]' : 'learn-raise bg-white text-rh-ink hover:bg-rh-cream',
+        className
       )}
     >
       {Icon && (
@@ -256,6 +263,7 @@ export function StartFlow() {
   }, [show])
 
   const steps = startSteps(draft)
+  const goals = GOALS_FOR[draft.who ?? 'student'].map((id) => GOALS.find((g) => g.id === id)!)
   const at = Math.max(0, steps.indexOf(step))
   const back = () => (pushed.current > 0 ? window.history.back() : show(steps[Math.max(0, at - 1)]))
 
@@ -285,6 +293,13 @@ export function StartFlow() {
     )
   }
 
+  /** A clinician, then: no school, and the choices meant for them. */
+  const finishedSchool = () => {
+    tick()
+    const keepGoal = draft.goal && GOALS_FOR.physio.includes(draft.goal)
+    go(nextStep(change({ who: 'physio', school: undefined, schoolId: undefined, level: undefined, ...(keepGoal ? {} : { goal: undefined, exam: undefined }) })))
+  }
+
   const planLoading = Boolean(signedIn && realExam && home === undefined)
   const finish = async () => {
     if (!person || busy || settling || planLoading || !draft.who) return
@@ -292,7 +307,7 @@ export function StartFlow() {
     setError(null)
     try {
       if (person.needsWelcome) {
-        const aims = { goal: draft.goal, minutesPerDay: draft.minutes }
+        const aims = { goal: draft.goal, minutesPerDay: draft.goal === 'exam' ? draft.minutes : undefined }
         await saveProfile(
           draft.who === 'student'
             ? { kind: 'student', school: draft.school, studentLevel: draft.level, ...aims }
@@ -347,7 +362,7 @@ export function StartFlow() {
     minutes: 'How long each day?',
     school: 'Your school and level',
     proof: 'A tutor of your own helps',
-    ready: saving ? 'Saving your plan' : realExam ? `${days} ${days === 1 ? 'day' : 'days'} to go` : 'Your plan is ready',
+    ready: saving ? 'Saving your answers' : realExam ? `${days} ${days === 1 ? 'day' : 'days'} to go` : draft.goal === 'exam' || draft.goal === 'lectures' ? 'Your plan is ready' : 'Here’s where to start',
   }
 
   const q = (
@@ -360,7 +375,7 @@ export function StartFlow() {
     who: () => (
       <div className="grid grid-cols-2 gap-2.5">
         {WHO.map((c) => (
-          <Choice key={c.id} {...c} on={draft.who === c.id} onClick={() => answer({ who: c.id })} />
+          <Choice key={c.id} {...c} on={draft.who === c.id} onClick={() => answer({ who: c.id, ...(draft.goal && !GOALS_FOR[c.id].includes(draft.goal) ? { goal: undefined, exam: undefined } : {}) })} />
         ))}
       </div>
     ),
@@ -382,8 +397,8 @@ export function StartFlow() {
     ),
     goal: () => (
       <div className="grid grid-cols-2 gap-2.5">
-        {GOALS.map((c) => (
-          <Choice key={c.id} {...c} on={draft.goal === c.id} onClick={() => answer({ goal: c.id, ...(c.id === 'exam' ? {} : { exam: undefined }) })} />
+        {goals.map((c, i) => (
+          <Choice key={c.id} {...c} className={goals.length % 2 && i === goals.length - 1 ? 'col-span-2 !min-h-0 !flex-row !items-center !justify-start' : undefined} on={draft.goal === c.id} onClick={() => answer({ goal: c.id, ...(c.id === 'exam' ? {} : { exam: undefined }) })} />
         ))}
       </div>
     ),
@@ -447,6 +462,10 @@ export function StartFlow() {
         </fieldset>
         <button type="button" disabled={!draft.school || !draft.level} onClick={() => answer({})} className={cn(pillInk, 'mt-5 h-14 w-full text-base')}>
           Next <ArrowRight className="h-4 w-4" />
+        </button>
+        {/* Their answers are kept for a week, so this can be the first thing a clinician sees */}
+        <button type="button" onClick={finishedSchool} className="mt-2 h-12 w-full text-[15px] font-semibold text-rh-ink/60 hover:text-rh-ink">
+          I’ve finished school
         </button>
       </>
     ),

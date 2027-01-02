@@ -2,12 +2,12 @@
 
 /**
  * Learn home for signed-in members (owner, 1 Jan 2027: the order after signing in was confusing).
- * One next step first, chosen from what they've done and what they came for; then their notes, a
- * patient to treat, their courses and the community. Notes live on Study, cases on Patients: this page
+ * One next step first, then notes, patients, courses and community in the order that suits what they
+ * said they came for (lib/learn/home.ts). Notes live on Study, cases on Patients: this page
  * only ever shows the next one. (Mary's community-first home, 17 Nov 2026, is now Community's own tab.)
  */
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
@@ -16,12 +16,14 @@ import { ArrowRight, CalendarDays, Crown, Flame, GraduationCap, HeartPulse, Laye
 import { cn } from '@/lib/utils'
 import { groupTone, joinableGroupsRef } from '@/lib/learnAdminsApi'
 import { Gama, type GamaPose } from '../gama/Gama'
+import { goalNow, homeFor, type HomeLead, type HomePart } from '@/lib/learn/home'
 import { journeyById, journeySteps } from '@/lib/learn/journey'
+import type { LearnGoal } from '@/lib/learn/start'
 import { journeyApi, journeyPath } from '../journey/journeyApi'
 import { displayFont, usePublicCohort, type PublicCohort } from '../shared'
 import { CoverImage, useCatalog, type CatalogItem } from './catalog'
 import { useLearnerIdentity } from './identity'
-import { learnPath, START_PATH } from './learnApi'
+import { learnPath, MSK_PROGRAM_PATH, MY_LEARNING_PATH, START_PATH } from './learnApi'
 import { LinkRow } from './LinkRow'
 import { COMMUNITY_PATH, communityApi, postPath, relativeTime, roomPath, spacePath, spacesApi, type PostSummary } from '../social/socialApi'
 import { Avatar, Skeleton, SpaceAvatar } from '../social/ui'
@@ -34,6 +36,7 @@ import { PASTEL, type Pastel } from '../study/play'
 import { ANATOMY_PATH, cardsPath, setPath, setsApi, STUDY_PATH, studyApi, type MySet, type StudyHome as Home } from '../study/studyApi'
 import { SIMULATIONS_PATH } from '../sims/simApi'
 import { schoolApi } from '../schools/schoolApi'
+import { openSettings } from '../settings/settingsApi'
 import { MyPacks } from '../schools/MyPacks'
 
 const INK = 'text-[rgb(11_19_18)]'
@@ -81,18 +84,51 @@ function NextStep({ title, sub, button, href, tone = 'mint', pose = 'point' }: {
   )
 }
 
-function Now({ home, sets, hasCourse, asked, onDate }: { home: Home; sets: MySet[]; hasCourse: boolean; asked: boolean; onDate: () => void }) {
+const LATER = 'rehabify:learn-notes-later'
+
+/** What they came for, as one thing to do. Notes are only asked for when notes are what they chose. */
+function Now({ home, sets, mine, lead, cohortOpen, mskMember, student, asked, onDate, onLater }: { home: Home; sets: MySet[]; mine: CatalogItem[]; lead: HomeLead; cohortOpen: boolean; mskMember: boolean; student: boolean; asked: boolean; onDate: () => void; onLater: () => void }) {
+  const j = journeyById('ankle-sprain')
+  const view = useQuery(journeyApi.get, lead === 'patients' && j ? { id: j.id } : 'skip')
   if (asked) return <NextStep title="Hi, I’m Gama" sub="Two quick questions, so this page fits you." button="Set up my Learn" href={START_PATH} pose="hello" />
+  if (lead === 'patients') {
+    const steps = view ? journeySteps({ toured: view.toured, solved: view.solved, stage: view.stage, followed: Boolean(view.follow?.done) }) : []
+    const done = steps.filter((s) => s.done).length
+    if (j && done > 0 && done < steps.length) return <NextStep title={j.title} sub={`${done} of ${steps.length} steps done`} button="Carry on" href={journeyPath(j.id)} tone="sky" pose="cheer" />
+    return <NextStep title={done ? 'Treat your next patient' : 'Meet your first patient'} sub="Ask, examine, decide. Then see how an expert does it." button="Choose a patient" href={SIMULATIONS_PATH} tone="sky" pose="hello" />
+  }
+  if (lead === 'msk') {
+    if (mskMember) return <NextStep title="Your MSK program" sub="Classes, recordings and your assessment." button="Open it" href={MY_LEARNING_PATH} tone="lilac" pose="study" />
+    return cohortOpen ? (
+      <NextStep title="MSK Specialist Program" sub="Live classes, real cases and a certificate. Registration is open." button="See the program" href={MSK_PROGRAM_PATH} tone="lilac" pose="point" />
+    ) : (
+      <NextStep title="MSK Specialist Program" sub="See what it covers, and get an email when the next class opens." button="See the program" href={MSK_PROGRAM_PATH} tone="lilac" pose="point" />
+    )
+  }
+  if (lead === 'course') {
+    if (mine[0]) return <NextStep title="On to the next lesson" sub={mine[0].title} button="Open the course" href={mine[0].href} tone="butter" pose="study" />
+    return <NextStep title="Pick your first course" sub="Finish it and you get a certificate anyone can check." button="See the courses" href={learnPath('/courses')} tone="butter" pose="cheer" />
+  }
   if (home.plan) return <PlanCard plan={home.plan} home={home} onEdit={onDate} />
   const due = sets.find((s) => s.due > 0)
   if (due) return <NextStep title={`${plural(due.due, 'card')} to go over`} sub={due.title} button="Carry on" href={setPath(due.id, 'cards')} pose="study" />
   if (home.due > 0) return <NextStep title={`${plural(home.due, 'card')} to go over`} sub="From your courses" button="Carry on" href={cardsPath()} pose="study" />
   if (sets[0]) return <NextStep title={sets[0].making ? 'Your set is nearly ready' : 'Test yourself'} sub={sets[0].title} button={sets[0].making ? 'Open it' : 'Start the quiz'} href={setPath(sets[0].id, sets[0].making ? 'cards' : 'test')} tone="sky" />
-  // Nothing of their own yet: what they said they came for
-  if (home.goal === 'patients') return <NextStep title="Meet your first patient" sub="Ask, examine, decide. Then see how an expert does it." button="Choose a patient" href={SIMULATIONS_PATH} tone="sky" pose="hello" />
-  if (home.goal === 'certificate' && !hasCourse) return <NextStep title="Pick your first course" sub="Finish it and you get a certificate anyone can check." button="See the courses" href={learnPath('/courses')} tone="butter" pose="cheer" />
-  return <FirstLecture />
+  return <FirstLecture student={student} onLater={onLater} />
 }
+
+/** Their reason for being here, and the way to change it. */
+function HereFor({ goal }: { goal: LearnGoal }) {
+  return (
+    <button type="button" onClick={() => openSettings('preferences')} className="mt-1 inline-flex min-h-11 items-center gap-2 text-left text-[15px] text-rh-ink/60 hover:text-rh-ink">
+      <span>
+        You’re here to: <b className="font-semibold text-rh-ink">{HERE_TO[goal]}</b>
+      </span>
+      <span className="font-semibold underline underline-offset-4">Change</span>
+    </button>
+  )
+}
+const HERE_TO: Record<LearnGoal, string> = { exam: 'pass an exam', lectures: 'understand lectures', patients: 'practise on patients', course: 'take a course', certificate: 'take a course', msk: 'join the MSK program' }
 
 // ── Treat a patient ───────────────────────────────────────────────────────────
 
@@ -160,7 +196,7 @@ function CompactCourse({ item }: { item: CatalogItem }) {
     <Link href={item.href} className="group flex gap-3 rounded-2xl p-2 transition hover:bg-rh-cream/70">
       <span className="relative aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl bg-rh-cream sm:w-28">
         <CoverImage cover={item.cover} sizes="112px" className="transition duration-500 group-hover:scale-[1.04]" />
-        {item.isLive && (
+        {item.badge?.tone === 'live' && (
           <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-rh-lime px-1.5 py-0.5 text-[10px] font-bold text-[#0a0a0a]">
             <Radio className="h-2.5 w-2.5" /> Live
           </span>
@@ -324,10 +360,69 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
   const needsGroup = useNeedsGroup()
   const reduce = useReducedMotion()
   const [editing, setEditing] = useState(false)
+  // "Not now" on adding notes: this browser stops putting it first
+  const [later, setLater] = useState(false)
+  useEffect(() => {
+    try {
+      setLater(Boolean(localStorage.getItem(LATER)))
+    } catch {
+      // Not available: it's asked again next time
+    }
+  }, [])
   if (identity === undefined || !home || !sets || courses === undefined) return <DashboardSkeleton />
   if (!identity.signedIn) return null
+  const kind = identity.profile?.kind
   const mine = courses.filter((c) => c.isEnrolled)
+  // What can be started today comes first, unless the MSK program is why they're here
+  const shelf = goalNow(home.goal) === 'msk' ? courses : [...courses].sort((a, b) => Number(b.canStart) - Number(a.canStart))
   const asked = Boolean(identity.needsWelcome)
+  const goal = goalNow(home.goal)
+  const nothingYet = sets.length === 0 && !home.plan && home.due === 0
+  const chosen = homeFor(kind, goal)
+  const { lead, order } = chosen.lead === 'notes' && nothingYet && later ? homeFor(kind, 'patients') : chosen
+  const notesFirst = lead === 'notes'
+  const waiting = home.due + sets.reduce((n, s) => n + s.due, 0)
+
+  const parts: Record<HomePart, ReactNode> = {
+    notes: (
+      <div key="notes">
+        {/* An exam or cards waiting, when something else comes first */}
+        {!notesFirst && home.plan && home.plan.daysLeft >= 0 && (
+          <div className="mt-10">
+            <PlanCard plan={home.plan} home={home} onEdit={() => setEditing(true)} />
+          </div>
+        )}
+        {sets.length > 0 ? (
+          <Section title="Your notes" href={STUDY_PATH}>
+            <SetsRow sets={sets} />
+            {!notesFirst && !home.plan && waiting > 0 && <LinkRow href={STUDY_PATH} icon={Layers} title={`${plural(waiting, 'card')} to go over`} sub="The ones you missed come back sooner" className="mt-2.5" />}
+          </Section>
+        ) : (
+          !notesFirst && !asked && <LinkRow href={STUDY_PATH} icon={Layers} title="Have notes to learn?" sub="Turn them into flashcards, a test and a podcast" className="mt-10" />
+        )}
+      </div>
+    ),
+    patients: <Patients key="patients" anatomy={Boolean(home.anatomy)} />,
+    courses: (
+      <Section key="courses" title={mine.length ? 'Your courses' : 'Courses'} href={learnPath(mine.length ? '/courses/my' : '/courses')}>
+        {courses.length === 0 ? (
+          <LinkRow href={learnPath('/courses')} icon={GraduationCap} title="Browse courses" sub="Video courses with certificates" />
+        ) : (
+          <div className="grid gap-1 rounded-[1.75rem] learn-raise bg-white p-3 shadow-soft">
+            {(mine.length ? mine : shelf).slice(0, 3).map((item) => (
+              <CompactCourse key={item.key} item={item} />
+            ))}
+          </div>
+        )}
+      </Section>
+    ),
+    community: (
+      <Section key="community" title="Community" href={COMMUNITY_PATH} link="Open">
+        {needsGroup ? <GroupPicker className="rounded-[2rem] bg-rh-cream/60 p-5" /> : <CommunityPeek />}
+      </Section>
+    ),
+  }
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6 sm:pt-12">
       <div className="flex items-center justify-between gap-4">
@@ -341,42 +436,38 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
           </span>
         )}
       </div>
+      {goal && !asked && <HereFor goal={goal} />}
       <div className="lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10">
         <div className="min-w-0">
           <LiveSpaceStrip />
-          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="mt-5">
-            <Now home={home} sets={sets} hasCourse={mine.length > 0} asked={asked} onDate={() => setEditing(true)} />
+          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="mt-4">
+            <Now
+              home={home}
+              sets={sets}
+              mine={mine}
+              lead={lead}
+              cohortOpen={Boolean(cohort?.isOpen)}
+              mskMember={identity.mskLearner}
+              student={kind !== 'physio' && kind !== 'other'}
+              asked={asked}
+              onDate={() => setEditing(true)}
+              onLater={() => {
+                setLater(true)
+                try {
+                  localStorage.setItem(LATER, '1')
+                } catch {
+                  // Lasts as long as the page does
+                }
+              }}
+            />
           </motion.div>
-          {!home.plan && !asked && (sets.length > 0 || home.goal === 'exam') && (
+          {!home.plan && !asked && (goal === 'exam' || (notesFirst && sets.length > 0)) && (
             <LinkRow onClick={() => setEditing(true)} icon={CalendarDays} title="When is your exam?" sub="Set the date and get a short list each day" className="mt-2.5" />
           )}
           <MyPacks className="mt-6" />
-          {sets.length > 0 && (
-            <Section title="Your notes" href={STUDY_PATH}>
-              <SetsRow sets={sets} />
-            </Section>
-          )}
-          {sets.length === 0 && !asked && home.goal && !['exam', 'lectures'].includes(home.goal) && (
-            <LinkRow href={STUDY_PATH} icon={Layers} title="Got lecture notes?" sub="Turn them into flashcards, a test and a podcast" className="mt-2.5" />
-          )}
-          <Patients anatomy={Boolean(home.anatomy)} />
+          {order.slice(0, 2).map((p) => parts[p])}
         </div>
-        <div className="min-w-0">
-          <Section title={mine.length ? 'Your courses' : 'Courses'} href={learnPath(mine.length ? '/courses/my' : '/courses')}>
-            {courses.length === 0 ? (
-              <LinkRow href={learnPath('/courses')} icon={GraduationCap} title="Browse courses" sub="Video courses with certificates" />
-            ) : (
-              <div className="grid gap-1 rounded-[1.75rem] learn-raise bg-white p-3 shadow-soft">
-                {(mine.length ? mine : courses).slice(0, mine.length ? 3 : 2).map((item) => (
-                  <CompactCourse key={item.key} item={item} />
-                ))}
-              </div>
-            )}
-          </Section>
-          <Section title="Community" href={COMMUNITY_PATH} link="Open">
-            {needsGroup ? <GroupPicker className="rounded-[2rem] bg-rh-cream/60 p-5" /> : <CommunityPeek />}
-          </Section>
-        </div>
+        <div className="min-w-0">{order.slice(2).map((p) => parts[p])}</div>
       </div>
       {editing && <PlanSheet home={home} onClose={() => setEditing(false)} />}
     </main>

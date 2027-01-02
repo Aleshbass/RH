@@ -3929,7 +3929,7 @@ export const saveLearnerProfile = mutation({
     studentLevel: v.optional(v.string()),
     graduationYear: v.optional(v.number()),
     profession: v.optional(v.string()),
-    goal: v.optional(v.union(v.literal("exam"), v.literal("lectures"), v.literal("patients"), v.literal("certificate"))),
+    goal: v.optional(v.union(v.literal("exam"), v.literal("lectures"), v.literal("patients"), v.literal("course"), v.literal("msk"), v.literal("certificate"))),
     minutesPerDay: v.optional(v.number()),
   },
   handler: async (ctx, args) => {

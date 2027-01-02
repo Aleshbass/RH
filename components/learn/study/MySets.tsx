@@ -20,11 +20,11 @@ const INK = 'text-[rgb(11_19_18)]'
 export const EXAMPLE_PATH = `${STUDY_PATH}?example=1`
 
 /** Nothing added yet: one thing to do. */
-export function FirstLecture({ className }: { className?: string }) {
+export function FirstLecture({ className, student = true, onLater }: { className?: string; student?: boolean; onLater?: () => void }) {
   return (
     <section className={cn('overflow-hidden rounded-[2.25rem] px-5 pb-5 pt-4 sm:px-8 sm:pb-8', PASTEL.mint, className)}>
       <div className="flex items-end justify-between gap-2">
-        <h2 className={cn('pb-4 text-[34px] leading-[1.05] tracking-tight sm:text-[48px]', displayFont)}>Add your first lecture</h2>
+        <h2 className={cn('pb-4 text-[34px] leading-[1.05] tracking-tight sm:text-[48px]', displayFont)}>{student ? 'Add your first lecture' : 'Turn your notes into cards'}</h2>
         <Gama pose="point" className="h-32 w-auto shrink-0 sm:h-44" />
       </div>
       <p className="text-[16px] leading-6 opacity-75">In about a minute you get flashcards, a test and a podcast from it.</p>
@@ -44,6 +44,11 @@ export function FirstLecture({ className }: { className?: string }) {
           Try an example
         </Link>
       </p>
+      {onLater && (
+        <button type="button" onClick={onLater} className="-mb-2 mt-1 h-11 w-full text-[15px] opacity-60">
+          Not now
+        </button>
+      )}
     </section>
   )
 }

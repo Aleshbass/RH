@@ -7,6 +7,7 @@ import { useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { BadgeCheck, MapPin, School as SchoolIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { useLearnerIdentity } from '../platform/identity'
 import { Skeleton } from '../social/ui'
 import { formatPoints, PROGRESS_PATH } from '../points/pointsApi'
 import { schoolApi } from './schoolApi'
@@ -20,6 +21,9 @@ const MEDAL: Record<number, string> = {
 export function AreaStandings({ kind, period }: { kind: 'school' | 'city'; period: 'month' | 'all' }) {
   const data = useQuery(schoolApi.standings, { kind, period })
   const reduce = useReducedMotion()
+  const identity = useLearnerIdentity()
+  // Nobody who has finished school is asked to add one
+  const ask = kind === 'city' || !(identity?.signedIn && identity.profile && identity.profile.kind !== 'student')
   if (data === undefined) {
     return (
       <div className="space-y-2">
@@ -33,7 +37,7 @@ export function AreaStandings({ kind, period }: { kind: 'school' | 'city'; perio
   const top = Math.max(1, ...data.rows.map((r) => r.points))
   return (
     <div>
-      {data.signedIn && !data.hasPlace && (
+      {data.signedIn && !data.hasPlace && ask && (
         <Link href={PROGRESS_PATH} className="mb-4 flex items-center gap-3 rounded-2xl bg-rh-ink px-4 py-3 text-sm text-white hover:bg-black">
           <Icon className="h-4 w-4 shrink-0 text-rh-lime" />
           <span className="min-w-0 flex-1">{kind === 'school' ? 'Add your school so your points count for it.' : 'Add your city so your points count for it.'}</span>

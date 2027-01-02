@@ -11,7 +11,8 @@ import { ArrowRight, CalendarDays, FileText, LogOut, Mail, Moon, Plus, ShieldChe
 import { DeleteAccountButton } from '@/components/account/DeleteAccountButton'
 import { errorMessage } from '@/components/partners/portal/shared'
 import { AI_CREDITS, amount, LEARN_PLANS, naira } from '@/lib/learn/plans'
-import { GOAL_LABEL, LEARN_GOALS } from '@/lib/learn/start'
+import { GOALS_FOR, goalNow } from '@/lib/learn/home'
+import { GOAL_LABEL } from '@/lib/learn/start'
 import { PLAN_MINUTES } from '@/lib/learn/study'
 import { TALK } from '@/lib/learn/talk'
 import { cn } from '@/lib/utils'
@@ -159,9 +160,11 @@ export function Preferences({ close }: Props) {
         <Waiting />
       ) : identity.signedIn && identity.profile ? (
         <>
-          <Choices title="What you’re here for" value={picked.goal ?? mine?.goal ?? null} options={LEARN_GOALS.map((g) => ({ value: g, label: GOAL_LABEL[g] }))} onPick={(goal) => void pick({ goal })} />
+          <Choices title="What you’re here for" value={goalNow(picked.goal ?? mine?.goal)} options={GOALS_FOR[identity.profile.kind].map((g) => ({ value: g, label: GOAL_LABEL[g] }))} onPick={(goal) => void pick({ goal })} />
+          <p className="px-1 text-sm leading-5 text-rh-ink/55">Home puts this first.</p>
+          {goalNow(picked.goal ?? mine?.goal) === 'exam' && (
           <Choices title="Time to study each day" value={picked.minutesPerDay ?? mine?.minutesPerDay ?? null} options={PLAN_MINUTES.map((m) => ({ value: m, label: `${m} min` }))} onPick={(minutesPerDay) => void pick({ minutesPerDay })} />
-          <p className="px-1 text-sm leading-5 text-rh-ink/55">These choose what Home shows first, and the time a new exam plan starts with. An exam plan you already have keeps its own time.</p>
+          )}
         </>
       ) : (
         <List>

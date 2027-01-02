@@ -17,6 +17,7 @@ import { plansApi } from '../plans/plansApi'
 import { displayFont } from '../shared'
 import { examPath } from '../exams/examApi'
 import { LinkRow } from '../platform/LinkRow'
+import { useLearnerIdentity } from '../platform/identity'
 import { learnPath } from '../platform/learnApi'
 import { Skeleton } from '../social/ui'
 import { MasteryRow } from './MasteryRow'
@@ -99,6 +100,8 @@ function Tools({ last }: { last: MySet }) {
 
 function Library({ home, sets }: { home: Home; sets: MySet[] }) {
   const plans = useQuery(plansApi.state, {})
+  const identity = useLearnerIdentity()
+  const student = !(identity?.signedIn && identity.profile && identity.profile.kind !== 'student')
   const [editing, setEditing] = useState(false)
   const [all, setAll] = useState(false)
   const withCards = home.courses.filter((c) => c.cards > 0)
@@ -106,7 +109,7 @@ function Library({ home, sets }: { home: Home; sets: MySet[] }) {
   return (
     <>
       {sets.length === 0 ? (
-        <FirstLecture className="mt-4" />
+        <FirstLecture className="mt-4" student={student} />
       ) : (
         <section className="mt-3" aria-label="Your notes">
           <AddNotes />

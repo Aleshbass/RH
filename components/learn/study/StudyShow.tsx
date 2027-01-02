@@ -11,10 +11,13 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion'
-import { Bone, CalendarDays, Check, FileText, Headphones, Layers, MessageCircle, Mic, Pause, Pencil, Play, Stethoscope, Upload, X } from '@/components/icons'
+import { Bone, CalendarDays, Camera, Check, FileText, Headphones, Layers, MessageCircle, Mic, Pause, Pencil, PhoneOff, Play, Stethoscope, Upload, X } from '@/components/icons'
 import { ANATOMY_AREAS, ANATOMY_CREDIT } from '@/lib/learn/anatomy'
 import { cn } from '@/lib/utils'
+import { Gama } from '../gama/Gama'
 import { displayFont } from '../shared'
+import { Board } from '../talk/Board'
+import type { BoardItem } from '../talk/useTalk'
 import { PASTEL, tick, type Pastel } from './play'
 import { simApi } from '../sims/simApi'
 import { studyApi } from './studyApi'
@@ -71,31 +74,133 @@ function Typed({ text, at, speed = 26 }: { text: string; at: number; speed?: num
   )
 }
 
+/** Where each file waits around the box, and how it's tilted. Percent of the stage. */
+const FILES: { icon: ComponentType<{ className?: string }>; name: string; tone: Pastel; x: number; y: number; tilt: number }[] = [
+  { icon: FileText, name: 'Lecture.pdf', tone: 'peach', x: 13, y: 17, tilt: -8 },
+  { icon: Layers, name: 'Slides', tone: 'lilac', x: 87, y: 15, tilt: 8 },
+  { icon: Camera, name: 'Photo of notes', tone: 'sky', x: 14, y: 90, tilt: 6 },
+  { icon: Mic, name: 'Class recording', tone: 'butter', x: 86, y: 90, tilt: -6 },
+  { icon: Pencil, name: 'Typed notes', tone: 'peach', x: 50, y: 92, tilt: -3 },
+]
+const MADE: { icon: ComponentType<{ className?: string }>; name: string; tone: Pastel; x: number; y: number; tilt: number }[] = [
+  { icon: Layers, name: '16 flashcards', tone: 'sky', x: 20, y: 5, tilt: -6 },
+  { icon: Pencil, name: '10 questions', tone: 'butter', x: 80, y: 4, tilt: 6 },
+  { icon: Headphones, name: 'A podcast', tone: 'lilac', x: 20, y: 89, tilt: 5 },
+  { icon: Mic, name: 'A call with Gama', tone: 'peach', x: 79, y: 90, tilt: -5 },
+]
+
+/** Files gather round the box, go in one at a time, and come back out as a study set. */
 function UploadScene() {
-  const step = useSteps([2.1, 3.6])
-  const files = [
-    { icon: FileText, name: 'Ankle sprain lecture.pdf', from: 'left' as const },
-    { icon: Mic, name: 'Recorded in class, 24 min', from: 'right' as const },
-  ]
+  const reduce = useReducedMotion()
+  const step = useSteps([1.7, 2.05, 2.4, 2.75, 3.1, 3.55, 5.1])
+  const eaten = Math.min(step, FILES.length)
+  const making = step === 6
+  const made = step >= 7
   return (
-    <div className="w-full max-w-sm space-y-3">
-      {files.map(({ icon: Icon, name, from }, i) => (
-        <In key={name} at={0.3 + i * 0.5} from={from} className={cn(SHEET, 'flex items-center gap-3 p-4')}>
-          <span className={cn('flex h-10 w-10 items-center justify-center rounded-2xl', PASTEL.sky)}>
-            <Icon className="h-4 w-4" />
-          </span>
-          <span className="min-w-0 flex-1 text-[15px] font-semibold leading-5">{name}</span>
-          <motion.span animate={{ opacity: step > 0 ? 1 : 0, scale: step > 0 ? 1 : 0.4 }}>
-            <Check className="h-4 w-4 text-[#009c0b]" />
-          </motion.span>
-        </In>
-      ))}
-      <div className="grid grid-cols-2 gap-3 pt-1">
-        {(['16 flashcards', '10 questions', 'A podcast', 'A lesson'] as const).map((t, i) => (
-          <motion.div key={t} initial={false} animate={{ opacity: step > 1 ? 1 : 0, y: step > 1 ? 0 : 20 }} transition={{ delay: i * 0.12, type: 'spring', stiffness: 260, damping: 20 }} className={cn('rounded-3xl px-4 py-5 text-[15px] font-semibold', PASTEL[(['mint', 'sky', 'butter', 'lilac'] as const)[i]], 'ring-2 ring-[#fff]')}>
-            {t}
+    <div className="relative h-[24rem] w-full max-w-md">
+      {/* Gama looks over the top of the box */}
+      <motion.div className="absolute left-1/2 top-[10%] w-36 -translate-x-1/2" animate={reduce ? undefined : { y: made ? -14 : 0 }} transition={{ type: 'spring', stiffness: 300, damping: 14 }}>
+        <Gama pose={made ? 'cheer' : making ? 'pressups' : step > 0 ? 'listen' : 'hello'} className="h-40 w-auto" />
+      </motion.div>
+      <motion.div
+        className="absolute left-1/2 top-[38%] z-10 flex h-[9.5rem] w-[15.5rem] -translate-x-1/2 flex-col items-center justify-center rounded-[2rem] bg-[#fff] p-3 text-center text-[rgb(11_19_18)] shadow-lift"
+        animate={reduce ? undefined : { scale: step > 0 && step <= 5 ? [1, 1.05, 1] : made ? [1, 1.07, 1] : 1 }}
+        transition={{ duration: 0.3 }}
+        key={step > 0 && step <= 5 ? 'taking' + step : made ? 'made' : 'box'}
+      >
+        <span className={cn('absolute inset-2.5 rounded-[1.5rem] border-2 border-dashed transition-colors duration-300', step > 0 ? 'border-[#00cd0f]' : 'border-[rgb(11_19_18)]/15')} />
+        {made ? (
+          <>
+            <motion.span initial={reduce ? false : { scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 15 }} className="flex h-11 w-11 items-center justify-center rounded-full bg-[#00cd0f]">
+              <Check className="h-5 w-5" />
+            </motion.span>
+            <span className={cn('mt-2.5 text-[22px] leading-6 tracking-tight', displayFont)}>Ankle sprains</span>
+            <span className="mt-0.5 text-sm opacity-60">Ready to study</span>
+          </>
+        ) : making ? (
+          <>
+            <span className={cn('text-[20px] leading-6 tracking-tight', displayFont)}>Making your set</span>
+            <span className="mt-4 block h-2.5 w-40 overflow-hidden rounded-full bg-[rgb(11_19_18)]/10">
+              <motion.span className="block h-full rounded-full bg-[#00cd0f]" initial={{ width: '6%' }} animate={{ width: '100%' }} transition={{ duration: 1.4, ease: [0.4, 0, 0.3, 1] }} />
+            </span>
+          </>
+        ) : (
+          <>
+            <Upload className="h-7 w-7" />
+            <span className={cn('mt-2.5 text-[22px] leading-6 tracking-tight', displayFont)}>{eaten ? `${eaten} added` : 'Drop it here'}</span>
+            <span className="mt-0.5 text-sm opacity-60">Whatever your lecturer gave you</span>
+          </>
+        )}
+      </motion.div>
+      {!reduce &&
+        FILES.map((f, i) => (
+          <motion.div
+            key={f.name}
+            className={cn('absolute z-20 -ml-12 -mt-11 flex h-[5.5rem] w-24 flex-col justify-between rounded-2xl p-3 shadow-lift ring-2 ring-[#fff]', PASTEL[f.tone])}
+            initial={{ left: `${f.x}%`, top: `${f.y + 14}%`, opacity: 0, scale: 0.5, rotate: 0 }}
+            animate={eaten > i ? { left: '50%', top: '57%', opacity: [1, 1, 0], scale: [1, 0.55, 0.15], rotate: f.tilt * 5 } : { left: `${f.x}%`, top: `${f.y}%`, opacity: 1, scale: 1, rotate: f.tilt }}
+            transition={eaten > i ? { duration: 0.42, ease: [0.5, 0, 0.75, 0.4] } : { type: 'spring', stiffness: 220, damping: 17, delay: 0.15 + i * 0.12 }}
+          >
+            <f.icon className="h-5 w-5" />
+            <span className="text-[13px] font-semibold leading-4">{f.name}</span>
           </motion.div>
         ))}
+      {made &&
+        MADE.map((m, i) => (
+          <motion.div
+            key={m.name}
+            className={cn('absolute z-20 flex items-center gap-2 whitespace-nowrap rounded-full py-2 pl-2.5 pr-4 text-[15px] font-semibold shadow-lift ring-2 ring-[#fff]', PASTEL[m.tone])}
+            style={{ x: '-50%', y: '-50%' }}
+            initial={reduce ? false : { left: '50%', top: '57%', scale: 0.2, opacity: 0, rotate: 0 }}
+            animate={{ left: `${m.x}%`, top: `${m.y}%`, scale: 1, opacity: 1, rotate: m.tilt }}
+            transition={{ type: 'spring', stiffness: 260, damping: 16, delay: reduce ? 0 : 0.12 + i * 0.09 }}
+          >
+            <m.icon className="h-4 w-4" /> {m.name}
+          </motion.div>
+        ))}
+    </div>
+  )
+}
+
+const CALL: BoardItem[] = [{ id: 1, kind: 'notes', heading: 'Ankle sprains', points: ['ATFL goes first', 'Foot down and rolled in', 'Check the bones first'] }]
+
+/** A call with Gama: the real board writing as Gama talks, and a question asked out loud. */
+function TalkScene() {
+  const reduce = useReducedMotion()
+  const step = useSteps([3.6, 5.4])
+  return (
+    <div className="relative w-full max-w-md">
+      <div className="rounded-[2rem] bg-white p-2 shadow-lift">
+        <Board items={CALL} onPick={() => undefined} className="h-[11.5rem]" />
+        <div className="flex items-center gap-3 rounded-[1.5rem] learn-fixed-dark bg-[rgb(11_19_18)] py-2 pl-4 pr-2 text-[#fff]">
+          <span className="flex h-6 items-center gap-1" aria-hidden>
+            {[0.5, 0.9, 0.6, 1, 0.45].map((h, i) => (
+              <motion.span key={i} className="w-1 rounded-full bg-[#00cd0f]" style={{ height: '100%' }} initial={{ scaleY: 0.3 }} animate={reduce ? { scaleY: h } : { scaleY: [0.25, h, 0.25] }} transition={reduce ? undefined : { duration: 0.7 + i * 0.09, repeat: Infinity, delay: i * 0.07 }} />
+            ))}
+          </span>
+          <span className="flex-1 text-[15px] font-semibold">{step === 1 ? 'Listening to you' : 'Gama is talking'}</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#fff]/10">
+            <Mic className="h-4 w-4" />
+          </span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-red-600">
+            <PhoneOff className="h-4 w-4" />
+          </span>
+        </div>
+      </div>
+      <div className="mt-2 flex items-end gap-2">
+        <Gama pose={step === 1 ? 'listen' : 'talk'} className="-mb-6 h-36 w-auto shrink-0" />
+        <div className="min-h-[7.5rem] flex-1 space-y-2">
+          {step >= 1 && (
+            <In at={0} from="right" className="learn-fixed-dark ml-6 rounded-3xl rounded-br-lg bg-[rgb(11_19_18)] px-4 py-3 text-[15px] leading-5 text-[#fff]">
+              Wait, why that one first?
+            </In>
+          )}
+          {step >= 2 && (
+            <In at={0} from="left" className={cn(SHEET, 'rounded-bl-lg px-4 py-3 text-[15px] leading-5')}>
+              It’s the weakest of the three.
+            </In>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -284,7 +389,8 @@ function PlanScene() {
 }
 
 const SCENES: Scene[] = [
-  { id: 'upload', label: 'Upload', icon: Upload, tone: 'mint', title: 'Drop in your lecture', sub: 'Slides, a photo of your notes, or a recording of the class.', ms: 6000, Show: UploadScene },
+  { id: 'upload', label: 'Upload', icon: Upload, tone: 'mint', title: 'Drop in your lecture', sub: 'Slides, a photo of your notes, or a recording of the class.', ms: 8200, Show: UploadScene },
+  { id: 'talk', label: 'Talk to Gama', icon: Mic, tone: 'lilac', title: 'A tutor you can talk to', sub: 'Gama explains your notes out loud and writes on the board. Interrupt any time.', ms: 8500, Show: TalkScene },
   { id: 'body', label: '3D body', icon: Bone, tone: 'sky', title: 'Turn the body, peel it back', sub: 'Then find each part, and work out what’s wrong with a patient.', ms: 6500, Show: BodyScene },
   { id: 'sim', label: 'Simulation', icon: Stethoscope, tone: 'butter', title: 'Meet your first patient', sub: 'Talk to them, examine them and choose their exercises. It’s safe to make mistakes here.', ms: 7500, Show: SimScene },
   { id: 'cards', label: 'Flashcards', icon: Layers, tone: 'sky', title: 'Flip, swipe, remember', sub: 'The ones you miss come back sooner.', ms: 6000, Show: CardsScene },

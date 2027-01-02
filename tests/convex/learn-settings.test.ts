@@ -12,6 +12,8 @@ it("changes what Home shows first, and nothing else about them", async () => {
   const ada = t.withIdentity({ subject: "ada", email: "ada@example.com", emailVerified: true });
   await expect(ada.mutation(save, { goal: "exam" })).rejects.toThrow("Tell us about you first");
   await ada.mutation(makeFunctionReference<"mutation", any, any>("learn:saveLearnerProfile"), { kind: "student", school: "UNILAG", studentLevel: "300 level", goal: "exam", minutesPerDay: 45 });
+  await ada.mutation(save, { goal: "msk" });
+  expect(await ada.query(mine, {})).toMatchObject({ goal: "msk" });
   await ada.mutation(save, { goal: "patients" });
   expect(await ada.query(mine, {})).toMatchObject({ goal: "patients", minutesPerDay: 45 });
   await ada.mutation(save, { minutesPerDay: 15 });

@@ -31,7 +31,7 @@ export const mine = query({
 
 export const saveAims = mutation({
   args: {
-    goal: v.optional(v.union(v.literal("exam"), v.literal("lectures"), v.literal("patients"), v.literal("certificate"))),
+    goal: v.optional(v.union(v.literal("exam"), v.literal("lectures"), v.literal("patients"), v.literal("course"), v.literal("msk"), v.literal("certificate"))),
     minutesPerDay: v.optional(v.number()),
   },
   handler: async (ctx, args) => {

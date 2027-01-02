@@ -12,6 +12,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
 import { ArrowRight, BadgeCheck, Loader2, MapPin, School as SchoolIcon, X } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { useLearnerIdentity } from '../platform/identity'
 import { fieldClass, pillInk } from '../shared'
 import { errorText } from '../social/socialApi'
 import { COUNTRIES, schoolApi, schoolPath, type SchoolHit } from './schoolApi'
@@ -54,6 +55,7 @@ function SchoolSearch({ onPick }: { onPick: (pick: { id?: SchoolHit['id']; name:
 
 export function PlaceCard() {
   const place = useQuery(schoolApi.myPlace, {})
+  const identity = useLearnerIdentity()
   const save = useMutation(schoolApi.setMyPlace)
   const [editing, setEditing] = useState(false)
   const [city, setCity] = useState('')
@@ -65,7 +67,9 @@ export function PlaceCard() {
       setCountry(place.country ?? 'NG')
     }
   }, [place])
-  if (!place) return null
+  if (!place || !identity?.signedIn) return null
+  // Someone who has finished school isn't asked for one (owner 2027-01-02); one they added stays theirs to remove
+  const school = !identity.profile || identity.profile.kind === 'student' || Boolean(place.school)
 
   const run = async (args: Parameters<typeof save>[0], done: string) => {
     setBusy(true)
@@ -83,8 +87,8 @@ export function PlaceCard() {
     <section className="mt-8 rounded-3xl border border-rh-ink/[0.07] bg-white p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-rh-ink">Your school and city</h2>
-          <p className="mt-0.5 text-sm text-rh-ink/55">Your points also count for both on the Schools and Cities leaderboards.</p>
+          <h2 className="text-lg font-semibold text-rh-ink">{school ? 'Your school and city' : 'Your city'}</h2>
+          <p className="mt-0.5 text-sm text-rh-ink/55">{school ? 'Your points also count for both on the Schools and Cities leaderboards.' : 'Your points also count for your city on the Cities leaderboard.'}</p>
         </div>
         {!editing && (
           <button type="button" onClick={() => setEditing(true)} className="shrink-0 text-sm font-semibold text-rh-ink underline-offset-4 hover:underline">
@@ -94,11 +98,11 @@ export function PlaceCard() {
       </div>
       {!editing ? (
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-rh-cream px-3 py-1.5 text-rh-ink">
+          {school && <span className="inline-flex items-center gap-1.5 rounded-full bg-rh-cream px-3 py-1.5 text-rh-ink">
             <SchoolIcon className="h-3.5 w-3.5" />
             {place.school ? place.school.name : (place.schoolText ?? 'No school yet')}
             {place.school?.verified && <BadgeCheck className="h-3.5 w-3.5 text-rh-success-ink" />}
-          </span>
+          </span>}
           <span className="inline-flex items-center gap-1.5 rounded-full bg-rh-cream px-3 py-1.5 text-rh-ink">
             <MapPin className="h-3.5 w-3.5" />
             {place.city ? `${place.city}, ${COUNTRIES.find((c) => c.code === place.country)?.name ?? place.country}` : 'No city yet'}
@@ -106,7 +110,7 @@ export function PlaceCard() {
         </div>
       ) : (
         <div className="mt-4 space-y-4">
-          <div>
+          {school && <div>
             <p className="text-sm font-semibold text-rh-ink">School</p>
             {place.school ? (
               <p className="mt-2 flex items-center gap-2 text-sm text-rh-ink">
@@ -120,7 +124,7 @@ export function PlaceCard() {
                 <SchoolSearch onPick={(p) => void run(p.id ? { schoolId: p.id } : { newSchool: p.name }, 'School saved')} />
               </div>
             )}
-          </div>
+          </div>}
           <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
             <label className="block">
               <span className="text-sm font-semibold text-rh-ink">City</span>

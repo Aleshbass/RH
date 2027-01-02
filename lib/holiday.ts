@@ -8,3 +8,9 @@ export function isChristmasSeason(now: number = Date.now()): boolean {
   const day = lagos.getUTCDate();
   return (month === 12 && day >= 15) || (month === 1 && day === 1);
 }
+
+/** Confetti when people sign in, 1 to 15 January every year, Lagos time (components/common/NewYearHello.tsx). */
+export function isNewYearSeason(now: number = Date.now()): boolean {
+  const lagos = new Date(now + 60 * 60 * 1000);
+  return lagos.getUTCMonth() === 0 && lagos.getUTCDate() <= 15;
+}

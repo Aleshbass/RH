@@ -6,9 +6,10 @@
 import { LEARNER_KINDS, STUDENT_LEVELS, type LearnerKind } from './catalog'
 import { addDays, daysBetween, isDay, PLAN_MAX_DAYS, PLAN_MINUTES } from './study'
 
-export const LEARN_GOALS = ['exam', 'lectures', 'patients', 'certificate'] as const
+/** 'certificate' is no longer offered: it's 'course' now (lib/learn/home.ts goalNow) */
+export const LEARN_GOALS = ['exam', 'lectures', 'patients', 'course', 'msk', 'certificate'] as const
 export type LearnGoal = (typeof LEARN_GOALS)[number]
-export const GOAL_LABEL: Record<LearnGoal, string> = { exam: 'Pass an exam', lectures: 'Understand my lectures', patients: 'Practise on patients', certificate: 'Earn a certificate' }
+export const GOAL_LABEL: Record<LearnGoal, string> = { exam: 'Pass an exam', lectures: 'Understand my lectures', patients: 'Practise on patients', course: 'Take a course', msk: 'MSK Specialist Program', certificate: 'Take a course' }
 
 export type StartDraft = {
   who?: LearnerKind
@@ -23,16 +24,18 @@ export type StartDraft = {
 }
 export type StartStep = 'who' | 'work' | 'goal' | 'exam' | 'minutes' | 'school' | 'proof' | 'ready'
 
-/** The screens this person sees, in order. */
+/** The screens this person sees, in order. Time each day only shapes an exam plan, so only that asks for it. */
 export function startSteps(d: StartDraft): StartStep[] {
+  const studying = !d.goal || d.goal === 'exam' || d.goal === 'lectures'
   return [
     'who',
     ...(d.who === 'other' ? (['work'] as const) : []),
     'goal',
     ...(d.goal === 'exam' ? (['exam'] as const) : []),
-    'minutes',
+    ...(d.goal === 'exam' && d.exam !== 'none' ? (['minutes'] as const) : []),
     ...(!d.who || d.who === 'student' ? (['school'] as const) : []),
-    'proof',
+    // What a tutor does for studying notes: nothing to do with a patient or a course
+    ...(studying ? (['proof'] as const) : []),
     'ready',
   ]
 }
@@ -84,13 +87,21 @@ export function examDateOk(day: string, today: string) {
   return days >= 1 && days <= PLAN_MAX_DAYS
 }
 
-export type WeekRow = { day: string; kind: 'add' | 'cards' | 'test' | 'podcast' | 'patient' | 'course' | 'exam'; text: string }
+export type WeekRow = { day: string; kind: 'add' | 'cards' | 'test' | 'podcast' | 'patient' | 'course' | 'body' | 'ask' | 'exam'; text: string }
 
 /** The first few days, from what they told us. Only things Learn has; `patients` = simulated patients are open. */
 export function firstWeek(d: StartDraft, today: string, patients: boolean): WeekRow[] {
   const on = (i: number) => addDays(today, i)
   const patient = (i: number): WeekRow[] => (patients ? [{ day: on(i), kind: 'patient', text: 'Treat a simulated patient' }] : [])
-  if (d.goal === 'certificate')
+  const ask = (i: number): WeekRow => ({ day: on(i), kind: 'ask', text: 'Ask the community about a hard case' })
+  if (d.goal === 'msk')
+    return [
+      { day: on(0), kind: 'course', text: 'See what the MSK program covers' },
+      ...patient(1),
+      { day: on(2), kind: 'body', text: 'Find what’s wrong on the 3D body' },
+      ask(3),
+    ]
+  if (d.goal === 'certificate' || d.goal === 'course')
     return [
       { day: on(0), kind: 'course', text: 'Pick a course and watch lesson one' },
       { day: on(1), kind: 'cards', text: 'Flashcards from the lesson' },
@@ -98,14 +109,16 @@ export function firstWeek(d: StartDraft, today: string, patients: boolean): Week
       ...patient(3),
     ]
   if (d.goal === 'patients' && patients)
-    return [
+    return d.who === 'physio'
+      ? [...patient(0), { day: on(1), kind: 'body', text: 'Find what’s wrong on the 3D body' }, { day: on(2), kind: 'patient', text: 'Treat the next patient' }, ask(3)]
+      : [
       ...patient(0),
       { day: on(1), kind: 'add', text: 'Add the lecture on that condition' },
       { day: on(2), kind: 'cards', text: 'Go over its flashcards' },
       { day: on(3), kind: 'patient', text: 'Treat the next patient' },
     ]
   const rows: WeekRow[] = [
-    { day: on(0), kind: 'add', text: 'Add a lecture, get your flashcards' },
+    { day: on(0), kind: 'add', text: d.who === 'student' || !d.who ? 'Add a lecture, get your flashcards' : 'Add your notes, get your flashcards' },
     { day: on(1), kind: 'cards', text: 'Go over the ones you missed' },
     { day: on(2), kind: 'test', text: 'Test yourself on it' },
     ...patient(3),

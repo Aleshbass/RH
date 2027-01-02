@@ -37,6 +37,8 @@ export type CatalogItem = {
   isLive: boolean
   isFree: boolean
   isEnrolled: boolean
+  /** It can be started today: not a closed program, or a course that only comes with it */
+  canStart: boolean
 }
 
 const MSK_SUMMARY =
@@ -68,6 +70,7 @@ export function programItem(cohort: PublicCohort | null): CatalogItem {
     isLive: true,
     isFree: false,
     isEnrolled: false,
+    canStart: open,
   }
 }
 
@@ -99,6 +102,7 @@ export function videoItem(offer: CourseOffer): CatalogItem {
     isLive: false,
     isFree: offer.access === 'free',
     isEnrolled: enrolled,
+    canStart: enrolled || offer.access !== 'msk',
   }
 }
 
