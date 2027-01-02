@@ -125,11 +125,13 @@ export function SimLobby() {
         </p>
       </div>
 
+      {/* One place to start, then the rest, so nobody has to guess which to tap */}
       <JourneyCard id="ankle-sprain" className="mt-8 max-w-4xl" />
-      <LinkRow href={ANATOMY_PATH} icon={Bone} title="Shorter patients, on the 3D body" sub="Find the sore part, test it, plan the care" className="mt-3 max-w-4xl" />
-      <CaseOfWeekCard className="mt-8" />
+      <h2 className={cn('mt-10 text-[26px] leading-8 tracking-tight text-rh-ink', displayFont)}>More patients</h2>
+      <LinkRow href={ANATOMY_PATH} icon={Bone} title="Short ones, on the 3D body" sub="Find the sore part, test it, plan the care" className="mt-4 max-w-4xl" />
+      <CaseOfWeekCard className="mt-4" />
 
-      <div className="mt-10">
+      <div className="mt-4">
         {data === undefined ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((i) => (

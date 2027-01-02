@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 import { StudyHome } from '@/components/learn/study/StudyHome'
 
 export const metadata: Metadata = {
-  title: 'Study',
+  title: 'My notes',
   description: 'Your notes, and every way to study them.',
   robots: { index: false, follow: false },
 }

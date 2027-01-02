@@ -15,7 +15,6 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import {
-  ArrowRight,
   Check,
   ChevronDown,
   Eye,
@@ -30,11 +29,12 @@ import {
   XCircle,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { displayFont, pillInk, pillLime, pillOutline } from '../../shared'
+import { displayFont, pillOutline } from '../../shared'
 import { attemptPath, DISCLAIMER, errorText, noteServerTime, simApi, SIMULATIONS_PATH, type ConsultDebriefView, type SimDebriefView } from '../simApi'
 import { unlockSimAudio } from '../simAudio'
 import { OUTCOME_TONE, PlayerFrame } from '../v2/parts'
 import { ShareReplayCard } from '../replay/ShareReplay'
+import { NextCase } from '../NextCase'
 import { InterestCard } from '../InterestCard'
 import { doseText, simExercise } from './simLibrary'
 import { FollowUpCard, FollowUpWeek } from './FollowUpWeek'
@@ -682,15 +682,13 @@ export function ConsultDebrief({ data }: { data: SimDebriefView }) {
           <ShareReplayCard attemptId={data.attemptId} slug={c.slug} pct={scores.overall} title={c.title} />
           {!data.preview && <InterestCard slug={c.slug} interested={data.interested} />}
           <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-            <button type="button" onClick={() => void again('consult')} disabled={Boolean(busy)} className={cn(pillLime, 'h-12 flex-1 px-6 text-[15px]')}>
+            <NextCase slug={c.slug} className="flex-1" />
+            <button type="button" onClick={() => void again('consult')} disabled={Boolean(busy)} className={cn(pillOutline, 'h-12 px-5 text-sm')}>
               {busy === 'consult' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Talk to {first} again
             </button>
             <button type="button" onClick={() => void again('classic')} disabled={Boolean(busy)} className={cn(pillOutline, 'h-12 px-5 text-sm')}>
               {busy === 'classic' ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Play with taps
             </button>
-            <Link href={SIMULATIONS_PATH} className={cn(pillInk, 'h-12 px-5 text-sm')}>
-              All cases <ArrowRight className="h-4 w-4" />
-            </Link>
           </div>
           <p className="px-1 pb-6 pt-2 text-[11px] leading-4 text-rh-ink/45">{DISCLAIMER} The patient is played by AI and can make mistakes.</p>
         </div>

@@ -2,7 +2,7 @@
 
 /**
  * The bar at the bottom of Learn's main pages on phones and tablets, for signed-in members: the same
- * five places, in the same order, wherever they are. Not on pages that fill the screen or have a bar
+ * five places, in the same order, wherever they are (named by what's in them: owner, 2 Jan 2027). Not on pages that fill the screen or have a bar
  * of their own (a study set, an exam, a post, a Space).
  */
 
@@ -21,7 +21,7 @@ export type Place = { href: string; label: string; icon: ComponentType<{ classNa
 /** Learn's main places, in order: the phone bar and the computer menu */
 export const PLACES: Place[] = [
   { href: learnPath(), label: 'Home', icon: House },
-  { href: STUDY_PATH, label: 'Study', icon: Layers },
+  { href: STUDY_PATH, label: 'My notes', icon: Layers },
   { href: SIMULATIONS_PATH, label: 'Patients', icon: Stethoscope },
   { href: learnPath('/courses'), label: 'Courses', icon: GraduationCap },
   { href: COMMUNITY_PATH, label: 'Community', icon: MessageCircle },
@@ -32,6 +32,8 @@ const plain = (path: string) => path.split('?')[0].replace(/^\/learn(?=\/|$)/, '
 export function isAt(pathname: string, href: string): boolean {
   const at = plain(pathname)
   const to = plain(href)
+  // Live Spaces are part of the community
+  if (to === '/community' && (at === '/spaces' || at.startsWith('/spaces/'))) return true
   return at === to || (to !== '/' && at.startsWith(`${to}/`))
 }
 const PAGES = new Set(['/', '/study', '/simulations', '/courses', '/courses/my', '/community', '/spaces', '/progress', '/plans'])

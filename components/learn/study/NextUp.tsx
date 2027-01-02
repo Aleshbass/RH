@@ -15,6 +15,7 @@ import { examApi, examPath } from '../exams/examApi'
 import { pillLime } from '../shared'
 import { SIMULATIONS_PATH } from '../sims/simApi'
 import { learnPath } from '../platform/learnApi'
+import { NextPatient } from './NextPatient'
 import type { Pastel } from './play'
 import { cardsPath, setPath, studyApi } from './studyApi'
 
@@ -48,12 +49,13 @@ export function useOpenTask(setId?: string | null) {
 
 export const nextTask = (tasks: readonly PlanTask[]) => tasks.find((t) => t.done < t.target) ?? null
 
-/** After finishing something: straight on to the next task, or the day is done. */
+/** After finishing something: straight on to the next task, or the day is done. With no exam plan, a patient. */
 export function NextUp() {
   const home = useQuery(studyApi.home, {})
   const plan = home?.plan
   const { open, busy } = useOpenTask(plan?.setId)
-  if (!plan || plan.daysLeft < 0 || plan.tasks.length === 0) return null
+  if (!home) return null
+  if (!plan || plan.daysLeft < 0 || plan.tasks.length === 0) return <NextPatient />
   const next = nextTask(plan.tasks)
   if (!next) {
     return (

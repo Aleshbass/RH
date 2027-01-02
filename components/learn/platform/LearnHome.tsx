@@ -67,6 +67,7 @@ function Hero() {
   return (
     <section className="bg-learn-page px-4 pb-2 pt-10 sm:px-6 sm:pt-16">
       <div className="mx-auto max-w-4xl text-center">
+        <p className="mx-auto mb-4 max-w-sm text-balance text-[17px] font-semibold leading-6 text-rh-ink sm:max-w-none sm:text-lg">Rehabify Learn is the study app for physiotherapy students and physios.</p>
         <h1 className={cn('mx-auto max-w-3xl text-[9.4vw] leading-[1.05] tracking-tight text-rh-ink sm:text-[60px] lg:text-[68px]', displayFont)}>
           <span className="block">Study physiotherapy.</span> Then{' '}
           <span className="relative inline-block">
@@ -84,6 +85,7 @@ function Hero() {
             Try an example
           </Link>
         </div>
+        <p className="mt-4 text-[15px] text-rh-ink/65">Free to start. No card needed.</p>
       </div>
     </section>
   )

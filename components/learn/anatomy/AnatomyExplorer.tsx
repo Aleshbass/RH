@@ -61,7 +61,7 @@ export function AnatomyExplorer() {
         <p className="mt-2 text-[15px] leading-6 text-rh-ink/60">Our clinical lead is checking every structure before it opens.</p>
         {state.signedIn ? (
           <Link href={STUDY_PATH} className={cn(pillInk, 'mt-6 h-12 px-6')}>
-            Go to Study
+            Go to my notes
           </Link>
         ) : (
           <div className="mt-6">

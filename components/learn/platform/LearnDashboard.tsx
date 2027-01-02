@@ -12,13 +12,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, CalendarDays, Crown, Flame, GraduationCap, HeartPulse, Layers, MessageSquare, Radio, Stethoscope, Users } from '@/components/icons'
+import { ArrowRight, Bone, CalendarDays, Crown, Flame, GraduationCap, HeartPulse, Layers, MessageSquare, Radio, Stethoscope, Users } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { groupTone, joinableGroupsRef } from '@/lib/learnAdminsApi'
 import { Gama, type GamaPose } from '../gama/Gama'
-import { goalNow, homeFor, type HomeLead, type HomePart } from '@/lib/learn/home'
+import { firstDayFor, goalNow, homeFor, type HomeLead, type HomePart, type TryThis } from '@/lib/learn/home'
 import { journeyById, journeySteps } from '@/lib/learn/journey'
 import type { LearnGoal } from '@/lib/learn/start'
+import { JourneyCard } from '../journey/JourneyPage'
 import { journeyApi, journeyPath } from '../journey/journeyApi'
 import { displayFont, usePublicCohort, type PublicCohort } from '../shared'
 import { CoverImage, useCatalog, type CatalogItem } from './catalog'
@@ -85,6 +86,7 @@ function NextStep({ title, sub, button, href, tone = 'mint', pose = 'point' }: {
 }
 
 const LATER = 'rehabify:learn-notes-later'
+const ALL = 'rehabify:learn-home-all'
 
 /** What they came for, as one thing to do. Notes are only asked for when notes are what they chose. */
 function Now({ home, sets, mine, lead, cohortOpen, mskMember, student, asked, onDate, onLater }: { home: Home; sets: MySet[]; mine: CatalogItem[]; lead: HomeLead; cohortOpen: boolean; mskMember: boolean; student: boolean; asked: boolean; onDate: () => void; onLater: () => void }) {
@@ -95,7 +97,8 @@ function Now({ home, sets, mine, lead, cohortOpen, mskMember, student, asked, on
     const steps = view ? journeySteps({ toured: view.toured, solved: view.solved, stage: view.stage, followed: Boolean(view.follow?.done) }) : []
     const done = steps.filter((s) => s.done).length
     if (j && done > 0 && done < steps.length) return <NextStep title={j.title} sub={`${done} of ${steps.length} steps done`} button="Carry on" href={journeyPath(j.id)} tone="sky" pose="cheer" />
-    return <NextStep title={done ? 'Treat your next patient' : 'Meet your first patient'} sub="Ask, examine, decide. Then see how an expert does it." button="Choose a patient" href={SIMULATIONS_PATH} tone="sky" pose="hello" />
+    if (j && view && !done) return <NextStep title={`Meet ${j.first}, your first patient`} sub={j.line} button={`Start with ${j.first}`} href={journeyPath(j.id)} tone="sky" pose="hello" />
+    return <NextStep title="Treat your next patient" sub="Ask, examine, decide. Then see how an expert does it." button="Choose a patient" href={SIMULATIONS_PATH} tone="sky" pose="hello" />
   }
   if (lead === 'msk') {
     if (mskMember) return <NextStep title="Your MSK program" sub="Classes, recordings and your assessment." button="Open it" href={MY_LEARNING_PATH} tone="lilac" pose="study" />
@@ -130,6 +133,33 @@ function HereFor({ goal }: { goal: LearnGoal }) {
 }
 const HERE_TO: Record<LearnGoal, string> = { exam: 'pass an exam', lectures: 'understand lectures', patients: 'practise on patients', course: 'take a course', certificate: 'take a course', msk: 'join the MSK program' }
 
+// ── Day one ───────────────────────────────────────────────────────────────────
+
+const TRY: Record<TryThis, { href: string; icon: typeof Layers; title: string; sub: string }> = {
+  patient: { href: SIMULATIONS_PATH, icon: Stethoscope, title: 'Treat a patient', sub: 'Ask, examine, then decide' },
+  body: { href: ANATOMY_PATH, icon: Bone, title: 'Turn the body in 3D', sub: 'Tap a muscle or a bone to learn it' },
+  notes: { href: STUDY_PATH, icon: Layers, title: 'Add your notes', sub: 'Get flashcards, a test and a podcast' },
+  courses: { href: learnPath('/courses'), icon: GraduationCap, title: 'Look at the courses', sub: 'Finish one and get a certificate' },
+  community: { href: COMMUNITY_PATH, icon: MessageSquare, title: 'Say hello', sub: 'Ask other students and physios anything' },
+}
+
+/** Three small things and no more: the rest of Home comes in once something's been done. */
+function FirstDay({ things, onAll }: { things: readonly TryThis[]; onAll: () => void }) {
+  return (
+    <section className="mt-9">
+      <h2 className={cn('text-[26px] leading-8 tracking-tight text-rh-ink', displayFont)}>Then try these</h2>
+      <div className="mt-4 space-y-2.5">
+        {things.map((t) => (
+          <LinkRow key={t} {...TRY[t]} />
+        ))}
+      </div>
+      <button type="button" onClick={onAll} className="mt-3 h-11 text-[15px] font-semibold text-rh-ink/65 underline underline-offset-4 hover:text-rh-ink">
+        Show me everything
+      </button>
+    </section>
+  )
+}
+
 // ── Treat a patient ───────────────────────────────────────────────────────────
 
 function CaseOfWeekRow() {
@@ -138,53 +168,32 @@ function CaseOfWeekRow() {
   return <LinkRow href={learnPath(`/simulations/${week.slug}`)} icon={HeartPulse} title={week.title} sub={week.board.me ? `Case of the week. You got ${week.board.me.score}%` : 'Case of the week'} className="mt-2.5" />
 }
 
-/** Two doors side by side: a patient to follow, and the body. */
-function Door({ href, image, title, sub, done }: { href: string; image: ReactNode; title: string; sub: string; done?: { n: number; of: number } }) {
+/**
+ * One patient to start with, then the rest. The 3D body used to sit beside it, equally big, and people
+ * didn't know which to tap (owner, 2 Jan 2027): it's its own section now. `onTop`: the card above is already this patient.
+ */
+function Patients({ onTop }: { onTop: boolean }) {
   return (
-    <Link href={href} className="group flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.75rem] learn-fixed-dark bg-[#0b1312] text-[#fff] transition active:scale-[0.98]">
-      <span className="relative block h-32 overflow-hidden sm:h-44">{image}</span>
-      <span className="flex flex-1 flex-col p-4">
-        <span className={cn('block text-[20px] leading-6 tracking-tight sm:text-[24px] sm:leading-7', displayFont)}>{title}</span>
-        <span className="mt-1 block text-sm leading-5 text-[#fff]/65">{sub}</span>
-        {done && (
-          <span className="mt-auto flex w-full gap-1 pt-3" role="img" aria-label={`${done.n} of ${done.of} steps done`}>
-            {Array.from({ length: done.of }, (_, i) => (
-              <span key={i} className={cn('h-1.5 flex-1 rounded-full', i < done.n ? 'bg-[#00cd0f]' : 'bg-[#fff]/20')} />
-            ))}
-          </span>
-        )}
-      </span>
-    </Link>
+    <Section title={onTop ? 'More patients' : 'Treat a patient'} href={SIMULATIONS_PATH}>
+      {!onTop && <JourneyCard id="ankle-sprain" />}
+      <CaseOfWeekRow />
+      <LinkRow href={SIMULATIONS_PATH} icon={Stethoscope} title={onTop ? 'See everyone' : 'More patients'} sub="Ask, examine, decide" className="mt-2.5" />
+    </Section>
   )
 }
 
-function Patients({ anatomy }: { anatomy: boolean }) {
-  const j = journeyById('ankle-sprain')
-  const view = useQuery(journeyApi.get, j ? { id: j.id } : 'skip')
-  const steps = view ? journeySteps({ toured: view.toured, solved: view.solved, stage: view.stage, followed: Boolean(view.follow?.done) }) : null
+function Body3D() {
   return (
-    <Section title="Treat a patient" href={SIMULATIONS_PATH}>
-      <div className="flex gap-2.5">
-        {anatomy && j && steps && (
-          <Door
-            href={journeyPath(j.id)}
-            image={<Image src={j.cover} alt={j.coverAlt} fill sizes="(min-width: 1024px) 320px, 50vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
-            title={j.title}
-            sub={steps.every((s) => s.done) ? 'See how you did' : steps.some((s) => s.done) ? 'Carry on' : 'Five short steps'}
-            done={{ n: steps.filter((s) => s.done).length, of: steps.length }}
-          />
-        )}
-        {anatomy && (
-          <Door
-            href={ANATOMY_PATH}
-            image={<Image src="/learn/body/all.webp" alt="" width={640} height={1600} className="absolute left-1/2 top-3 h-[300%] w-auto max-w-none -translate-x-1/2" />}
-            title="The body, in 3D"
-            sub="Learn the parts, then find what’s wrong"
-          />
-        )}
-      </div>
-      <CaseOfWeekRow />
-      <LinkRow href={SIMULATIONS_PATH} icon={Stethoscope} title="Talk to a patient" sub="Ask, examine, decide" className="mt-2.5" />
+    <Section title="Learn the body">
+      <Link href={ANATOMY_PATH} className="group relative flex min-h-44 overflow-hidden rounded-[2.25rem] learn-fixed-dark bg-[#0b1312] p-6 text-[#fff] transition active:scale-[0.99]">
+        <Image src="/learn/body/all.webp" alt="" width={640} height={1600} className="pointer-events-none absolute right-0 top-4 h-[250%] w-auto max-w-none transition-transform duration-700 ease-out group-hover:-translate-y-4 sm:right-6" />
+        <span className="relative flex max-w-[58%] flex-col items-start justify-between">
+          <span className="text-[16px] leading-6 text-[#fff]/75">Muscles, bones, ligaments and nerves, in 3D.</span>
+          <span className="mt-5 inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full bg-[#fff] px-5 text-[15px] font-semibold text-[#0b1312]">
+            Open 3D body <ArrowRight className="h-4 w-4" />
+          </span>
+        </span>
+      </Link>
     </Section>
   )
 }
@@ -362,8 +371,10 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
   const [editing, setEditing] = useState(false)
   // "Not now" on adding notes: this browser stops putting it first
   const [later, setLater] = useState(false)
+  const [showAll, setShowAll] = useState(false)
   useEffect(() => {
     try {
+      setShowAll(Boolean(localStorage.getItem(ALL)))
       setLater(Boolean(localStorage.getItem(LATER)))
     } catch {
       // Not available: it's asked again next time
@@ -381,6 +392,7 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
   const chosen = homeFor(kind, goal)
   const { lead, order } = chosen.lead === 'notes' && nothingYet && later ? homeFor(kind, 'patients') : chosen
   const notesFirst = lead === 'notes'
+  const dayOne = !showAll && !home.started && nothingYet && mine.length === 0
   const waiting = home.due + sets.reduce((n, s) => n + s.due, 0)
 
   const parts: Record<HomePart, ReactNode> = {
@@ -402,7 +414,12 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
         )}
       </div>
     ),
-    patients: <Patients key="patients" anatomy={Boolean(home.anatomy)} />,
+    patients: (
+      <div key="patients">
+        <Patients onTop={lead === 'patients' && !asked} />
+        {home.anatomy && <Body3D />}
+      </div>
+    ),
     courses: (
       <Section key="courses" title={mine.length ? 'Your courses' : 'Courses'} href={learnPath(mine.length ? '/courses/my' : '/courses')}>
         {courses.length === 0 ? (
@@ -424,7 +441,7 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6 sm:pt-12">
+    <main className={cn('mx-auto w-full px-4 pb-20 pt-6 sm:px-6 sm:pt-12', dayOne ? 'max-w-3xl' : 'max-w-6xl')}>
       <div className="flex items-center justify-between gap-4">
         <h1 className={cn('min-w-0 text-[30px] leading-[1.1] tracking-tight text-rh-ink [overflow-wrap:anywhere] sm:text-[44px]', displayFont)}>
           {greeting()}
@@ -437,7 +454,7 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
         )}
       </div>
       {goal && !asked && <HereFor goal={goal} />}
-      <div className="lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10">
+      <div className={cn(!dayOne && 'lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10')}>
         <div className="min-w-0">
           <LiveSpaceStrip />
           <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="mt-4">
@@ -465,9 +482,23 @@ export function LearnDashboard({ initialCohort }: { initialCohort?: PublicCohort
             <LinkRow onClick={() => setEditing(true)} icon={CalendarDays} title="When is your exam?" sub="Set the date and get a short list each day" className="mt-2.5" />
           )}
           <MyPacks className="mt-6" />
-          {order.slice(0, 2).map((p) => parts[p])}
+          {dayOne ? (
+            <FirstDay
+              things={firstDayFor(kind, lead)}
+              onAll={() => {
+                setShowAll(true)
+                try {
+                  localStorage.setItem(ALL, '1')
+                } catch {
+                  // Lasts as long as the page does
+                }
+              }}
+            />
+          ) : (
+            order.slice(0, 2).map((p) => parts[p])
+          )}
         </div>
-        <div className="min-w-0">{order.slice(2).map((p) => parts[p])}</div>
+        {!dayOne && <div className="min-w-0">{order.slice(2).map((p) => parts[p])}</div>}
       </div>
       {editing && <PlanSheet home={home} onClose={() => setEditing(false)} />}
     </main>

@@ -5,15 +5,17 @@
  * out and have it marked. Written answers go to the AI for marking and aren't kept.
  */
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAction, useMutation } from 'convex/react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
 import { ArrowRight, Check, Loader2, Pencil, RotateCcw, X } from '@/components/icons'
 import { studyError as errorMessage } from '../plans/plansApi'
 import { GAP, gapRight } from '@/lib/learn/study'
+import { patientForNotes } from '@/lib/learn/next'
 import { cn } from '@/lib/utils'
-import { displayFont, pillInk } from '../shared'
+import { displayFont, pillInk, pillOutline } from '../shared'
+import { NextPatient } from './NextPatient'
 import { celebrate, PASTEL, tick } from './play'
 import { QuizRun } from './QuizRun'
 import { StudyRing } from './ScoreRing'
@@ -34,6 +36,9 @@ export function SetTests({ set }: { set: StudySet }) {
   const [round, setRound] = useState(0)
   const keep = (test: Kind) => (right: number) => void score({ setId: set.id, right, test }).catch(() => undefined)
   const again = () => setRound((n) => n + 1)
+  // The patient these notes are about, if it's clear from them
+  const wanted = useMemo(() => patientForNotes(set.title, [set.notes.summary, ...set.cards.items.flatMap((c) => [c.front, c.back])].join('\n')), [set.title, set.notes.summary, set.cards.items])
+  const next = <NextPatient wanted={wanted} />
   return (
     <div className="flex flex-1 flex-col pb-4">
       <div className="mx-auto mb-6 flex rounded-full bg-rh-ink/[0.06] p-1" role="group" aria-label="Kind of test">
@@ -45,28 +50,28 @@ export function SetTests({ set }: { set: StudySet }) {
       </div>
       {kind === 'quiz' ? (
         <Part state={set.quiz.state} part="quiz" set={set}>
-          {() => <Quiz key={round} set={set} onFinish={keep('quiz')} onAgain={again} />}
+          {() => <Quiz key={round} set={set} onFinish={keep('quiz')} onAgain={again} onward={next} />}
         </Part>
       ) : kind === 'gaps' ? (
         !set.gaps.state ? (
           <MakeIt set={set} part="gaps" tone="sky" icon={Pencil} title="Type the missing words" sub="Harder than picking an answer, and it sticks better. A small spelling slip won’t cost you." button="Make my blanks" />
         ) : (
           <Part state={set.gaps.state} part="gaps" set={set}>
-            {() => <Gaps key={round} items={set.gaps.items} onFinish={keep('gaps')} onAgain={again} />}
+            {() => <Gaps key={round} items={set.gaps.items} onFinish={keep('gaps')} onAgain={again} onward={next} />}
           </Part>
         )
       ) : !set.written.state ? (
         <MakeIt set={set} part="written" tone="peach" icon={Pencil} title="Write it like the exam" sub="A few questions to answer in your own words. Each one is marked point by point, so you see what you left out." button="Make my written test" />
       ) : (
         <Part state={set.written.state} part="written" set={set}>
-          {() => <Written key={round} set={set} onFinish={keep('written')} onAgain={again} />}
+          {() => <Written key={round} set={set} onFinish={keep('written')} onAgain={again} onward={next} />}
         </Part>
       )}
     </div>
   )
 }
 
-function Quiz({ set, onFinish, onAgain }: { set: StudySet; onFinish: (right: number) => void; onAgain: () => void }) {
+function Quiz({ set, onFinish, onAgain, onward }: { set: StudySet; onFinish: (right: number) => void; onAgain: () => void; onward: ReactNode }) {
   const items = useMemo(() => set.quiz.items.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options.map((text, at) => ({ at, text })) })), [set.quiz.items])
   return (
     <QuizRun
@@ -77,6 +82,7 @@ function Quiz({ set, onFinish, onAgain }: { set: StudySet; onFinish: (right: num
       }}
       onFinish={onFinish}
       onAgain={onAgain}
+      after={onward}
     />
   )
 }
@@ -94,7 +100,7 @@ function Progress({ done, total }: { done: number; total: number }) {
   )
 }
 
-function Score({ right, total, unit, onAgain }: { right: number; total: number; unit: string; onAgain: () => void }) {
+function Score({ right, total, unit, onAgain, onward }: { right: number; total: number; unit: string; onAgain: () => void; onward: ReactNode }) {
   const reduce = useReducedMotion()
   const pct = Math.round((right / Math.max(1, total)) * 100)
   return (
@@ -104,14 +110,15 @@ function Score({ right, total, unit, onAgain }: { right: number; total: number; 
       <p className="mt-2 text-[15px] leading-6 text-rh-ink/60">
         {right} of {total} {unit}
       </p>
-      <button type="button" onClick={onAgain} className={cn(pillInk, 'mt-6 h-12 w-full')}>
+      <div className="mt-6">{onward}</div>
+      <button type="button" onClick={onAgain} className={cn(pillOutline, 'mt-2.5 h-12 w-full')}>
         <RotateCcw className="h-4 w-4" /> Go again
       </button>
     </motion.div>
   )
 }
 
-function Gaps({ items, onFinish, onAgain }: { items: StudySet['gaps']['items']; onFinish: (right: number) => void; onAgain: () => void }) {
+function Gaps({ items, onFinish, onAgain, onward }: { items: StudySet['gaps']['items']; onFinish: (right: number) => void; onAgain: () => void; onward: ReactNode }) {
   const reduce = useReducedMotion()
   const [at, setAt] = useState(0)
   const [typed, setTyped] = useState('')
@@ -119,7 +126,7 @@ function Gaps({ items, onFinish, onAgain }: { items: StudySet['gaps']['items']; 
   const [right, setRight] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const item = items[at]
-  if (!item) return <Score right={right} total={items.length} unit="right" onAgain={onAgain} />
+  if (!item) return <Score right={right} total={items.length} unit="right" onAgain={onAgain} onward={onward} />
   const [before, after] = item.text.split(GAP)
   const check = (ok: boolean) => {
     setResult(ok)
@@ -195,7 +202,7 @@ function Gaps({ items, onFinish, onAgain }: { items: StudySet['gaps']['items']; 
 
 type Marked = { points: { text: string; got: boolean }[]; feedback: string }
 
-function Written({ set, onFinish, onAgain }: { set: StudySet; onFinish: (right: number) => void; onAgain: () => void }) {
+function Written({ set, onFinish, onAgain, onward }: { set: StudySet; onFinish: (right: number) => void; onAgain: () => void; onward: ReactNode }) {
   const mark = useAction(setsApi.markWritten)
   const reduce = useReducedMotion()
   const { items } = set.written
@@ -206,7 +213,7 @@ function Written({ set, onFinish, onAgain }: { set: StudySet; onFinish: (right: 
   const [score, setScore] = useState(0)
   const total = items.reduce((n, w) => n + w.marks, 0)
   const item = items[at]
-  if (!item) return <Score right={score} total={total} unit="marks" onAgain={onAgain} />
+  if (!item) return <Score right={score} total={total} unit="marks" onAgain={onAgain} onward={onward} />
   const got = marked?.points.filter((p) => p.got).length ?? 0
   const send = async () => {
     setBusy(true)

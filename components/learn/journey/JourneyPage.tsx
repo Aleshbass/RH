@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { displayFont, pillInk, pillLime } from '../shared'
 import { errorText, followApi, SIMULATIONS_PATH } from '../sims/simApi'
 import { JoinPrompt, Skeleton } from '../social/ui'
+import { NextPatient } from '../study/NextPatient'
 import { PASTEL, type Pastel } from '../study/play'
 import { journeyApi, JOURNEY_SINCE, journeyPath, stepHref, stepText, type JourneyView } from './journeyApi'
 
@@ -203,6 +204,7 @@ function Finished({ j, view }: { j: Journey; view: JourneyView }) {
           </ul>
         </>
       )}
+      <NextPatient except={j.id} className="mt-7" />
     </section>
   )
 }
@@ -229,7 +231,7 @@ export function JourneyCard({ id, className }: { id: string; className?: string 
           ))}
         </span>
         <span className={cn(pillLime, 'mt-6 h-12 px-6')}>
-          {!next ? 'See how you did' : steps.some((s) => s.done) ? `Next: ${stepText(j)[next.id].title.toLowerCase().replace(j.first.toLowerCase(), j.first)}` : 'Start'} <ArrowRight className="h-4 w-4" />
+          {!next ? 'See how you did' : steps.some((s) => s.done) ? `Next: ${stepText(j)[next.id].title.toLowerCase().replace(j.first.toLowerCase(), j.first)}` : `Start with ${j.first}`} <ArrowRight className="h-4 w-4" />
         </span>
       </span>
     </Link>

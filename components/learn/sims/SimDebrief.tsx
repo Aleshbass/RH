@@ -15,10 +15,11 @@ import { useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
 import { Loader2, RotateCcw, X } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { pillInk, pillOutline } from '../shared'
+import { pillOutline } from '../shared'
 import { DISCLAIMER, errorText, simApi, simPath, SIMULATIONS_PATH, simTrack } from './simApi'
 import { ShareReplayCard } from './replay/ShareReplay'
 import { DebriefCards, PlayerFrame } from './v2/parts'
+import { NextCase } from './NextCase'
 import { InterestCard } from './InterestCard'
 import { ConsultDebrief } from './consult/ConsultDebrief'
 
@@ -107,12 +108,10 @@ export function SimDebrief({ attemptId, slug }: { attemptId: string; slug: strin
         }}
         footer={
           <>
-            <button type="button" onClick={() => void again()} disabled={restarting} className={cn(pillInk, 'h-12 flex-1')}>
+            <NextCase slug={c.slug} className="flex-1" />
+            <button type="button" onClick={() => void again()} disabled={restarting} className={cn(pillOutline, 'h-12 flex-1')}>
               {restarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Try again
             </button>
-            <Link href={SIMULATIONS_PATH} className="flex h-12 flex-1 items-center justify-center rounded-full border border-rh-ink/15 text-sm font-semibold text-rh-ink">
-              Other cases
-            </Link>
           </>
         }
       />

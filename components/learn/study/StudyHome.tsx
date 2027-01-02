@@ -46,14 +46,14 @@ export function StudyHome() {
     return (
       <main className={shell}>
         <Link href={STUDY_PATH} className="mb-3 inline-flex h-11 items-center gap-2 text-sm font-semibold text-rh-ink/65">
-          <ArrowLeft className="h-4 w-4" /> Study
+          <ArrowLeft className="h-4 w-4" /> My notes
         </Link>
         <SampleSet member />
       </main>
     )
   return (
     <main className={shell}>
-      <h1 className={cn('text-[40px] leading-tight tracking-tight text-rh-ink sm:text-[56px]', displayFont)}>Study</h1>
+      <h1 className={cn('text-[40px] leading-tight tracking-tight text-rh-ink sm:text-[56px]', displayFont)}>My notes</h1>
       {home === undefined || sets === undefined ? (
         <>
           <Skeleton className="mt-4 h-24 rounded-3xl" />

@@ -58,6 +58,7 @@ import { LEARN_SKILLS } from '@/lib/learn/skills'
 import { Avatar, EmptyState, JoinPrompt, Sheet, Skeleton } from './ui'
 import { myGroupsRef, type MyGroup } from '@/lib/learnAdminsApi'
 import { GroupHub, GroupInviteButton } from './GroupHub'
+import { CommunityTabs } from './CommunityTabs'
 import { GroupChip, GroupPicker, useNeedsGroup } from './GroupPicker'
 import { GroupImageButton } from './GroupAvatar'
 import { activeMentions, MentionTextarea, type Mention } from './Mentions'
@@ -739,6 +740,7 @@ export function CommunityHome() {
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-4 sm:px-6 sm:pt-10">
+      <CommunityTabs at="posts" />
       <CommunityBanner data={data} onPost={() => setComposing(true)} />
 
       {data?.member && data.physioCommunity && (

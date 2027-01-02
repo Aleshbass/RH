@@ -471,6 +471,17 @@ export const studyHome = query({
       .query("learnProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .first();
+    // Anything done yet? Until then Home stays short
+    const tried =
+      studied.size > 0 ||
+      (await ctx.db
+        .query("learnAnatomyProgress")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .first()) !== null ||
+      (await ctx.db
+        .query("learnSimAttempts")
+        .withIndex("by_user_case", (q) => q.eq("userId", user._id))
+        .first()) !== null;
     const lastMock = await ctx.db
       .query("learnQuizAttempts")
       .withIndex("by_user_kind", (q) => q.eq("userId", user._id).eq("kind", "mock"))
@@ -485,6 +496,7 @@ export const studyHome = query({
       usualMinutes: profile?.minutesPerDay ?? null,
       /** What they came for (the first steps): picks the first thing Home asks of them */
       goal: profile?.goal ?? null,
+      started: tried,
       courses,
       weak,
       lastMock: lastMock?.status === "marked" ? { id: lastMock._id, pct: lastMock.scorePct ?? 0 } : null,

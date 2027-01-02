@@ -71,7 +71,7 @@ export function SetSpace() {
     learn: <SetLesson set={set} onCards={() => go('cards')} />,
     cards: <Part state={set.cards.state} part="cards" set={set}>{() => <SetCards set={set} onQuiz={() => go('test')} />}</Part>,
     test: <SetTests set={set} />,
-    listen: <SetRecap set={set} />,
+    listen: <SetRecap set={set} onCards={() => go('cards')} />,
     notes: <Part state={set.notes.state} part="notes" set={set}>{() => <SetNotes set={set} />}</Part>,
     ask: <SetAsk set={set} />,
   }
@@ -147,11 +147,22 @@ function SetCards({ set, onQuiz }: { set: StudySet; onQuiz: () => void }) {
   return <FlipDeck key={round} cards={deck} voice={(c) => ({ setId: set.id, itemId: c.id })} onMark={(c, knew) => mark({ setId: set.id, cardId: c.id, knew })} onFinish={setResults} />
 }
 
-function SetRecap({ set }: { set: StudySet }) {
+function SetRecap({ set, onCards }: { set: StudySet; onCards: () => void }) {
+  const [heard, setHeard] = useState(false)
   const start = useMutation(setsApi.startRecap)
   const raise = useAction(setsApi.raiseHand)
   const [busy, setBusy] = useState(false)
-  if (set.recap?.player) return <RecapPlayer recap={set.recap.player} checked={false} onAsk={(q) => raise({ setId: set.id, ...q })} />
+  if (set.recap?.player)
+    return (
+      <>
+        {heard && (
+          <button type="button" onClick={onCards} className="mb-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#00cd0f] text-[15px] font-semibold text-[rgb(11_19_18)] transition active:scale-95">
+            Now try the cards <ArrowRight className="h-4 w-4" />
+          </button>
+        )}
+        <RecapPlayer recap={set.recap.player} checked={false} onAsk={(q) => raise({ setId: set.id, ...q })} onEnd={() => setHeard(true)} />
+      </>
+    )
   if (set.recap?.state === 'making') return <Making kind="listen" />
   const go = async () => {
     setBusy(true)

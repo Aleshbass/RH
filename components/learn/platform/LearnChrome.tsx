@@ -59,7 +59,7 @@ import { REVISE_PATH } from '../exams/examApi'
 import { openSettings, SETTINGS_SINCE } from '../settings/settingsApi'
 import { ANATOMY_PATH, STUDY_PATH } from '../study/studyApi'
 import { isAt, LearnTabs, PLACES, useHasTabs } from './LearnTabs'
-import { simApi, SIMULATIONS_PATH } from '../sims/simApi'
+import { SIMULATIONS_PATH } from '../sims/simApi'
 import { LEADERBOARD_PATH, PROGRESS_PATH } from '../points/pointsApi'
 import { PointsPill } from '../points/PointsPill'
 import { InviteCapture } from '../points/InviteCapture'
@@ -391,15 +391,18 @@ function Avatar({ size = 36 }: { size?: number }) {
   )
 }
 
+const PLANS_PATH = learnPath('/plans')
+
 function accountLinks(identity: SignedInLearner, learnAdmin = false, platformAdmin = false) {
   const links: { href: string; label: string; icon: typeof BookOpen; external?: boolean }[] = [
     { href: MY_LEARNING_PATH, label: 'My learning', icon: BookOpen },
-    { href: STUDY_PATH, label: 'Study', icon: Layers },
     { href: PROGRESS_PATH, label: 'My progress', icon: TrendingUp },
     { href: LEADERBOARD_PATH, label: 'Leaderboard', icon: Crown },
     // Dec 2026: revision of missed questions, and the learning portfolio
     { href: REVISE_PATH, label: 'Revision', icon: Repeat },
     { href: PORTFOLIO_PATH, label: 'My portfolio', icon: Bookmark },
+    { href: ANATOMY_PATH, label: '3D body', icon: Bone },
+    { href: PLANS_PATH, label: 'Plans', icon: CreditCard },
   ]
   // Learn super admins and admins: the Learn part of the admin console
   // (super admins start at Groups: courses and certificates are for platform admins only)
@@ -543,7 +546,6 @@ function ShortcutTile({ item, active, onClose }: { item: Shortcut; active: boole
 function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const identity = useLearnerIdentity()
   const liveSpace = useLiveSpace()
-  const simsAvailable = useSimsAvailable()
   const topics = useTopics()
   const reduce = useReducedMotion()
   const pathname = usePathname() ?? ''
@@ -588,21 +590,21 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   // Members have the main places in the bar below (LearnTabs), so the menu holds the rest
   const shortcuts: Shortcut[] = (
     [
-    { href: STUDY_PATH, label: 'Study', sub: 'Cards, quizzes, podcasts', icon: Layers },
+    { href: STUDY_PATH, label: 'Study notes', sub: 'Cards, quizzes, podcasts', icon: Layers },
+    { href: SIMULATIONS_PATH, label: 'Patients', sub: 'Practise safely', icon: Stethoscope },
     { href: learnPath('/courses'), label: 'Courses', sub: 'Browse everything', icon: GraduationCap },
-    { href: COMMUNITY_PATH, label: 'Community', sub: 'Ask and discuss', icon: MessageCircle },
-    { href: SPACES_PATH, label: 'Spaces', sub: liveSpace ? 'Live now' : 'Live audio rooms', icon: Radio, live: Boolean(liveSpace) },
+    { href: COMMUNITY_PATH, label: 'Community', sub: liveSpace ? 'A Space is live now' : 'Ask and discuss', icon: MessageCircle, live: Boolean(liveSpace) },
     identity?.signedIn
       ? { href: MY_LEARNING_PATH, label: 'My learning', sub: 'Pick up where you left off', icon: BookOpen }
       : { href: `${learnPath('/courses')}?type=live`, label: 'Live programs', sub: 'Learn with a cohort', icon: BookOpen },
     { href: LEADERBOARD_PATH, label: 'Leaderboard', sub: 'This month’s top learners', icon: Crown },
-    { href: learnPath('/plans'), label: 'Plans', sub: 'More AI study time', icon: CreditCard },
+    { href: PLANS_PATH, label: 'Plans', sub: 'More AI study time', icon: CreditCard },
     ...(identity?.signedIn ? [{ href: PROGRESS_PATH, label: 'My progress', sub: 'Points, badges, streak', icon: TrendingUp }] : []),
       ...(member ? [{ href: ANATOMY_PATH, label: '3D body', sub: 'Turn it, peel it', icon: Bone }] : []),
     ] as Shortcut[]
   ).filter((s) => !member || !PLACES.some((p) => p.href === s.href))
   const account = identity?.signedIn
-    ? accountLinks(identity, Boolean(adminMe?.learnAdmin), Boolean(adminMe?.platformAdmin)).filter((link) => link.href !== MY_LEARNING_PATH && link.href !== STUDY_PATH && link.href !== PROGRESS_PATH && link.href !== LEADERBOARD_PATH)
+    ? accountLinks(identity, Boolean(adminMe?.learnAdmin), Boolean(adminMe?.platformAdmin)).filter((link) => !shortcuts.some((s) => s.href === link.href))
     : []
 
   return (
@@ -665,29 +667,6 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                   <ShortcutTile key={item.href} item={item} active={isActive(item.href)} onClose={onClose} />
                 ))}
               </motion.div>
-
-              {simsAvailable && !member && (
-                <motion.div variants={section} className="mt-2.5">
-                  <Link
-                    href={SIMULATIONS_PATH}
-                    onClick={onClose}
-                    aria-current={isActive(SIMULATIONS_PATH) ? 'page' : undefined}
-                    className={cn(
-                      'flex items-center gap-3 rounded-[22px] p-4 transition active:scale-[0.98]',
-                      isActive(SIMULATIONS_PATH) ? 'bg-rh-ink text-white' : 'bg-rh-cream text-rh-ink'
-                    )}
-                  >
-                    <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', isActive(SIMULATIONS_PATH) ? 'bg-white/10 text-rh-lime' : 'bg-white text-rh-ink')}>
-                      <HeartPulse className="h-[18px] w-[18px]" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[16px] font-semibold leading-tight">Patients</span>
-                      <span className={cn('mt-0.5 block text-xs', isActive(SIMULATIONS_PATH) ? 'text-white/60' : 'text-rh-ink/55')}>Practise real cases against the clock</span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 opacity-50" />
-                  </Link>
-                </motion.div>
-              )}
 
               {liveSpace && (
                 <motion.div variants={section} className="mt-2.5">
@@ -800,12 +779,6 @@ function useLiveSpace() {
   return spaces?.live[0] ?? null
 }
 
-/** Simulations show up in the menus once a case is live (reviewers also see drafts). */
-function useSimsAvailable() {
-  const sims = useQuery(simApi.list, {})
-  return Boolean(sims?.cases.length)
-}
-
 function useSpaceLive() {
   return Boolean(useLiveSpace())
 }
@@ -839,7 +812,6 @@ function NavLink({ href, children }: { href: string; children: ReactNode }) {
 export function LearnHeader() {
   const identity = useLearnerIdentity()
   const spaceLive = useSpaceLive()
-  const simsAvailable = useSimsAvailable()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [searchOpen, setSearchOpen] = useState(false)
@@ -851,14 +823,14 @@ export function LearnHeader() {
         <Logo />
         <nav className="ml-3 hidden items-center lg:flex" aria-label="Learn">
           {identity?.signedIn && <NavLink href={learnPath()}>Home</NavLink>}
-          <NavLink href={STUDY_PATH}>Study</NavLink>
-          {simsAvailable && <NavLink href={SIMULATIONS_PATH}>Patients</NavLink>}
+          <NavLink href={STUDY_PATH}>{identity?.signedIn ? 'My notes' : 'Study notes'}</NavLink>
+          <NavLink href={SIMULATIONS_PATH}>Patients</NavLink>
           <ExploreMenu />
-          <NavLink href={COMMUNITY_PATH}>Community</NavLink>
-          <NavLink href={SPACES_PATH}>
-            Spaces {spaceLive && <LiveDot />}
+          {/* Live Spaces are a tab inside Community. Members find Plans in their account menu */}
+          <NavLink href={COMMUNITY_PATH}>
+            Community {spaceLive && <LiveDot />}
           </NavLink>
-          <NavLink href={learnPath('/plans')}>Plans</NavLink>
+          {identity && !identity.signedIn && <NavLink href={PLANS_PATH}>Plans</NavLink>}
         </nav>
         <SearchBox className="mx-auto hidden w-full max-w-md md:block" />
         <div className="ml-auto flex items-center gap-1 md:ml-0">
@@ -899,11 +871,11 @@ export function LearnFooter() {
         { label: 'All courses', href: learnPath('/courses') },
         { label: 'Live programs', href: `${learnPath('/courses')}?type=live` },
         { label: 'Free courses', href: `${learnPath('/courses')}?type=free` },
-        { label: 'Study', href: STUDY_PATH },
-        { label: 'Plans', href: learnPath('/plans') },
+        { label: 'Study notes', href: STUDY_PATH },
+        { label: 'Patients', href: SIMULATIONS_PATH },
+        { label: 'Plans', href: PLANS_PATH },
         { label: 'Community', href: COMMUNITY_PATH },
-        { label: 'Spaces', href: SPACES_PATH },
-        { label: 'Simulations', href: SIMULATIONS_PATH },
+        { label: 'Live Spaces', href: SPACES_PATH },
         { label: 'My learning', href: MY_LEARNING_PATH },
       ],
     },

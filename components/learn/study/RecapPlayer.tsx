@@ -47,7 +47,7 @@ const HOST_TONE = { a: 'bg-rh-lime text-rh-ink', b: 'bg-white text-[rgb(11_19_18
 
 type HandState = 'idle' | 'listening' | 'typing' | 'thinking' | 'answering'
 
-export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (question: { turn: number; audio?: ArrayBuffer; text?: string }) => Promise<HandAnswer | { question: '' }>; checked: boolean }) {
+export function RecapPlayer({ recap, onAsk, checked, onEnd }: { recap: Recap; onEnd?: () => void; onAsk: (question: { turn: number; audio?: ArrayBuffer; text?: string }) => Promise<HandAnswer | { question: '' }>; checked: boolean }) {
   const audio = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
@@ -190,7 +190,10 @@ export function RecapPlayer({ recap, onAsk, checked }: { recap: Recap; onAsk: (q
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onEnded={() => setTime(0)}
+        onEnded={() => {
+          setTime(0)
+          onEnd?.()
+        }}
       />
       <div className="p-4 sm:p-5">
         <div className="flex items-center gap-3">

@@ -15,6 +15,7 @@ import { Bell, BellRing, CalendarClock, Headphones, Loader2, Lock, Mic, Plus, Ra
 import { playSound } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { displayFont, fieldClass, pillInk, pillLime, pillOutline } from '../shared'
+import { CommunityTabs } from '../social/CommunityTabs'
 import { TagBadge } from '../platform/identity'
 import { errorText, relativeTime, SPACES_PATH, spacePath, spacesApi, type SpaceCard, type SpacesList } from '../social/socialApi'
 import { groupTone } from '@/lib/learnAdminsApi'
@@ -313,10 +314,11 @@ export function SpacesHome() {
   const [hosting, setHosting] = useState(false)
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
+    <main className="mx-auto w-full max-w-7xl px-4 pb-20 pt-4 sm:px-6 sm:pt-10">
+      <CommunityTabs at="spaces" />
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className={cn('text-[36px] leading-tight tracking-tight text-rh-ink sm:text-[48px]', displayFont)}>Spaces</h1>
+          <h1 className={cn('text-[36px] leading-tight tracking-tight text-rh-ink sm:text-[48px]', displayFont)}>Live Spaces</h1>
           <p className="mt-2 max-w-xl text-[15px] leading-6 text-rh-ink/60">
             Live audio conversations with Rehabify physiotherapists. Listen in, raise your hand and ask your question.
           </p>
