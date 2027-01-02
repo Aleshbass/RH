@@ -53,14 +53,15 @@ export const ANATOMY_KINDS: { id: AnatomyKind; label: string; color: string }[] 
 ]
 export const VEIN_COLOR = '#4a6fa8'
 
-/** The five models. `whole` is what peel 0 shows; `name` reads on in a sentence ("the …"). */
 /**
- * Body parts a physio has finished checking (names, notes, patients and their exercises). On 1 Jan 2027 the
- * owner opened every part to students before that, so the rest say so. Add an area here once it's checked.
+ * Regions whose names, notes, patients and exercises have been signed off, and by whom. On 1 Jan 2027 the
+ * owner opened every part to students before that, so the rest say they're still being checked.
  */
-export const CHECKED_AREAS: readonly string[] = []
+export const SIGNED_OFF: readonly { region: AnatomyRegion; by: string; on: string }[] = [{ region: 'ankle', by: 'Paul Francis', on: '2027-01-02' }]
+export const isChecked = (region: AnatomyRegion | 'all') => SIGNED_OFF.some((s) => s.region === region)
 export const CHECKING = 'A physio is still checking this. Confirm anything you’ll rely on.'
 
+/** The five models. `whole` is what peel 0 shows; `name` reads on in a sentence ("the …"). */
 export const ANATOMY_AREAS: { id: AnatomyArea; label: string; name: string; regions: { id: AnatomyRegion; label: string }[] }[] = [
   { id: 'spine', label: 'Spine and pelvis', name: 'spine', regions: [{ id: 'ribs', label: 'Rib cage' }, { id: 'low-back', label: 'Low back' }, { id: 'belly', label: 'Abdomen' }, { id: 'pelvis', label: 'Pelvis' }] },
   { id: 'shoulder', label: 'Shoulder and arm', name: 'shoulder', regions: [{ id: 'shoulder', label: 'Shoulder' }, { id: 'shoulder-blade', label: 'Shoulder blade' }, { id: 'chest', label: 'Chest' }, { id: 'upper-arm', label: 'Upper arm' }] },

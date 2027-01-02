@@ -12,7 +12,7 @@ import { useAction, useMutation } from 'convex/react'
 import { toast } from 'sonner'
 import { ArrowRight, Check, ChevronRight, Lock, MessageCircle, RotateCcw, X } from '@/components/icons'
 import { NewTag } from '@/components/common/NewTag'
-import { CHECKED_AREAS, CHECKING, structureById, type AnatomyArea, type Structure } from '@/lib/learn/anatomy'
+import { CHECKING, isChecked, structureById, type AnatomyArea, type Structure } from '@/lib/learn/anatomy'
 import { caseKey, casesIn, findTarget, isFreeCase, STEP_LABEL, stepRight, type BodyCase, type CaseChoice, type CaseStep } from '@/lib/learn/bodyCases'
 import { cn } from '@/lib/utils'
 import { displayFont } from '../shared'
@@ -263,7 +263,7 @@ function Learned({ solve, canAsk, onLeave, onNextPatient, onward }: { solve: Sol
             </ol>
           </section>
           <CaseExercises caseId={c.id} signedIn={solve.signedIn} />
-          <p className="pb-2 text-sm leading-5 text-white/55">A made-up patient, for learning. Follow your own supervisor and local guidelines with real ones.{!CHECKED_AREAS.includes(c.area) && ` ${CHECKING}`}</p>
+          <p className="pb-2 text-sm leading-5 text-white/55">A made-up patient, for learning. Follow your own supervisor and local guidelines with real ones.{!isChecked(c.region) && ` ${CHECKING}`}</p>
         </div>
       )}
       <div className="mt-3 grid shrink-0 grid-cols-2 gap-2 px-5">
