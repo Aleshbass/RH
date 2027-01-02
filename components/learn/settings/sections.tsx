@@ -99,8 +99,8 @@ export function Account({ close }: Props) {
         {user?.primaryEmailAddress && <p className="truncate text-[15px] text-rh-ink/60">{user.primaryEmailAddress.emailAddress}</p>}
       </div>
       <List>
-        <Link href={WELCOME_PATH} onClick={close} className={line}>
-          <Line icon={UserCog} title={p ? 'School and level' : 'Tell us about you'} sub={about || undefined} />
+        <Link href={p ? `${WELCOME_PATH}?edit=1` : WELCOME_PATH} onClick={close} className={line}>
+          <Line icon={UserCog} title={!p ? 'Tell us about you' : p.kind === 'student' ? 'School and level' : 'What you do'} sub={about || undefined} />
         </Link>
         <button
           type="button"
