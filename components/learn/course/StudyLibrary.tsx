@@ -11,6 +11,7 @@ import { useQuery } from 'convex/react'
 import { Library, Loader2, Rotate3d, Search, X } from '@/components/icons'
 import { api } from '@/convex/_generated/api'
 import { posterUrl } from '@/convex/exerciseLibraryCatalog'
+import { HIDDEN_EXERCISES } from '@/lib/learn/hiddenExercises'
 import { cn } from '@/lib/utils'
 import { fieldClass } from '../shared'
 import { EmptyNote, exerciseRegions, eyebrowClass, REGIONS, regionLabel, type StudyLibraryData, type StudyResource } from './shared'
@@ -39,7 +40,7 @@ export function StudyLibrary({ open, accessUntil }: { open: (panel: StudyPanel) 
   const exercises = useMemo(() => {
     if (kind === 'video' || kind === 'reading') return []
     return (library?.items ?? [])
-      .filter((e) => e.animation)
+      .filter((e) => e.animation && !HIDDEN_EXERCISES.has(e.animation.slug))
       .filter((e) => !region || exerciseRegions(e).includes(region))
       .filter((e) => !search || `${e.name} ${e.conditions.join(' ')} ${e.bodyParts.join(' ')} ${e.targetMuscles.join(' ')}`.toLowerCase().includes(search))
   }, [library, region, search, kind])

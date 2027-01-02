@@ -9,10 +9,18 @@ import type { Id } from '@/convex/_generated/dataModel'
 import { clipIdFor, LIBRARY } from '@/convex/exerciseLibraryContent'
 import { findClip, posterUrl } from '@/convex/exerciseLibraryCatalog'
 import type { LibraryEntry } from '@/components/exercise-programs/types'
+import { HIDDEN_EXERCISES } from '@/lib/learn/hiddenExercises'
 
 let cache: LibraryEntry[] | null = null
+let offered: LibraryEntry[] | null = null
 
+/** What a learner can pick from. */
 export function simLibrary(): LibraryEntry[] {
+  offered ??= everyExercise().filter((e) => !HIDDEN_EXERCISES.has(e._id))
+  return offered
+}
+
+function everyExercise(): LibraryEntry[] {
   cache ??= LIBRARY.map((e): LibraryEntry => {
     const sides: ('L' | 'R' | null)[] = e.sided ? ['L', 'R'] : [null]
     const clips = sides.flatMap((side) => {
@@ -45,8 +53,9 @@ export function simLibrary(): LibraryEntry[] {
   return cache
 }
 
+/** Any exercise, hidden ones too, so a programme someone already made still reads properly. */
 export function simExercise(slug: string): LibraryEntry | null {
-  return simLibrary().find((e) => e._id === slug) ?? null
+  return everyExercise().find((e) => e._id === slug) ?? null
 }
 
 export const FREQUENCIES = ['Once a day', 'Twice a day', '3 times a day', '3 times a week', 'Every other day'] as const
